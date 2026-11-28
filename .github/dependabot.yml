@@ -5,6 +5,8 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     ignore:
       # Type packages must not outrun the runtime they describe. `engines`,
       # `.nvmrc` and all 13 CI workflows pin Node 22, so @types/node 23+ would
@@ -14,10 +16,30 @@ updates:
       - dependency-name: "@types/node"
         update-types:
           - "version-update:semver-major"
+  - package-ecosystem: "npm"
+    directory: "/packages/dks-core"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+  - package-ecosystem: "npm"
+    directory: "/packages/dks-cli"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+  - package-ecosystem: "npm"
+    directory: "/packages/dks-mcp"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     ignore:
       # v3+ requires a paid GITLEAKS_LICENSE secret (see plans/115-gitleaks-license-pre-existing-2026-08-11.md).
       - dependency-name: "gitleaks/gitleaks-action"
