@@ -11,8 +11,14 @@ const messages = {
   'drawer.ariaLabel': 'Navigation and search',
   /** Brand name in the drawer header. */
   'drawer.brand': 'Knowledge Studio',
-  /** Accessible label of the release link; version interpolated. */
-  'drawer.releaseAriaLabel': (version: string) => `Knowledge Studio v${version} release page`,
+  /**
+   * Accessible label of the release link; version interpolated. Starts with the
+   * visible badge text below to satisfy WCAG 2.5.3 Label in Name
+   * (axe label-content-name-mismatch): the accessible name must contain the
+   * visible text.
+   */
+  'drawer.releaseAriaLabel': (version: string) =>
+    `Local-first · v${version} — Knowledge Studio release page`,
   /** Release badge under the brand; version interpolated. */
   'drawer.releaseBadge': (version: string) => `Local-first · v${version}`,
   /** Close button label. */

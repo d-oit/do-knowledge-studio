@@ -174,11 +174,13 @@ export const Sidebar = () => {
           <span className="font-serif text-body-lg font-semibold leading-tight tracking-tight">
             Knowledge Studio
           </span>
+          {/* The accessible name starts with the visible badge text: WCAG 2.5.3
+              Label in Name, enforced by axe's label-content-name-mismatch. */}
           <a
             href={`${RELEASES_BASE_URL}/tag/v${packageJson.version}`}
             target="_blank"
             rel="noreferrer"
-            aria-label={`Knowledge Studio v${packageJson.version} release page`}
+            aria-label={`Local-first · v${packageJson.version} — Knowledge Studio release page`}
             className="inline-flex min-h-touch items-center text-caption uppercase tracking-[0.14em] text-ink-faint transition-colors hover:text-saffron focus-ring"
           >
             Local-first · v{packageJson.version}
