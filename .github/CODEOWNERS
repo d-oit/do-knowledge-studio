@@ -1,0 +1,28 @@
+# Default owner for everything not matched below.
+* @d-oit
+
+# CI and repository automation: guard-enforced hygiene rules make every change
+# here a supply-chain surface.
+/.github/ @d-oit
+
+# Agent surface: AGENTS.md is the single source of truth; CLAUDE.md, GEMINI.md
+# and QWEN.md are generated from it via scripts/agent-surface.py sync.
+/AGENTS.md @d-oit
+/CLAUDE.md @d-oit
+/GEMINI.md @d-oit
+/QWEN.md @d-oit
+/.agents/ @d-oit
+/agents-docs/ @d-oit
+
+# Lint configuration may not be modified without explicit approval (AGENTS.md).
+/biome.json @d-oit
+/eslint.config.mjs @d-oit
+/markdownlint.toml @d-oit
+
+# Shared domain core: the single business-logic implementation.
+/packages/dks-core/ @d-oit
+
+# Offline correctness: the service worker and its precache manifest.
+/public/sw.js @d-oit
+/public/precache-manifest.json @d-oit
+/scripts/generate-precache-manifest.mjs @d-oit
