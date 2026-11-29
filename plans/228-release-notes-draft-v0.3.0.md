@@ -49,8 +49,8 @@
 - pnpm 12.17.0 pin, Node 22 runtime matrix, CSP reassessment (plans/217, #1180).
 - Render deployment blueprint (#1193); generated README screenshots
   (light/dark, desktop/mobile) via Playwright (plan 206).
-- Zero-install `npx do-harness` sensor packs for app, offline, and schema
-  verification (#1010).
+- do-harness sensor packs for app, offline, and schema verification, installed
+  once via `npx do-harness` (#1010).
 
 ### Fixes
 
