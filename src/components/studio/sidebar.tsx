@@ -190,13 +190,16 @@ export const Sidebar = () => {
 
       {/* Search trigger */}
       <div className="px-3 pb-3">
+        {/* No aria-label: the computed name is the full content, so the visible
+            text is always contained in it (WCAG 2.5.3, axe
+            label-content-name-mismatch). The sr-only span adds context. */}
         <button
           onClick={() => { setCommandOpen(true) }}
           className="group flex w-full items-center gap-2 rounded-lg border border-border bg-background/50 px-3 py-2 text-left text-body-sm text-ink-mute transition-colors hover:border-saffron/40 hover:text-ink-soft focus-ring min-h-touch"
-          aria-label="Open command palette"
         >
           <Search className="h-3.5 w-3.5" />
           <span className="flex-1">Search…</span>
+          <span className="sr-only"> — open command palette</span>
           <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-caption text-ink-faint">
             {formatShortcut('⌘K', isMacPlatform)}
           </kbd>
