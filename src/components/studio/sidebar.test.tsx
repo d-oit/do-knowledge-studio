@@ -85,12 +85,12 @@ describe('Sidebar', () => {
 
   it('renders the search trigger button', () => {
     render(<Sidebar />)
-    expect(screen.getByLabelText('Open command palette')).toBeDefined()
+    expect(screen.getByRole('button', { name: /open command palette/i })).toBeDefined()
   })
 
   it('opens command palette on search click', () => {
     render(<Sidebar />)
-    fireEvent.click(screen.getByLabelText('Open command palette'))
+    fireEvent.click(screen.getByRole('button', { name: /open command palette/i }))
     expect(mockSetCommandOpen).toHaveBeenCalledWith(true)
   })
 
