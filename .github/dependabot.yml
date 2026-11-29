@@ -7,6 +7,14 @@ updates:
       interval: "weekly"
     cooldown:
       default-days: 7
+    groups:
+      # Reduce PR noise: batch dev-dependency patch/minor bumps into one PR
+      # per week. Security updates bypass groups and cooldown entirely.
+      dev-minor-and-patch:
+        dependency-type: "development"
+        update-types:
+          - "patch"
+          - "minor"
     ignore:
       # Type packages must not outrun the runtime they describe. `engines`,
       # `.nvmrc` and all 13 CI workflows pin Node 22, so @types/node 23+ would
@@ -22,18 +30,36 @@ updates:
       interval: "weekly"
     cooldown:
       default-days: 7
+    groups:
+      dev-minor-and-patch:
+        dependency-type: "development"
+        update-types:
+          - "patch"
+          - "minor"
   - package-ecosystem: "npm"
     directory: "/packages/dks-cli"
     schedule:
       interval: "weekly"
     cooldown:
       default-days: 7
+    groups:
+      dev-minor-and-patch:
+        dependency-type: "development"
+        update-types:
+          - "patch"
+          - "minor"
   - package-ecosystem: "npm"
     directory: "/packages/dks-mcp"
     schedule:
       interval: "weekly"
     cooldown:
       default-days: 7
+    groups:
+      dev-minor-and-patch:
+        dependency-type: "development"
+        update-types:
+          - "patch"
+          - "minor"
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:

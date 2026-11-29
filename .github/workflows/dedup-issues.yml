@@ -16,8 +16,6 @@ on:
 
 permissions:
   models: read  # GitHub Models — FREE for public repos
-  issues: write
-  pull-requests: write
 
 concurrency:
   group: dedup-${{ github.event.issue.number || github.event.inputs.issue_number || 'scheduled' }}
@@ -27,6 +25,10 @@ jobs:
   # ─── Auto-close job (runs on schedule only) ───────────────────────────────
   auto-close:
     name: Auto-Close Stale Duplicates
+    # Scoped from the workflow level: closes issues and cross-referenced PRs.
+    permissions:
+      issues: write
+      pull-requests: write
     if: >-
       github.event_name == 'schedule' ||
       (github.event_name == 'workflow_dispatch' && github.event.inputs.issue_number == '')
@@ -143,6 +145,11 @@ jobs:
   # ─── Detection job (runs on issue open/reopen + manual trigger) ───────────
   dedup:
     name: Detect Duplicate Issues
+    # Scoped from the workflow level: labels/comments issues, LLM via Models.
+    # No pull-requests access: the similarity check skips PRs explicitly.
+    permissions:
+      issues: write
+      models: read
     if: >-
       (github.event_name == 'issues' && github.event.issue.user.type != 'Bot') ||
       (github.event_name == 'workflow_dispatch' && github.event.inputs.issue_number != '')
