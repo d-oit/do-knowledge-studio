@@ -16,7 +16,6 @@ on:
 
 permissions:
   contents: read
-  security-events: write
 
 # A newer push or PR commit supersedes the older scan; scheduled runs are never
 # cancelled mid-scan.
@@ -33,6 +32,10 @@ jobs:
     name: Shell Script Security Analysis
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # Scoped from the workflow level: only SARIF-uploading jobs need it.
+    permissions:
+      contents: read
+      security-events: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -101,6 +104,10 @@ jobs:
     name: Trivy Filesystem Security Scan
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # Scoped from the workflow level: only SARIF-uploading jobs need it.
+    permissions:
+      contents: read
+      security-events: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -183,6 +190,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
@@ -209,6 +218,10 @@ jobs:
     name: Infrastructure as Code Security
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # Scoped from the workflow level: only SARIF-uploading jobs need it.
+    permissions:
+      contents: read
+      security-events: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
