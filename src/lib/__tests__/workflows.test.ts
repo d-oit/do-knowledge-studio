@@ -283,10 +283,19 @@ describe('GitHub Actions Workflows', () => {
     })
 
     it('should have proper permissions', () => {
-      expectWorkflowPermissions(workflow, {
-        contents: 'read',
-        'security-events': 'write'
-      })
+      // Least privilege: security-events:write is scoped to the three
+      // SARIF-uploading jobs, not the workflow level (zizmor
+      // overly-broad-permissions remediation, plans/228 follow-up).
+      expectWorkflowPermissions(workflow, { contents: 'read' })
+    })
+
+    it('should scope security-events:write to SARIF-uploading jobs', () => {
+      for (const name of ['shellcheck-security', 'trivy-fs', 'iac-scan']) {
+        expect(workflow.jobs[name].permissions).toEqual({
+          contents: 'read',
+          'security-events': 'write'
+        })
+      }
     })
 
     it('should have security scanning jobs', () => {
@@ -321,8 +330,14 @@ describe('GitHub Actions Workflows', () => {
     })
 
     it('should have proper permissions', () => {
-      expectWorkflowPermissions(workflow, {
-        contents: 'read',
+      // Least privilege: PR write is scoped to detect-unused (the only job
+      // that creates a PR), not the workflow level (zizmor remediation).
+      expectWorkflowPermissions(workflow, { contents: 'read' })
+    })
+
+    it('should scope pull-requests:write to the PR-creating job', () => {
+      expect(workflow.jobs['detect-unused'].permissions).toEqual({
+        contents: 'write',
         'pull-requests': 'write'
       })
     })
