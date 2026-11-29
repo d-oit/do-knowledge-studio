@@ -54,11 +54,12 @@
 
 ### Fixes
 
-- ~100 dependency updates (Radix UI set, Playwright, CodeQL/trufflehog
+- ~90 dependency updates (Radix UI set, Playwright, CodeQL/trufflehog
   actions), dev-dependency alert remediation (#1182), vendored Firecrawl SDK
   refresh (#1191), OKF related-links restore and claim-index de-duplication
-  (#1200), quality-gate Playwright browser installation (#1177), a11y fixes
-  (8 fixes), and PWA/offline correction passes.
+  (#1200), quality-gate Playwright browser installation (#1177), 8 security
+  fixes (URL sanitizers, OKF zip path-traversal guard, export field escaping,
+  CSP), 8 accessibility fixes, and PWA/offline correction passes.
 
 ### Infrastructure
 
