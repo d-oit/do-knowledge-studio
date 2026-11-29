@@ -124,12 +124,15 @@ export const Topbar = () => {
             <X className="h-3.5 w-3.5" />
           </button>
         ) : null}
+        {/* No aria-label: the computed name is the content plus the sr-only
+            context, so the visible shortcut is always contained in it
+            (WCAG 2.5.3, axe label-content-name-mismatch). */}
         <button
           type="button"
           onClick={() => setCommandOpen(true)}
-          aria-label="Open command palette"
           className="absolute right-1.5 top-1/2 flex min-h-touch min-w-touch items-center justify-center -translate-y-1/2 rounded border border-border bg-muted px-1.5 font-mono text-caption md:text-badge text-ink-faint transition-colors hover:bg-muted/70 hover:text-ink-soft focus-ring overflow-hidden"
         >
+          <span className="sr-only">Open command palette&nbsp;</span>
           {formatShortcut('⌘K', isMacPlatform)}
         </button>
       </div>

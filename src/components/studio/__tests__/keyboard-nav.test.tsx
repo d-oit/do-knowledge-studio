@@ -259,7 +259,7 @@ describe('Topbar keyboard navigation', () => {
 
   it('Command palette kbd chip calls setCommandOpen on click', () => {
     render(<Topbar />)
-    const cmdBtn = screen.getByRole('button', { name: 'Open command palette' })
+    const cmdBtn = screen.getByRole('button', { name: /open command palette/i })
     fireEvent.click(cmdBtn)
     expect(storeFns.setCommandOpen).toHaveBeenCalledWith(true)
   })

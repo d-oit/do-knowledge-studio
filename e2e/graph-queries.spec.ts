@@ -27,9 +27,11 @@ test.describe('Graph queries', () => {
     await expect(page.getByText('1. developed by')).toBeVisible()
     await expect(page.getByText(/TRIZ Contradiction Matrix → Genrich Altshuller/)).toBeVisible()
     // The highlight is additive: the result is also a list, and both endpoints
-    // announce themselves as on the path for screen-reader users.
+    // announce themselves as on the path for screen-reader users. Target the
+    // 'To' endpoint: its label renders untruncated, so the locator is stable
+    // regardless of the graph's label-truncation length (WCAG 2.5.3 fix).
     await expect(
-      page.getByRole('button', { name: /TRIZ Contradiction Matrix.*on path/ }),
+      page.getByRole('button', { name: /Genrich Altshuller.*on path/ }),
     ).toBeVisible()
 
     // --- Filter --------------------------------------------------------------

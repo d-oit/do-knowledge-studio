@@ -178,7 +178,11 @@ export const GraphNodeElement = memo(function GraphNodeElement({
       onBlur={onBlurNode}
       tabIndex={tabIndex}
       role="button"
-      aria-label={`${node.label} — ${meta.label}${selected ? ' (selected)' : ''}${onPath ? ' (on path)' : ''}`}
+      // The accessible name starts with the *rendered* (possibly truncated)
+      // label: WCAG 2.5.3 requires the visible text to be contained in the
+      // name (axe label-content-name-mismatch). Screen readers get the
+      // shortened form, but voice-control users can refer to what they see.
+      aria-label={`${label} — ${meta.label}${selected ? ' (selected)' : ''}${onPath ? ' (on path)' : ''}`}
       className={cn(
         'cursor-pointer outline-none',
         (focused || selected) && 'focus-visible:ring-2 focus-visible:ring-saffron/60',

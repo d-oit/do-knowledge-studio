@@ -117,7 +117,7 @@ describe('Topbar', () => {
 
   it('renders command palette button', () => {
     render(<Topbar />)
-    expect(screen.getByLabelText('Open command palette')).toBeDefined()
+    expect(screen.getByRole('button', { name: /open command palette/i })).toBeDefined()
   })
 
 
@@ -144,7 +144,12 @@ describe('Topbar', () => {
     // is pinned by the renderToString SSR case in
     // src/lib/studio/use-platform-shortcut.test.tsx.
     render(<Topbar />)
-    expect(screen.getByRole('button', { name: 'Open command palette' }).textContent).toBe('Ctrl+K')
+    // The computed name is the sr-only context plus the visible chip:
+    // "Open command palette" stays in the name (WCAG 2.5.3) without a
+    // mismatched aria-label.
+    expect(
+      screen.getByRole('button', { name: /open command palette/i }).textContent
+    ).toContain('Ctrl+K')
   })
 
   it('opens mobile drawer on search tab on search click', () => {
