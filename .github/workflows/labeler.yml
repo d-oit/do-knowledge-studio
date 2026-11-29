@@ -3,6 +3,10 @@ name: Pull Request Labeler
 
 # yamllint disable-line rule:truthy
 on:
+  # zizmor: ignore[dangerous-triggers] — safe pull_request_target use: fork PRs
+  # need a write-token to be labeled; the checkout is sparse to the base tree
+  # only (.github/labeler.yml), the action is SHA-pinned, and no run: step
+  # executes PR content.
   pull_request_target:
     types: [opened, synchronize, reopened]
 
