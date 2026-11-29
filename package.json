@@ -62,14 +62,15 @@
     "@radix-ui/react-tooltip": "^1.4.1",
     "@tailwindcss/typography": "^0.5.20",
     "@tanstack/react-virtual": "^3.14.13",
+    "@zumer/snapdom": "^3.8.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
     "date-fns": "^4.1.0",
+    "dks-core": "workspace:*",
     "docx": "^9.10.0",
     "fflate": "^0.8.3",
     "framer-motion": "^13.1.1",
-    "html2canvas": "^1.4.1",
     "jspdf": "^4.2.1",
     "lucide-react": "^1.47.0",
     "next": "^16.4.6",
@@ -89,8 +90,7 @@
     "yaml": "^2.9.1",
     "yjs": "^13.6.33",
     "zod": "^4.6.7",
-    "zustand": "^5.0.15",
-    "dks-core": "workspace:*"
+    "zustand": "^5.0.15"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.13.0",
