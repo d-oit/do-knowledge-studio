@@ -1,10 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import html2canvas from 'html2canvas'
+import { snapdom } from '@zumer/snapdom'
 import { exportElementAsPng } from './mindmap-export'
 import { downloadBlob } from './export-types'
 
 vi.mock('./export-types', () => ({ downloadBlob: vi.fn() }))
-vi.mock('html2canvas', () => ({ default: vi.fn() }))
+vi.mock('@zumer/snapdom', () => ({ snapdom: vi.fn() }))
 
 /** Filename used by the assertions; the name itself is the caller's choice. */
 const FILENAME = 'mindmap-test.png'
@@ -14,25 +14,24 @@ const NO_BACKGROUND = 'rgba(0, 0, 0, 0)'
 
 /** Fallback painted behind transparent content (mirrors the paper token). */
 const EXPECTED_FALLBACK_BACKGROUND = '#faf8f3'
-/** Expected high-resolution scale for exported mind maps. */
+/** Expected high-resolution raster density for exported mind maps. */
 const EXPECTED_EXPORT_SCALE = 2
 
-/** Stubs the browser canvas encoder used after html2canvas renders the element. */
-const stubCanvasEncoding = (): void => {
-  vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(function (
-    this: HTMLCanvasElement,
-    callback: BlobCallback,
-  ) {
-    callback(new Blob(['png'], { type: 'image/png' }))
-  })
+/** A capture whose export yields no data — SnapDOM reports the failure itself. */
+const stubCaptureEncoding = (blob: Blob | null): void => {
+  vi.mocked(snapdom).mockImplementation(async () => ({
+    toBlob: vi.fn(async () => {
+      if (!blob) throw new Error('The browser returned no PNG data.')
+      return blob
+    }),
+  } as unknown as Awaited<ReturnType<typeof snapdom>>))
 }
 
 describe('exportElementAsPng', () => {
   beforeEach(() => {
     vi.mocked(downloadBlob).mockClear()
-    vi.mocked(html2canvas).mockReset()
-    vi.mocked(html2canvas).mockResolvedValue(document.createElement('canvas'))
-    stubCanvasEncoding()
+    vi.mocked(snapdom).mockReset()
+    stubCaptureEncoding(new Blob(['png'], { type: 'image/png' }))
     vi.spyOn(window, 'getComputedStyle').mockReturnValue({
       backgroundColor: NO_BACKGROUND,
     } as CSSStyleDeclaration)
@@ -42,16 +41,16 @@ describe('exportElementAsPng', () => {
     vi.restoreAllMocks()
   })
 
-  it('renders the element at high resolution and downloads a PNG', async () => {
+  it('renders the element at high density and downloads a PNG', async () => {
     const element = document.createElement('div')
 
     await exportElementAsPng(element, FILENAME)
 
-    expect(html2canvas).toHaveBeenCalledWith(
+    expect(snapdom).toHaveBeenCalledWith(
       element,
       expect.objectContaining({
         backgroundColor: EXPECTED_FALLBACK_BACKGROUND,
-        scale: EXPECTED_EXPORT_SCALE,
+        dpr: EXPECTED_EXPORT_SCALE,
       }),
     )
     const [name, blob] = vi.mocked(downloadBlob).mock.calls[0]
@@ -71,11 +70,11 @@ describe('exportElementAsPng', () => {
 
     await exportElementAsPng(element, FILENAME)
 
-    expect(html2canvas).toHaveBeenCalledWith(
+    expect(snapdom).toHaveBeenCalledWith(
       element,
       expect.objectContaining({
         backgroundColor: documentBackground,
-        scale: EXPECTED_EXPORT_SCALE,
+        dpr: EXPECTED_EXPORT_SCALE,
       }),
     )
   })
@@ -89,57 +88,28 @@ describe('exportElementAsPng', () => {
 
     await exportElementAsPng(element, FILENAME)
 
-    expect(html2canvas).toHaveBeenCalledWith(
+    expect(snapdom).toHaveBeenCalledWith(
       element,
       expect.objectContaining({
         backgroundColor: canvasBackground,
-        scale: EXPECTED_EXPORT_SCALE,
+        dpr: EXPECTED_EXPORT_SCALE,
       }),
     )
   })
 
-  it('normalizes unsupported CSS colour functions in the capture clone', async () => {
-    await exportElementAsPng(document.createElement('div'), FILENAME)
-    const clonedRoot = document.createElement('div')
-    const modernColor = 'oklab(0.53546 0.056891 0.0866667 / 0.4)'
-    vi.mocked(window.getComputedStyle).mockImplementation((target: Element) => ({
-      backgroundColor: NO_BACKGROUND,
-      getPropertyValue: (property: string) =>
-        target === clonedRoot && property === 'outline-color' ? modernColor : '',
-    } as CSSStyleDeclaration))
-    const context = {
-      clearRect: vi.fn(),
-      fillRect: vi.fn(),
-      getImageData: () => ({ data: new Uint8ClampedArray([120, 80, 40, 102]) }),
-      fillStyle: '',
-    } as unknown as CanvasRenderingContext2D
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context)
-    const onclone = vi.mocked(html2canvas).mock.calls[0][1]?.onclone
-    if (!onclone) throw new Error('html2canvas clone normalization was not configured')
-
-    onclone(document, clonedRoot)
-
-    expect(clonedRoot.style.getPropertyValue('outline-color')).toBe('rgba(120, 80, 40, 0.4)')
-  })
-
-  it('rejects when the canvas encoder returns no PNG data', async () => {
-    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(function (
-      this: HTMLCanvasElement,
-      callback: BlobCallback,
-    ) {
-      callback(null)
-    })
-
-    await expect(exportElementAsPng(document.createElement('div'), FILENAME))
-      .rejects.toThrow('The browser returned no PNG data.')
-    expect(downloadBlob).not.toHaveBeenCalled()
-  })
-
-  it('propagates rendering failures without downloading a file', async () => {
-    vi.mocked(html2canvas).mockRejectedValue(new Error('capture failed'))
+  it('propagates capture failures without downloading a file', async () => {
+    vi.mocked(snapdom).mockRejectedValue(new Error('capture failed'))
 
     await expect(exportElementAsPng(document.createElement('div'), FILENAME))
       .rejects.toThrow('capture failed')
+    expect(downloadBlob).not.toHaveBeenCalled()
+  })
+
+  it('propagates encoder failures without downloading a file', async () => {
+    stubCaptureEncoding(null)
+
+    await expect(exportElementAsPng(document.createElement('div'), FILENAME))
+      .rejects.toThrow('The browser returned no PNG data.')
     expect(downloadBlob).not.toHaveBeenCalled()
   })
 })
