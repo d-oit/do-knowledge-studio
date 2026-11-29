@@ -48,7 +48,7 @@
     "@radix-ui/react-menubar": "^1.1.24",
     "@radix-ui/react-navigation-menu": "^1.4.1",
     "@radix-ui/react-popover": "^1.3.1",
-    "@radix-ui/react-progress": "^1.1.16",
+    "@radix-ui/react-progress": "^1.2.1",
     "@radix-ui/react-radio-group": "^1.4.4",
     "@radix-ui/react-scroll-area": "^1.2.18",
     "@radix-ui/react-select": "^2.4.1",
@@ -70,7 +70,7 @@
     "dks-core": "workspace:*",
     "docx": "^9.10.0",
     "fflate": "^0.8.3",
-    "framer-motion": "^13.1.1",
+    "framer-motion": "^14.14.0",
     "jspdf": "^4.2.1",
     "lucide-react": "^1.77.0",
     "next": "^16.4.6",
@@ -90,7 +90,7 @@
     "yaml": "^2.9.1",
     "yjs": "^13.6.33",
     "zod": "^4.6.7",
-    "zustand": "^5.0.15"
+    "zustand": "^5.1.0"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",
