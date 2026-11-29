@@ -46,9 +46,14 @@ const ALPHA = `---\ntype: Project\ntitle: Alpha Project\ntags:\n  - research\n--
 let bundleDir = ''
 
 beforeAll(() => {
-  const tsc = createRequire(import.meta.url).resolve('typescript/bin/tsc')
+  // TypeScript 7 (native Go port) removed the `./bin/tsc` export subpath, so
+  // resolve the package root via the still-exported package.json. Execute
+  // the binary directly: native tsc cannot run as a Node script, and the JS
+  // wrapper's shebang covers older releases on POSIX.
+  const tsPkg = createRequire(import.meta.url).resolve('typescript/package.json')
+  const tsc = join(dirname(tsPkg), 'bin', 'tsc')
   try {
-    execFileSync(process.execPath, [tsc, '-p', join(PACKAGE_DIR, 'tsconfig.json')], {
+    execFileSync(tsc, ['-p', join(PACKAGE_DIR, 'tsconfig.json')], {
       cwd: PACKAGE_DIR,
       stdio: 'pipe',
     })
