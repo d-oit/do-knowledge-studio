@@ -70,7 +70,7 @@
     "dks-core": "workspace:*",
     "docx": "^9.10.0",
     "fflate": "^0.8.3",
-    "framer-motion": "^13.1.1",
+    "framer-motion": "^14.14.0",
     "jspdf": "^4.2.1",
     "lucide-react": "^1.77.0",
     "next": "^16.4.6",
