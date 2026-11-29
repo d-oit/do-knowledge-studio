@@ -85,7 +85,6 @@ def load_sensors(harness_path: str = "do-harness.toml") -> dict:
     for sensor in raw:
         data = dict(sensor)
         data.setdefault("paths", data.pop("when-changed", []))
-        argv = data.get("argv", [])
         data.setdefault("command", sensor_command(data))
         sensors[data["name"]] = data
     return sensors
