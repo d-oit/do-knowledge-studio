@@ -39,13 +39,16 @@ print("OK")
   run python3 -c '
 import tomllib
 with open("do-harness.toml", "rb") as f:
-    sensors = tomllib.load(f).get("sensors", {})
+    sensors = tomllib.load(f)["sensors"]
+
+assert isinstance(sensors, list), "sensors must be an array of tables ([[sensors]])"
+names = [s["name"] for s in sensors]
 
 required = ["feedback", "verification", "offline", "schema/data", "release"]
 for s in required:
-    assert s in sensors, f"Missing sensor: {s}"
-    assert "command" in sensors[s], f"Missing command in sensor {s}"
-    assert "paths" in sensors[s], f"Missing paths in sensor {s}"
+    assert s in names, f"Missing sensor: {s}"
+    assert "argv" in sensors[names.index(s)], f"Missing argv in sensor {s}"
+    assert "when-changed" in sensors[names.index(s)], f"Missing when-changed in sensor {s}"
 print("OK")
 '
   [ "$status" -eq 0 ]
@@ -59,8 +62,12 @@ import re
 import tomllib
 from pathlib import Path
 
-with open("do-harness.toml", "rb") as f:
-    sensors = tomllib.load(f).get("sensors", {})
+import sys
+
+sys.path.insert(0, "tests/helpers")
+from do_harness_paths import load_sensors
+
+sensors = load_sensors()
 
 with open("package.json", "r") as f:
     scripts = json.load(f).get("scripts", {})
@@ -96,8 +103,12 @@ print("OK")
 import re
 import tomllib
 
-with open("do-harness.toml", "rb") as f:
-    sensors = tomllib.load(f).get("sensors", {})
+import sys
+
+sys.path.insert(0, "tests/helpers")
+from do_harness_paths import load_sensors
+
+sensors = load_sensors()
 
 command = sensors["schema/data"]["command"]
 assert "src/lib/okf/" in command, "schema/data claims src/lib/okf/** but does not run those tests"
@@ -119,8 +130,12 @@ print("OK")
   run python3 -c '
 import tomllib
 
-with open("do-harness.toml", "rb") as f:
-    sensors = tomllib.load(f).get("sensors", {})
+import sys
+
+sys.path.insert(0, "tests/helpers")
+from do_harness_paths import load_sensors
+
+sensors = load_sensors()
 
 command = sensors["verification"]["command"]
 assert "bats tests/" in command, "verification does not run the BATS suite it claims"
@@ -136,8 +151,12 @@ print("OK")
   run python3 -c '
 import tomllib
 
-with open("do-harness.toml", "rb") as f:
-    sensors = tomllib.load(f).get("sensors", {})
+import sys
+
+sys.path.insert(0, "tests/helpers")
+from do_harness_paths import load_sensors
+
+sensors = load_sensors()
 
 command = sensors["release"]["command"]
 assert "pnpm run build" not in command, "release builds twice: verify.sh already runs the build"
@@ -237,8 +256,12 @@ print("OK")
 import re
 import tomllib
 
-with open("do-harness.toml", "rb") as f:
-    sensors = tomllib.load(f).get("sensors", {})
+import sys
+
+sys.path.insert(0, "tests/helpers")
+from do_harness_paths import load_sensors
+
+sensors = load_sensors()
 
 offline_paths_harness = set(sensors.get("offline", {}).get("paths", []))
 

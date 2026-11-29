@@ -1,22 +1,43 @@
-# do-harness.toml — Sensor mapping for local agent harness verification
+# do-harness.toml — Sensor contract for local agent harness verification
 # Maps repository path changes to canonical verification commands.
-# All commands call existing package.json scripts or repository validators.
+# All sensors call existing package.json scripts or repository validators.
+#
+# This file uses the do-harness `[[sensors]]` array contract (CLI v0.6.0):
+# https://github.com/d-o-hub/do-harness/blob/main/docs/adoption.md#cross-stack-command-recipes
+# - `argv` is a program plus arguments executed WITHOUT a shell, so composite
+#   commands are wrapped in `bash -lc`.
+# - `when-changed` globs select sensors for the current change
+#   (`do-harness explain --changed` / `verify --changed`).
+# - `severity` names the lifecycle semantics explicitly: the default
+#   `severity = "error"` sensors are required gates, while `severity = "warn"`
+#   sensors are advisory — they are recorded as failures but do not fail a
+#   run unless `--strict` promotes them.
+# - `./scripts/harness.sh <sensor>` resolves and runs a sensor by name; the
+#   BATS suite in `tests/` keeps this map honest (see agents-docs/HARNESS.md).
 
+schema-version = 1
 language = "generic"
 
-[sensors.feedback]
-description = "Fast feedback loop for active TypeScript and React component development"
-paths = [
+[[sensors]]
+name = "feedback"
+# Fast feedback loop for active TypeScript and React component development
+severity = "error"
+timeout = 1200
+argv = ["bash", "-lc", "pnpm run lint && pnpm run typecheck && pnpm run typecheck:e2e"]
+when-changed = [
   "src/**",
   "public/**",
   "e2e/**",
   "package.json"
 ]
-command = "pnpm run lint && pnpm run typecheck && pnpm run typecheck:e2e"
 
-[sensors.verification]
-description = "Comprehensive unit test suite, test typecheck, skill, and configuration validation"
-paths = [
+[[sensors]]
+name = "verification"
+# Comprehensive unit test suite, test typecheck, skill, and configuration validation
+severity = "error"
+timeout = 3600
+argv = ["bash", "-lc", "pnpm run typecheck:test && pnpm run test && ./scripts/validate-skills.sh && bats tests/"]
+when-changed = [
   "src/**",
   "tests/**",
   "scripts/**",
@@ -27,11 +48,14 @@ paths = [
   "pnpm-lock.yaml",
   "tsconfig*.json"
 ]
-command = "pnpm run typecheck:test && pnpm run test && ./scripts/validate-skills.sh && bats tests/"
 
-[sensors.offline]
-description = "Production build and offline Playwright suite for offline-critical paths (matches CI offline path classification)"
-paths = [
+[[sensors]]
+name = "offline"
+# Production build and offline Playwright suite for offline-critical paths (matches CI offline path classification)
+severity = "error"
+timeout = 3600
+argv = ["bash", "-lc", "pnpm run build && pnpm run test:e2e:offline"]
+when-changed = [
   "public/sw.js",
   "public/precache-manifest.json",
   "scripts/generate-precache-manifest.mjs",
@@ -44,11 +68,14 @@ paths = [
   "package.json",
   "pnpm-lock.yaml"
 ]
-command = "pnpm run build && pnpm run test:e2e:offline"
 
-[sensors."schema/data"]
-description = "Targeted validation and unit tests for schema, migrations, persistence, hydration, and sync modules (skill: persistence-data-safety)"
-paths = [
+[[sensors]]
+name = "schema/data"
+# Targeted validation and unit tests for schema, migrations, persistence, hydration, and sync modules (skill: persistence-data-safety)
+severity = "error"
+timeout = 1800
+argv = ["bash", "-lc", "pnpm test src/lib/studio/schema.test.ts src/lib/studio/migrations.test.ts src/lib/studio/hydration.test.ts src/lib/studio/hydration-quarantine.test.ts src/lib/studio/store.test.ts src/lib/studio/seed-data.test.ts src/lib/studio/seed-state.test.ts src/lib/sync/ src/lib/okf/"]
+when-changed = [
   "src/lib/studio/schema.ts",
   "src/lib/studio/migrations.ts",
   "src/lib/studio/hydration.ts",
@@ -59,22 +86,28 @@ paths = [
   "src/lib/sync/**",
   "src/lib/okf/**"
 ]
-command = "pnpm test src/lib/studio/schema.test.ts src/lib/studio/migrations.test.ts src/lib/studio/hydration.test.ts src/lib/studio/hydration-quarantine.test.ts src/lib/studio/store.test.ts src/lib/studio/seed-data.test.ts src/lib/studio/seed-state.test.ts src/lib/sync/ src/lib/okf/"
 
-[sensors.coverage]
-description = "Coverage ratchet for persistence and sync modules (Plan 214 #1132)"
-paths = [
+[[sensors]]
+name = "coverage"
+# Coverage ratchet for persistence and sync modules (Plan 214 #1132)
+severity = "warn"
+timeout = 3600
+argv = ["bash", "-lc", "pnpm run test:coverage && node scripts/check-coverage-ratchet.mjs"]
+when-changed = [
   "src/lib/studio/recovery-helpers.ts",
   "src/lib/studio/canonical-storage-idb.ts",
   "src/lib/studio/hydration-guard.ts",
   "src/lib/search/vector-index.ts",
   "src/lib/sync/**"
 ]
-command = "pnpm run test:coverage && node scripts/check-coverage-ratchet.mjs"
 
-[sensors.release]
-description = "Full production build and preflight verification"
-paths = [
+[[sensors]]
+name = "release"
+# Full production build and preflight verification
+severity = "error"
+timeout = 3600
+argv = ["bash", "-lc", "./scripts/verify.sh"]
+when-changed = [
   "package.json",
   "pnpm-lock.yaml",
   "src/**",
@@ -84,4 +117,3 @@ paths = [
   "VERSION",
   "AGENTS.md"
 ]
-command = "./scripts/verify.sh"
