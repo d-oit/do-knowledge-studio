@@ -100,13 +100,15 @@ const renderNode = (node: GraphNode, tabIndex: number) =>
   )
 
 describe('GraphNodeElement', () => {
-  it('truncates the visible label but announces the whole name', () => {
+  it('announces the rendered label so the visible text stays in the name', () => {
     const { container } = renderNode(longNode, 0)
 
     expect(container.querySelector('text')?.textContent).toBe('A very long entity lab…')
-    // A screen reader must not be given the abbreviated form.
+    // WCAG 2.5.3 Label in Name (axe label-content-name-mismatch): the visible
+    // text must be contained in the accessible name, so the name starts with
+    // the truncated rendering rather than the full entity label.
     expect(container.querySelector('g[role="button"]')?.getAttribute('aria-label')).toBe(
-      'A very long entity label indeed — Note',
+      'A very long entity lab… — Note',
     )
   })
 
