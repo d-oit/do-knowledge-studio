@@ -31,9 +31,17 @@ See `agents-docs/AVAILABLE_SKILLS.md`.
 
 ## Local Verification Harness (`do-harness.toml`)
 
-The repository uses `do-harness.toml` (`language = "generic"`) as a single local sensor map that maps path changes to fast, canonical verification commands. This allows agents and developers to select relevant local checks and escalate to browser or production build checks only when affected files warrant it.
+The repository uses `do-harness.toml` (`language = "generic"`, `schema-version = 1`) as a single local sensor map that maps path changes to fast, canonical verification commands. This allows agents and developers to select relevant local checks and escalate to browser or production build checks only when affected files warrant it.
 
-This is a **convention, not a tool**: no script, hook, or CI job parses `do-harness.toml`. It is a machine-readable map that agents and developers read to decide which verification command to run, alongside `./scripts/minimal_quality_gate.sh` and `./scripts/quality_gate.sh`. The BATS suite keeps the map honest — it checks the TOML against the repository, so the map cannot drift from the scripts it points at.
+The map is machine-readable: the `do-harness` CLI (v0.6.0+) parses it through the `[[sensors]]` array contract (each sensor declares `name`, `argv`, `when-changed`, `severity`, `timeout`; composite shell pipelines are wrapped in `bash -lc` because `argv` executes without a shell). Locally, `./scripts/harness.sh <sensor>` resolves the matching sensor for the current diff and runs its canonical command — no hand-copying of commands. The BATS suite keeps the map honest — it checks the TOML against the repository, so the map cannot drift from the scripts it points at.
+
+```bash
+./scripts/harness.sh --list                # every sensor and its command
+./scripts/harness.sh --print <sensor>      # resolve a sensor without running it
+./scripts/harness.sh <sensor>              # run one sensor
+./scripts/harness.sh --changed             # run the sensors for the current diff
+./scripts/harness.sh --all                 # run every sensor (full verification)
+```
 
 ### Canonical Sensor Map
 
@@ -43,7 +51,13 @@ This is a **convention, not a tool**: no script, hook, or CI job parses `do-harn
 | `verification` | Unit tests, test typecheck, BATS suite, and skill validation | `src/**`, `tests/**`, `scripts/**`, `.agents/**`, `AGENTS.md`, `.github/**`, `package.json`, `pnpm-lock.yaml`, `tsconfig*.json` | `pnpm run typecheck:test && pnpm run test && ./scripts/validate-skills.sh && bats tests/` |
 | `offline` | Production build and Playwright offline E2E suite | `public/sw.js`, `public/precache-manifest.json`, `scripts/generate-precache-manifest.mjs`, `src/app/layout.tsx`, `src/components/studio/app-shell.tsx`, `src/components/studio/offline-indicator.tsx`, `src/components/studio/service-worker-registration.tsx`, `e2e/offline-views.spec.ts`, `playwright.config.ts`, `package.json`, `pnpm-lock.yaml` | `pnpm run build && pnpm run test:e2e:offline` |
 | `schema/data` | Schema, migration, hydration, store, and sync tests | `src/lib/studio/schema.ts`, `src/lib/studio/migrations.ts`, `src/lib/studio/hydration*.ts`, `src/lib/studio/store.ts`, `src/lib/studio/slices/**`, `src/lib/studio/seed-*.ts`, `src/lib/sync/**`, `src/lib/okf/**` | `pnpm test src/lib/studio/schema.test.ts src/lib/studio/migrations.test.ts src/lib/studio/hydration.test.ts src/lib/studio/hydration-quarantine.test.ts src/lib/studio/store.test.ts src/lib/studio/seed-data.test.ts src/lib/studio/seed-state.test.ts src/lib/sync/ src/lib/okf/` |
+| `coverage` | Coverage ratchet for persistence and sync modules (advisory) | `src/lib/studio/recovery-helpers.ts`, `src/lib/studio/canonical-storage-idb.ts`, `src/lib/studio/hydration-guard.ts`, `src/lib/search/vector-index.ts`, `src/lib/sync/**` | `pnpm run test:coverage && node scripts/check-coverage-ratchet.mjs` |
 | `release` | Release preflight verification (lint, typecheck, tests, build) | `package.json`, `pnpm-lock.yaml`, `src/**`, `public/**`, `scripts/**`, `.github/**`, `VERSION`, `AGENTS.md` | `./scripts/verify.sh` |
+
+### Sensor Lifecycle Semantics
+
+- `feedback`, `verification`, `offline`, `schema/data` and `release` are **required** (`severity = "error"`): a failure fails the run.
+- `coverage` is **advisory** (`severity = "warn"`): a ratchet regression is recorded but does not fail the run unless `verify --strict` promotes it.
 
 ### Design & Escalation Rationale
 

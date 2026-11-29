@@ -76,7 +76,7 @@ pnpm run test
 pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run build
 ```
 
-- Fast loop: `./scripts/minimal_quality_gate.sh`, or a `do-harness.toml` sensor (`feedback`, `verification`, `offline`, `schema/data`, `release`; see `agents-docs/HARNESS.md`).
+- Fast loop: `./scripts/minimal_quality_gate.sh`, or `./scripts/harness.sh <sensor>` for a `do-harness.toml` sensor (`feedback`, `verification`, `offline`, `schema/data`, `release`; see `agents-docs/HARNESS.md`).
 - UI/editor/graph/search/export changes also need `pnpm run test:e2e` — a unit test proves the function, not the app.
 - Before commit: `./scripts/quality_gate.sh`. CI repair: `./scripts/self-fix-loop.sh`.
 - Script catalog: `agents-docs/SCRIPTS.md`.
