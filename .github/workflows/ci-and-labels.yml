@@ -45,6 +45,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
       - name: Path Filter
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d  # v4.0.3
         id: filter
@@ -99,11 +101,19 @@ jobs:
       - name: Default outputs on diff API failure
         id: default
         if: always()
+        # Via env: so workflow expression values never expand inside run:
+        # (zizmor template-injection). Values originate from paths-filter
+        # ('true'/'false') and are safe, but the indirection is free.
+        env:
+          FILTER_FRONTEND: ${{ steps.filter.outputs.frontend || 'true' }}
+          FILTER_TOOLING: ${{ steps.filter.outputs.tooling || 'true' }}
+          FILTER_ANY_CODE: ${{ steps.filter.outputs.any_code || 'true' }}
+          FILTER_OFFLINE: ${{ steps.filter.outputs.offline || 'true' }}
         run: |
-          frontend="${{ steps.filter.outputs.frontend || 'true' }}"
-          tooling="${{ steps.filter.outputs.tooling || 'true' }}"
-          any_code="${{ steps.filter.outputs.any_code || 'true' }}"
-          offline="${{ steps.filter.outputs.offline || 'true' }}"
+          frontend="$FILTER_FRONTEND"
+          tooling="$FILTER_TOOLING"
+          any_code="$FILTER_ANY_CODE"
+          offline="$FILTER_OFFLINE"
           {
             echo "frontend=$frontend"
             echo "tooling=$tooling"
@@ -123,10 +133,14 @@ jobs:
           # The default PR checkout is a synthetic merge commit; inspect the actual PR head.
           ref: refs/pull/${{ github.event.pull_request.number }}/head
           fetch-depth: 0
+          persist-credentials: false
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
         with:
           node-version: '22'
+          # No cache here by design (short-lived guard job); say so explicitly
+          # for the cache-poisoning audit.
+          package-manager-cache: false
       - name: Check for missing target-branch additions
         env:
           BASE_REF: origin/${{ github.base_ref }}
@@ -147,6 +161,7 @@ jobs:
           # to main). Depth 2 keeps the parent commit available so a main push is
           # scoped to what landed instead of widening to the full gate.
           fetch-depth: 2
+          persist-credentials: false
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
       - name: Setup Node.js
@@ -154,6 +169,11 @@ jobs:
         with:
           node-version: '22'
           cache: 'pnpm'
+          # Explicit opt-out of the automatic package-manager cache so the
+          # cache-poisoning audit sees a deliberate caching decision. Per
+          # setup-node docs this only governs npm auto-caching; the explicit
+          # pnpm store cache above is unaffected (packageManager is pnpm).
+          package-manager-cache: false
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Install bats
@@ -175,6 +195,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
       - name: Setup Node.js
@@ -182,6 +204,11 @@ jobs:
         with:
           node-version: '22'
           cache: 'pnpm'
+          # Explicit opt-out of the automatic package-manager cache so the
+          # cache-poisoning audit sees a deliberate caching decision. Per
+          # setup-node docs this only governs npm auto-caching; the explicit
+          # pnpm store cache above is unaffected (packageManager is pnpm).
+          package-manager-cache: false
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       # quality-gate runs tests on changed files only (via quality_gate.sh --changed);
@@ -218,6 +245,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
       - name: Setup Node.js
@@ -225,6 +254,11 @@ jobs:
         with:
           node-version: '22'
           cache: 'pnpm'
+          # Explicit opt-out of the automatic package-manager cache so the
+          # cache-poisoning audit sees a deliberate caching decision. Per
+          # setup-node docs this only governs npm auto-caching; the explicit
+          # pnpm store cache above is unaffected (packageManager is pnpm).
+          package-manager-cache: false
       - name: Cache Playwright browsers
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
@@ -294,6 +328,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
       - name: Setup Node.js
@@ -301,6 +337,11 @@ jobs:
         with:
           node-version: '22'
           cache: 'pnpm'
+          # Explicit opt-out of the automatic package-manager cache so the
+          # cache-poisoning audit sees a deliberate caching decision. Per
+          # setup-node docs this only governs npm auto-caching; the explicit
+          # pnpm store cache above is unaffected (packageManager is pnpm).
+          package-manager-cache: false
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Read Next.js version
@@ -339,6 +380,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Detect dependency manifest changes
         id: depdiff
         run: |
@@ -363,6 +405,11 @@ jobs:
         with:
           node-version: '22'
           cache: 'pnpm'
+          # Explicit opt-out of the automatic package-manager cache so the
+          # cache-poisoning audit sees a deliberate caching decision. Per
+          # setup-node docs this only governs npm auto-caching; the explicit
+          # pnpm store cache above is unaffected (packageManager is pnpm).
+          package-manager-cache: false
       - name: Install dependencies
         if: steps.depdiff.outputs.changed == 'true'
         run: pnpm install --frozen-lockfile
@@ -384,6 +431,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
       - name: Setup Node.js
@@ -391,6 +440,11 @@ jobs:
         with:
           node-version: '22'
           cache: 'pnpm'
+          # Explicit opt-out of the automatic package-manager cache so the
+          # cache-poisoning audit sees a deliberate caching decision. Per
+          # setup-node docs this only governs npm auto-caching; the explicit
+          # pnpm store cache above is unaffected (packageManager is pnpm).
+          package-manager-cache: false
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Run coverage

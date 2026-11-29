@@ -61,6 +61,10 @@ jobs:
 
       - name: Fail on open alerts
         if: steps.alerts.outputs.open_alerts != '0'
+        # Via env: so the expression value never expands inside run:
+        # (zizmor template-injection). The value is a numeric count.
+        env:
+          OPEN_ALERTS: ${{ steps.alerts.outputs.open_alerts }}
         run: |
-          echo "::error::Open Dependabot alerts detected: ${{ steps.alerts.outputs.open_alerts }}"
+          echo "::error::Open Dependabot alerts detected: $OPEN_ALERTS"
           exit 1

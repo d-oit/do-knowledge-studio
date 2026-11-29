@@ -21,7 +21,6 @@ on:
 
 permissions:
   contents: read
-  pull-requests: write
 
 # One cleanup at a time: a second scheduled or manual run would race the first
 # on the same branch. Never cancel a run that is already creating a PR.
@@ -34,6 +33,11 @@ jobs:
     name: Detect Unused Files
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # Scoped from the workflow level: only this job creates a PR, so only
+    # it needs contents:write (branch push) and pull-requests:write.
+    permissions:
+      contents: write
+      pull-requests: write
     outputs:
       unused_files: ${{ steps.unused.outputs.unused_files }}
       quality_passed: ${{ steps.quality.outputs.quality_passed }}
