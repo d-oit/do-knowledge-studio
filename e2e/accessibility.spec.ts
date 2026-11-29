@@ -55,7 +55,12 @@ test.describe('Accessibility', () => {
     // no stored view-mode preference (caught by CI, which starts clean).
     await page.getByRole('button', { name: 'List view' }).click();
 
-    const entityButtons = page.getByRole('button', { name: /open /i });
+    // Scoped to the table: the sidebar search trigger's name also contains
+    // "open" ("Search… — open command palette") since the WCAG 2.5.3 fix,
+    // and it precedes the table in DOM order.
+    const entityButtons = page
+      .getByRole('table')
+      .getByRole('button', { name: /open /i });
     await expect(entityButtons.first()).toBeVisible();
     await expect(entityButtons.first()).toHaveAttribute('aria-label', /open /i);
     await expect(page.getByRole('table')).toBeVisible();
