@@ -12,6 +12,14 @@ carried no longer exist.
 
 ## Active work
 
+### Plan 228 — Actions supply-chain audit: zizmor in CI, actions.lock evaluation (2026-11-29)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | Add static analysis of the workflow files to the security workflow | Done | `actions-audit` job in `.github/workflows/security-scan.yml` runs `zizmorcore/zizmor-action` (SHA-pinned, annotation output); see [Plan 228](228-actions-supply-chain-audit-2026-11-29.md) |
+| 2 | Evaluate the `.github/workflows/actions.lock` preview | Recorded | Adopt at GA; the preview offers no automated refresh worth automating before GA |
+| 3 | Batch dev-dependency updates to cut PR noise | Done | `dev-minor-and-patch` groups on the root and all three workspace package entries in `.github/dependabot.yml` |
+
 ### Plan 227 — Archive pointers, complete register, phantom SHAs (2026-11-27)
 
 | Wave | Goal | Status | Outcome |
