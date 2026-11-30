@@ -5,6 +5,7 @@
  * {@link SynthesisProposal} records in their own store slice, and only an
  * explicit accept turns one into an entity or a claim (ADR 054).
  */
+import type { ProviderId } from '@/lib/ai/types'
 import type { AnyEntityType } from '@/lib/studio/types'
 
 /** What a proposal would create if accepted. */
@@ -92,7 +93,7 @@ export type ExtractionFailure =
 
 /** Provider request settings a caller must supply. */
 export interface ExtractionRequest {
-  provider: 'openrouter' | 'ollama' | 'local'
+  provider: ProviderId
   model: string
   apiKey: string
   ollamaBaseUrl?: string

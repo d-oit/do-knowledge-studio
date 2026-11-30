@@ -3,7 +3,7 @@
 import * as React from 'react'
 import type { LucideIcon } from 'lucide-react'
 import type { AIProvider } from '@/lib/studio/ai-settings'
-import { PROVIDER_LABELS, LOCAL_PROVIDER_ID } from '@/lib/ai'
+import { PROVIDER_LABELS, LOCAL_PROVIDER_ID, CHROME_AI_PROVIDER_ID } from '@/lib/ai'
 import { translate as tAi } from '@/lib/i18n/messages/ai'
 
 /** Configuration entry for a supported AI provider. */
@@ -20,6 +20,11 @@ export const PROVIDERS: ProviderOption[] = [
   {
     id: LOCAL_PROVIDER_ID,
     label: tAi('ai.settings.provider.local.label'),
+    requiresKey: false,
+  },
+  {
+    id: CHROME_AI_PROVIDER_ID,
+    label: `${PROVIDER_LABELS['chrome-ai']} — Chrome/Edge only`,
     requiresKey: false,
   },
 ]

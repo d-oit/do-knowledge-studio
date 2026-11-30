@@ -114,14 +114,15 @@ function idbSet(key: IDBValidKey, value: unknown): Promise<void> {
 
 // ── Provider / model migrations ─────────────────────────────
 // migrateProvider preserves every currently-valid provider id ('openrouter',
-// 'ollama', and 'local') and migrates anything else (legacy/unknown ids) to
+// 'ollama', 'local', and 'chrome-ai') and migrates anything else (legacy/unknown ids) to
 // 'openrouter'. Adding a provider extends the preserved set — the fallback
 // branch only exists for ids that are no longer valid.
 const migrateProvider = (stored: StoredSettings): AIProvider => {
   if (
     stored.provider === 'openrouter' ||
     stored.provider === 'ollama' ||
-    stored.provider === 'local'
+    stored.provider === 'local' ||
+    stored.provider === 'chrome-ai'
   ) {
     return stored.provider as AIProvider
   }
