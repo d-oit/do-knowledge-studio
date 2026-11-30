@@ -90,6 +90,35 @@ describe('chrome built-in AI adapter (Issue #1215)', () => {
     expect(seen.join('')).toBe('hello')
   })
 
+  it('falls back to prompt on the same session when promptStreaming is absent', async () => {
+    const prompt = vi.fn().mockResolvedValue('fallback reply')
+    const create = vi.fn().mockResolvedValue({ prompt })
+    CHROME_SCOPE.LanguageModel = {
+      availability: vi.fn().mockResolvedValue('available'),
+      create,
+    }
+    const seen: string[] = []
+    const result = await chromeAdapter.sendStream(
+      { provider: 'chrome-ai', model: 'gemini-nano', apiKey: '', messages: [] },
+      (chunk) => {
+        seen.push(chunk)
+      },
+    )
+    expect(result.content).toBe('fallback reply')
+    expect(create).toHaveBeenCalledOnce()
+    expect(seen).toEqual([])
+  })
+
+  it('maps a rejecting availability check to a typed provider error', async () => {
+    CHROME_SCOPE.LanguageModel = {
+      availability: vi.fn().mockRejectedValue(new Error('probing failed')),
+      create: vi.fn(),
+    }
+    await expect(
+      chromeAdapter.send({ provider: 'chrome-ai', model: 'gemini-nano', apiKey: '', messages: [] }),
+    ).rejects.toMatchObject({ name: 'AppError' })
+  })
+
   it('is registered in the provider adapters with no key required', () => {
     const adapter = getAdapter('chrome-ai')
     expect(adapter.requiresKey).toBe(false)

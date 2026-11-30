@@ -9,9 +9,9 @@ import { AppError, ErrorCode } from '@/lib/errors'
  * weights, no remote calls, no Ollama install. On-device and opt-in, so it
  * fits the same privacy posture as the in-browser transformers.js provider.
  *
- * Capability-gated: exposed in the harness only when
- * {@link isChromeAIAvailable} resolves true. Any other state throws a typed
- * `AppError` with recovery copy instead of the browser's raw TypeError.
+ * Capability-gated: the provider picker disables the option while
+ * {@link isChromeAIAvailable} resolves false, and any other state throws a
+ * typed `AppError` with recovery copy instead of the browser's raw TypeError.
  *
  * Official docs: https://developer.chrome.com/docs/ai/prompt-api
  * Structured output: https://developer.chrome.com/docs/ai/structured-output-for-prompt-api
@@ -88,6 +88,14 @@ const toChromeAIError = (error: unknown): AppError => {
   })
 }
 
+/** Throws when the generated text is empty (a provider failure, not a reply). */
+const requireContent = (content: string): string => {
+  if (!content) {
+    throw new AppError(ErrorCode.AI_PROVIDER_ERROR, `${CHROME_AI_LABEL} returned an empty response`)
+  }
+  return content
+}
+
 /** Flattens harness messages to one Prompt API input string. */
 const toPromptInput = (request: ChatRequest): string =>
   toProviderMessages(request.messages)
@@ -103,15 +111,15 @@ const createSession = async (signal?: AbortSignal): Promise<ChromeAISession> => 
       `${CHROME_AI_LABEL} is not available in this browser (Chrome/Edge with Gemini Nano only)`,
     )
   }
-  const availability = await model.availability()
-  if (availability !== 'available') {
-    throw new AppError(
-      ErrorCode.AI_PROVIDER_UNREACHABLE,
-      `${CHROME_AI_LABEL} is ${availability} on this device`,
-      { cause: { availability } },
-    )
-  }
   try {
+    const availability = await model.availability()
+    if (availability !== 'available') {
+      throw new AppError(
+        ErrorCode.AI_PROVIDER_UNREACHABLE,
+        `${CHROME_AI_LABEL} is ${availability} on this device`,
+        { cause: { availability } },
+      )
+    }
     return await model.create(signal ? { signal } : undefined)
   } catch (error) {
     throw toChromeAIError(error)
@@ -126,10 +134,9 @@ class ChromeAdapter implements ProviderAdapter {
   async send(request: ChatRequest): Promise<ChatResult> {
     const session = await createSession(request.signal)
     try {
-      const content = await session.prompt(toPromptInput(request), { signal: request.signal })
-      if (!content) {
-        throw new AppError(ErrorCode.AI_PROVIDER_ERROR, `${CHROME_AI_LABEL} returned an empty response`)
-      }
+      const content = requireContent(
+        await session.prompt(toPromptInput(request), { signal: request.signal }),
+      )
       return { content, provider: this.id, model: 'gemini-nano' }
     } catch (error) {
       throw toChromeAIError(error)
@@ -144,37 +151,36 @@ class ChromeAdapter implements ProviderAdapter {
   ): Promise<ChatResult> {
     const session = await createSession(request.signal)
     try {
-      if (typeof session.promptStreaming === 'function') {
-        let fullContent = ''
-        const stream = session.promptStreaming(toPromptInput(request), { signal: request.signal })
-        const chunks: AsyncIterable<string> =
-          Symbol.asyncIterator in Object(stream)
-            ? (stream as AsyncIterable<string>)
-            : (async function* emit(): AsyncGenerator<string> {
-                const reader = (stream as ReadableStream<string>).getReader()
-                try {
-                  for (;;) {
-                    const { done, value } = await reader.read()
-                    if (done) return
-                    yield value
-                  }
-                } finally {
-                  reader.releaseLock()
-                }
-              })()
-        for await (const chunk of chunks) {
-          fullContent += chunk
-          onChunk(chunk)
-        }
-        if (!fullContent) {
-          throw new AppError(
-            ErrorCode.AI_PROVIDER_ERROR,
-            `${CHROME_AI_LABEL} returned an empty response`,
-          )
-        }
-        return { content: fullContent, provider: this.id, model: 'gemini-nano' }
+      // One session per turn: when `promptStreaming` is absent the same session
+      // answers via `prompt()` instead of `send()` creating a second one.
+      if (typeof session.promptStreaming !== 'function') {
+        const content = requireContent(
+          await session.prompt(toPromptInput(request), { signal: request.signal }),
+        )
+        return { content, provider: this.id, model: 'gemini-nano' }
       }
-      return this.send(request)
+      let fullContent = ''
+      const stream = session.promptStreaming(toPromptInput(request), { signal: request.signal })
+      const chunks: AsyncIterable<string> =
+        Symbol.asyncIterator in Object(stream)
+          ? (stream as AsyncIterable<string>)
+          : (async function* emit(): AsyncGenerator<string> {
+              const reader = (stream as ReadableStream<string>).getReader()
+              try {
+                for (;;) {
+                  const { done, value } = await reader.read()
+                  if (done) return
+                  yield value
+                }
+              } finally {
+                reader.releaseLock()
+              }
+            })()
+      for await (const chunk of chunks) {
+        fullContent += chunk
+        onChunk(chunk)
+      }
+      return { content: requireContent(fullContent), provider: this.id, model: 'gemini-nano' }
     } catch (error) {
       throw toChromeAIError(error)
     } finally {

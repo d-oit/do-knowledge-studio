@@ -24,7 +24,7 @@ export const PROVIDERS: ProviderOption[] = [
   },
   {
     id: CHROME_AI_PROVIDER_ID,
-    label: `${PROVIDER_LABELS[CHROME_AI_PROVIDER_ID]} — Chrome/Edge only`,
+    label: `${PROVIDER_LABELS['chrome-ai']} — Chrome/Edge only`,
     requiresKey: false,
   },
 ]

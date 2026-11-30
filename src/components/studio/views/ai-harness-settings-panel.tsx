@@ -18,7 +18,7 @@ import {
   OPENROUTER_MODELS,
 } from '@/lib/ai'
 import { DEFAULT_MODEL, DEFAULT_OLLAMA_BASE_URL } from '@/lib/ai/types'
-import { DEFAULT_LOCAL_MODELS, LOCAL_PROVIDER_ID, validateOllamaUrl } from '@/lib/ai'
+import { DEFAULT_LOCAL_MODELS, LOCAL_PROVIDER_ID, isChromeAIAvailable, validateOllamaUrl } from '@/lib/ai'
 import { translate as tAi } from '@/lib/i18n/messages/ai'
 import { Field, PROVIDERS } from './ai-harness-settings'
 import { SwitchToggle } from '../ui/shared-primitives'
@@ -255,6 +255,19 @@ export const AiHarnessSettingsPanel = ({ settings, actions, status }: SettingsPa
     handleRefreshOllamaModels, setLocalDevice,
   } = actions
   const { entityCount, effectiveModel, selectedEngineTarget, isLoading } = status
+  // Capability gate for the Prompt API: the option stays visible but disabled
+  // where Gemini Nano cannot run, so Firefox/Safari users cannot select a
+  // provider that would fail every turn (Issue #1215).
+  const [chromeAiReady, setChromeAiReady] = useState(false)
+  useEffect(() => {
+    let cancelled = false
+    void isChromeAIAvailable().then((ready) => {
+      if (!cancelled) setChromeAiReady(ready)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   return (
     <aside>
@@ -283,11 +296,14 @@ export const AiHarnessSettingsPanel = ({ settings, actions, status }: SettingsPa
               }}
               className="w-full rounded-md border border-border bg-background px-3 py-2 text-label-lg font-medium text-ink-soft focus:border-saffron focus:outline-none focus:ring-1 focus:ring-saffron/30"
             >
-              {PROVIDERS.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.label}
-                </option>
-              ))}
+              {PROVIDERS.map((p) => {
+                const unavailable = p.id === 'chrome-ai' && !chromeAiReady
+                return (
+                  <option key={p.id} value={p.id} disabled={unavailable}>
+                    {unavailable ? `${p.label} (not available in this browser)` : p.label}
+                  </option>
+                )
+              })}
             </select>
           </Field>
 
