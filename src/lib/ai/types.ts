@@ -1,5 +1,5 @@
 /** Supported AI provider identifiers. */
-export type ProviderId = 'openrouter' | 'ollama' | 'local'
+export type ProviderId = 'openrouter' | 'ollama' | 'local' | 'chrome-ai'
 
 /** Chat message with role and content for AI conversation. */
 export interface ChatMessage {
@@ -91,6 +91,9 @@ export const OPENROUTER_DEFAULT_TARGETS: OpenRouterTarget[] = [
 /** Provider id for the fully-offline, in-browser transformers.js provider. */
 export const LOCAL_PROVIDER_ID = 'local' as const
 
+/** Provider id for Chrome's built-in Prompt API (Gemini Nano, on-device). */
+export const CHROME_AI_PROVIDER_ID = 'chrome-ai' as const
+
 /** Parameters for a chat completion request. */
 export interface ChatRequest {
   provider: ProviderId
@@ -127,6 +130,7 @@ export const PROVIDER_LABELS: Record<ProviderId, string> = {
   openrouter: 'OpenRouter',
   ollama: 'Ollama (local)',
   local: 'Local (in-browser)',
+  'chrome-ai': 'Chrome built-in AI (on-device)',
 }
 
 /**
@@ -151,6 +155,7 @@ export const DEFAULT_MODEL: Record<ProviderId, string> = {
   openrouter: 'openrouter/free',
   ollama: 'llama3',
   local: 'onnx-community/Qwen2.5-0.5B-Instruct',
+  'chrome-ai': 'gemini-nano',
 }
 
 /** Default base URL for a local Ollama instance. */

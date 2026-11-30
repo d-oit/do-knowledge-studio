@@ -8,6 +8,7 @@ import type {
 } from './types'
 import { DEFAULT_OLLAMA_BASE_URL, OPENROUTER_DEFAULT_TARGETS } from './types'
 import { localAdapter } from './local-adapter'
+import { chromeAdapter } from './chrome-adapter'
 import { toProviderMessages } from './provider-messages'
 import { validateOllamaUrl } from './url-guard'
 import { fetchProviderWithRetry } from './provider-errors'
@@ -342,6 +343,7 @@ const adapters: Record<ProviderId, ProviderAdapter> = {
   openrouter: new OpenRouterAdapter(),
   ollama: new OllamaAdapter(),
   local: localAdapter,
+  'chrome-ai': chromeAdapter,
 }
 
 /** Return the provider adapter for the given provider ID. */

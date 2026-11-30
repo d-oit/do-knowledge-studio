@@ -459,6 +459,7 @@ its file. Rows with a superseded or historical status keep that word.
 | 055 | File-based sync bundle (2026-11-14) | Accepted | plans/ADRs/055-sync-file-bundle.md |
 | 056 | Shared domain services across PWA, CLI and optional MCP (2026-11-22) | Accepted | plans/ADRs/056-shared-domain-services.md |
 | 057 | MCP remains an optional adapter (2026-11-26) | Accepted | plans/ADRs/057-mcp-optional-adapter.md |
+| 058 | OPFS-backed binary persistence for the vector index (2026-11-30) | Proposed — evaluation only, deferred (#1216) | plans/ADRs/058-opfs-vector-index-evaluation.md |
 
 ADR 028 §4a makes the decision operational: a refused hydration fails closed for the
 page session across the storage writer, the quarantine record, and cross-tab/Yjs

@@ -20,6 +20,10 @@ describe('AI types: constants', () => {
     expect(PROVIDER_LABELS).toHaveProperty('local')
     expect(PROVIDER_LABELS.local).toBe('Local (in-browser)')
   })
+  it('PROVIDER_LABELS covers the Chrome built-in AI provider', () => {
+    expect(PROVIDER_LABELS).toHaveProperty('chrome-ai')
+    expect(DEFAULT_MODEL).toHaveProperty('chrome-ai')
+  })
 
   it('DEFAULT_MODEL has a local model that exists in DEFAULT_LOCAL_MODELS', () => {
     expect(DEFAULT_MODEL).toHaveProperty('local')

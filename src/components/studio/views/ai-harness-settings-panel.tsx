@@ -157,6 +157,8 @@ const getDefaultModelForProvider = (provider: AIProvider): string => {
       return DEFAULT_MODEL.ollama
     case 'local':
       return DEFAULT_MODEL.local
+    case 'chrome-ai':
+      return DEFAULT_MODEL['chrome-ai']
   }
 }
 
@@ -181,6 +183,9 @@ const EngineOptions = ({
         {m.displayName}
       </option>
     ))
+  }
+  if (provider === 'chrome-ai') {
+    return <option value="gemini-nano">Gemini Nano (on-device)</option>
   }
   return (
     <>

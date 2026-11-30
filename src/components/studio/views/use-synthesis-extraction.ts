@@ -53,6 +53,7 @@ export interface SynthesisExtraction {
 const isConfigured = (settings: AISettings): boolean =>
   settings.provider === 'local' ||
   settings.provider === 'ollama' ||
+  settings.provider === 'chrome-ai' ||
   settings.apiKey.trim() !== ''
 
 /** Loads provider settings, the rate limit check and one extraction run. */

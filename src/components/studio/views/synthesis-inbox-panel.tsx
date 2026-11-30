@@ -192,11 +192,7 @@ export const SynthesisInboxPanel = ({ note }: { note: Entity | null }) => {
           <span className="font-medium uppercase tracking-wide">
             {translate('synthesis.provider')}:
           </span>{' '}
-          {provider === 'openrouter'
-            ? PROVIDER_LABELS.openrouter
-            : provider === 'ollama'
-              ? PROVIDER_LABELS.ollama
-              : PROVIDER_LABELS.local} ·{' '}
+          {PROVIDER_LABELS[provider]} ·{' '}
           <span className="font-medium uppercase tracking-wide">{translate('synthesis.model')}:</span>{' '}
           {model}
         </p>
