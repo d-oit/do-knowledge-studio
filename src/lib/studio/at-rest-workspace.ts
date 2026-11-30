@@ -63,6 +63,27 @@ const log = logger.child({ area: 'store' })
 /** Minimum passphrase length accepted when enabling encryption. */
 export const MIN_PASSPHRASE_LENGTH = 16
 
+/**
+ * Last workspace-encryption outcome message, kept outside React state.
+ *
+ * Starting a migration flips the session to `transitioning`, which unmounts
+ * the whole workspace (including the settings panel) behind the lock gate;
+ * a fresh panel mounts when the flow settles. Without this memory a failed
+ * enable would return to a pristine form with no alert — the exact silent
+ * failure this feature exists to prevent. The panel seeds its error state
+ * from here on mount; a new attempt or a success clears it.
+ */
+let lastWorkspaceEncryptionError: string | null = null
+
+/** Reads the remembered outcome for a freshly mounted panel. */
+export const getLastWorkspaceEncryptionError = (): string | null =>
+  lastWorkspaceEncryptionError
+
+/** Remembers (or clears) the outcome a fresh panel should display. */
+export const setLastWorkspaceEncryptionError = (error: string | null): void => {
+  lastWorkspaceEncryptionError = error
+}
+
 
 /** Entity count of a stored value, used to verify a resume actually reloaded it. */
 const countEntities = (value: unknown): number => {
@@ -165,6 +186,8 @@ export const enableWorkspaceEncryption = async (
     return { ok: false, error: 'The two passphrases do not match.' }
   }
 
+  // A new attempt clears the remembered outcome a remounted panel would show.
+  setLastWorkspaceEncryptionError(null)
   try {
     return await withAtRestMigrationLock(async () => {
       if (isAtRestEncryptionFlagSet()) {
@@ -188,6 +211,10 @@ export const enableWorkspaceEncryption = async (
           keepMarker: true,
         }
       }
+      // Remember the failure BEFORE the marker write flips the session back:
+      // ending the migration unmounts the settings panel behind the lock
+      // gate, and the remount seeds its alert from this memory.
+      if (!attempt.result.ok) setLastWorkspaceEncryptionError(attempt.result.error)
       const markerFinalized = endAtRestMigration(!attempt.keepMarker)
       if (!attempt.keepMarker && !markerFinalized) {
         return {

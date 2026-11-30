@@ -175,8 +175,8 @@ Durability suite (`e2e/at-rest-encryption-durability.spec.ts`), same server,
 | Case | What it proves |
 | --- | --- |
 | 10k-record round trip | 10,014 entities written to the canonical store, encrypted, locked, reloaded and unlocked; the exported corpus is deep-equal to the pre-encryption export, and the stored bytes hold no bulk text |
-| Tab killed mid-migration | Ciphertext committed, verification read suspended, tab closed. Next load finds a complete authenticated envelope (v1, PBKDF2 600k, non-trivial ciphertext), finishes setup with the same passphrase, and the full corpus matches the baseline — no half-migrated record, no seed data |
-| Full browser store | Envelope writes throw `QuotaExceededError`; the panel reports “could not be stored… out of space”, no flag and no salt are written, the plaintext corpus is untouched, and a reload shows the library (never the gate) |
+| Tab killed mid-migration | Ciphertext committed, verification read suspended, tab closed. Next load finds a complete authenticated envelope (v1, PBKDF2 600k, non-trivial ciphertext) plus the leftover migration marker, so the resume gate (not the enable form) finishes setup with the same passphrase, and the full corpus matches the baseline — no half-migrated record, no seed data |
+| Full browser store | Envelope writes throw `QuotaExceededError`; the panel reports “could not be stored… out of space”, no flag and no salt are written, the plaintext corpus is untouched, and a reload shows the library (never the gate). The message survives the `transitioning` remount via the module-level outcome memory in `at-rest-workspace.ts`; without it the fresh panel mounts pristine and the failure is silent |
 | Encrypted backup restore | `.dksb` download, restore into a fresh browser profile, corpus identical, then sealed with a new passphrase, locked, reloaded and unlocked |
 
 ```text

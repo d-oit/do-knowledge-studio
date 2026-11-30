@@ -332,14 +332,14 @@ test.describe('At-rest encryption durability', () => {
         await revived.getByRole('button', { name: 'Unlock workspace' }).click();
         await expect(lockGate(revived)).toBeHidden({ timeout: 120_000 });
       } else {
-        // Killed before the settings write: the enable form finishes the setup
-        // with the same passphrase and must reopen the corpus in place.
-        await enableEncryption(revived, PASSPHRASE);
-        await expect(
-          revived
-            .locator('section[aria-labelledby="settings-encryption-title"]')
-            .getByRole('alert'),
-        ).toHaveCount(0);
+        // Killed before the settings write with the migration marker left
+        // behind: the revived tab is not the migration owner, so the resume
+        // gate (not the enable form) finishes the setup with the same
+        // passphrase and must reopen the corpus in place.
+        await expect(lockGate(revived)).toBeVisible();
+        await lockGate(revived).getByLabel('Passphrase').fill(PASSPHRASE);
+        await revived.getByRole('button', { name: 'Resume safely' }).click();
+        await expect(lockGate(revived)).toBeHidden({ timeout: 120_000 });
       }
     } else {
       // Killed before the encrypted write: the plaintext corpus is untouched.
