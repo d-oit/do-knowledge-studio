@@ -99,6 +99,27 @@ const skipped = (reason) => {
   return 0
 }
 
+/**
+ * WebDriver and app URLs must stay on loopback. This tool only ever talks to
+ * a locally spawned (or locally pointed-at) WebDriver and a local dev server,
+ * so anything else is a misconfiguration — fail before any fetch happens.
+ */
+const assertLoopbackUrl = (raw, flag) => {
+  let parsed
+  try {
+    parsed = new URL(raw)
+  } catch {
+    throw new Error(`${flag} is not a valid URL: ${raw}`)
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error(`${flag} must use http(s): ${raw}`)
+  }
+  if (parsed.hostname !== '127.0.0.1' && parsed.hostname !== 'localhost' && parsed.hostname !== '[::1]') {
+    throw new Error(`${flag} must stay on loopback (got ${parsed.hostname})`)
+  }
+  return raw
+}
+
 const request = async (base, method, path, body) => {
   const res = await fetch(`${base}${path}`, {
     method,
@@ -135,7 +156,17 @@ const main = async (argv, env) => {
     return 0
   }
   if (env.LADYBIRD_SMOKE !== '1') return skipped('LADYBIRD_SMOKE is not 1 (opt-in experiment, Issue #1204)')
-  const webdriverUrl = args.webdriverUrl ?? env.LADYBIRD_WEBDRIVER_URL ?? null
+  let webdriverUrl = null
+  let appUrl = null
+  try {
+    const rawWebdriverUrl = args.webdriverUrl ?? env.LADYBIRD_WEBDRIVER_URL ?? null
+    webdriverUrl = rawWebdriverUrl === null ? null : assertLoopbackUrl(rawWebdriverUrl, '--webdriver-url')
+    const rawAppUrl = args.appUrl ?? env.LADYBIRD_APP_URL ?? null
+    appUrl = rawAppUrl === null ? null : assertLoopbackUrl(rawAppUrl, '--app-url')
+  } catch (error) {
+    console.error(`ladybird-smoke: ${error.message}`)
+    return 1
+  }
   const binary = webdriverUrl === null ? findBinary(args.webdriverBin) : null
   if (webdriverUrl === null && binary === null) {
     return skipped('no Ladybird WebDriver found (set LADYBIRD_WEBDRIVER_BIN or LADYBIRD_WEBDRIVER_URL)')
@@ -181,8 +212,7 @@ const main = async (argv, env) => {
       const worker = await request(base, 'POST', `${endpoint}/execute/sync`, { script: WORKER_PROBE, args: [] })
       record('webworker-echo', classify(worker), JSON.stringify(worker))
 
-      if (args.appUrl ?? env.LADYBIRD_APP_URL) {
-        const appUrl = args.appUrl ?? env.LADYBIRD_APP_URL
+      if (appUrl !== null) {
         try {
           await request(base, 'POST', `${endpoint}/url`, { url: appUrl })
           const ready = await request(base, 'POST', `${endpoint}/execute/sync`, {
