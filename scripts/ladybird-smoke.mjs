@@ -61,17 +61,25 @@ const CANDIDATE_BINARIES = [
 const FLATPAK_COMMAND = 'flatpak run --command=WebDriver org.ladybird.Ladybird'
 
 const parseArgs = (argv) => {
-  const args = { appUrl: null, webdriverBin: null, webdriverUrl: null, port: 8000, outDir: 'test-results/ladybird', help: false }
+  // Locals, assembled once at the return: assigning argv entries straight
+  // into an options object trips the object-injection rule, and the keys are
+  // fixed here so there is nothing to inject.
+  let appUrl = null
+  let webdriverBin = null
+  let webdriverUrl = null
+  let port = 8000
+  let outDir = 'test-results/ladybird'
+  let help = false
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
-    if (arg === '--help' || arg === '-h') args.help = true
-    else if (arg === '--app-url') args.appUrl = argv[(i += 1)]
-    else if (arg === '--webdriver-bin') args.webdriverBin = argv[(i += 1)]
-    else if (arg === '--webdriver-url') args.webdriverUrl = argv[(i += 1)]
-    else if (arg === '--port') args.port = Number(argv[(i += 1)])
-    else if (arg === '--out-dir') args.outDir = argv[(i += 1)]
+    if (arg === '--help' || arg === '-h') help = true
+    else if (arg === '--app-url') appUrl = argv[(i += 1)]
+    else if (arg === '--webdriver-bin') webdriverBin = argv[(i += 1)]
+    else if (arg === '--webdriver-url') webdriverUrl = argv[(i += 1)]
+    else if (arg === '--port') port = Number(argv[(i += 1)])
+    else if (arg === '--out-dir') outDir = argv[(i += 1)]
   }
-  return args
+  return { appUrl, webdriverBin, webdriverUrl, port, outDir, help }
 }
 
 const findBinary = (explicit) => {
