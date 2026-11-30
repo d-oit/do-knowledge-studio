@@ -23,54 +23,65 @@ import {
 import {
   decryptAtRestWithKey,
   encryptAtRestWithKey,
-  type AtRestEnvelope,
 } from './at-rest-crypto'
 import { getAtRestSessionKey, getAtRestSessionSalt } from './at-rest-session'
-import { isEncryptedRevisionRecord, type EncryptedRevisionRecord } from './revision-storage'
+import { isEncryptedRevisionRecord, type EncryptedRevisionRecord, type RevisionSummary } from './revision-storage'
 import { sameJson } from './canonical-storage-at-rest'
 import { logger } from '@/lib/logging/logger'
 
 /** Subsystem tag for revision-migration logs. */
 const log = logger.child({ area: 'store' })
+const MALFORMED_REVISION_ENTITY_ID = ''
+const MALFORMED_REVISION_CREATED_AT = '1970-01-01T00:00:00.000Z'
+const MALFORMED_REVISION_BYTES = 0
 
 /** Outcome of moving revision history between plaintext and ciphertext. */
 export type RevisionMigrationOutcome =
   | { ok: true; migrated: number }
   | { ok: false; error: string }
 
-/** Builds the on-disk wrapper for one encrypted revision. */
-const toEncryptedRecord = (
-  revision: EntityRevision,
-  atRest: AtRestEnvelope,
-): EncryptedRevisionRecord => ({
-  id: revision.id,
-  entityId: revision.entityId,
-  createdAt: revision.createdAt,
-  bytes: revision.bytes,
-  atRest,
-})
-
-/** Reads a stored revision record from either shape. */
-const decodeRecord = async (
+/** Returns index metadata for a valid revision or an opaque malformed record. */
+const revisionMetadata = (
   record: unknown,
-  key: CryptoKey,
-): Promise<EntityRevision | null> => {
-  if (isEncryptedRevisionRecord(record)) {
-    const outcome = await decryptAtRestWithKey(record.atRest, key)
-    if (!outcome.ok) return null
-    const parsed = EntityRevisionSchema.safeParse(outcome.value)
-    return parsed.success ? parsed.data : null
+  revision: EntityRevision | null,
+): RevisionSummary | null => {
+  if (revision !== null) {
+    return {
+      id: revision.id,
+      entityId: revision.entityId,
+      createdAt: revision.createdAt,
+      bytes: revision.bytes,
+    }
   }
-  const parsed = EntityRevisionSchema.safeParse(record)
-  return parsed.success ? parsed.data : null
+  if (typeof record !== 'object' || record === null || Array.isArray(record)) return null
+  if (!('id' in record) || typeof record.id !== 'string') return null
+  return {
+    id: record.id,
+    entityId:
+      'entityId' in record && typeof record.entityId === 'string'
+        ? record.entityId
+        : MALFORMED_REVISION_ENTITY_ID,
+    createdAt:
+      'createdAt' in record && typeof record.createdAt === 'string'
+        ? record.createdAt
+        : MALFORMED_REVISION_CREATED_AT,
+    bytes:
+      'bytes' in record &&
+      typeof record.bytes === 'number' &&
+      Number.isInteger(record.bytes) &&
+      record.bytes >= 0
+        ? record.bytes
+        : MALFORMED_REVISION_BYTES,
+  }
 }
 
 /**
- * Encrypts every plaintext revision.
+ * Encrypts every plaintext revision, including malformed JSON records.
  *
- * Malformed plaintext records are left untouched rather than deleted: they were
- * already unusable to the app, and deleting them mid-migration would destroy
- * the only copy of whatever they were.
+ * Malformed values with a stable string id are preserved inside the encrypted
+ * payload and hidden from history views. Values that cannot be serialized or
+ * indexed safely abort before any write; the caller must not claim encryption
+ * succeeded while leaving those bytes in plaintext.
  */
 export const encryptStoredRevisions = async (): Promise<RevisionMigrationOutcome> => {
   const key = getAtRestSessionKey()
@@ -88,17 +99,24 @@ export const encryptStoredRevisions = async (): Promise<RevisionMigrationOutcome
   if (plaintext.length === 0) return { ok: true, migrated: 0 }
 
   const encrypted: EncryptedRevisionRecord[] = []
+  const originalsById = new Map<string, unknown>()
   for (const record of plaintext) {
-    const revision = EntityRevisionSchema.safeParse(record)
-    if (!revision.success) continue
-    const atRest = await encryptAtRestWithKey(revision.data, key, salt)
+    const parsed = EntityRevisionSchema.safeParse(record)
+    const metadata = revisionMetadata(record, parsed.success ? parsed.data : null)
+    if (metadata === null) {
+      return {
+        ok: false,
+        error: 'a malformed plaintext revision has no stable string id and cannot be encrypted safely',
+      }
+    }
+    const atRest = await encryptAtRestWithKey(record, key, salt)
     const checked = await decryptAtRestWithKey(atRest, key)
-    if (!checked.ok || !sameJson(checked.value, revision.data)) {
+    if (!checked.ok || !sameJson(checked.value, record)) {
       return { ok: false, error: 'a revision could not be verified after encryption' }
     }
-    encrypted.push(toEncryptedRecord(revision.data, atRest))
+    encrypted.push({ ...metadata, atRest })
+    originalsById.set(metadata.id, record)
   }
-  if (encrypted.length === 0) return { ok: true, migrated: 0 }
 
   try {
     await writeRevisionRecords(encrypted)
@@ -107,12 +125,13 @@ export const encryptStoredRevisions = async (): Promise<RevisionMigrationOutcome
       const stored = readBack.find(
         (record) => isEncryptedRevisionRecord(record) && record.id === expected.id,
       )
-      const decoded = stored === undefined ? null : await decodeRecord(stored, key)
-      const original = plaintext.find(
-        (record) => EntityRevisionSchema.safeParse(record).data?.id === expected.id,
-      )
-      const originalRevision = EntityRevisionSchema.safeParse(original)
-      if (decoded === null || !originalRevision.success || !sameJson(decoded, originalRevision.data)) {
+      const original = originalsById.get(expected.id)
+      if (!isEncryptedRevisionRecord(stored) || original === undefined) {
+        await writeRevisionRecords(plaintext)
+        return { ok: false, error: 'revision read-back verification failed; history restored' }
+      }
+      const decoded = await decryptAtRestWithKey(stored.atRest, key)
+      if (!decoded.ok || !sameJson(decoded.value, original)) {
         await writeRevisionRecords(plaintext)
         return { ok: false, error: 'revision read-back verification failed; history restored' }
       }
@@ -138,9 +157,8 @@ export const encryptStoredRevisions = async (): Promise<RevisionMigrationOutcome
 /**
  * Decrypts every stored revision, used by the disable-encryption migration.
  *
- * Refuses before writing anything if a single revision cannot be decrypted: a
- * half-decrypted store is worse than an encrypted one, and the caller keeps the
- * workspace encrypted on failure.
+ * Raw malformed payloads are restored exactly as stored before encryption.
+ * Refuses before writing anything if a single ciphertext cannot be decrypted.
  */
 export const decryptStoredRevisions = async (): Promise<RevisionMigrationOutcome> => {
   const key = getAtRestSessionKey()
@@ -155,26 +173,33 @@ export const decryptStoredRevisions = async (): Promise<RevisionMigrationOutcome
   const encrypted = records.filter(isEncryptedRevisionRecord)
   if (encrypted.length === 0) return { ok: true, migrated: 0 }
 
-  const decrypted: EntityRevision[] = []
+  const decrypted: unknown[] = []
   for (const record of encrypted) {
-    const revision = await decodeRecord(record, key)
-    if (revision === null) {
+    const outcome = await decryptAtRestWithKey(record.atRest, key)
+    if (!outcome.ok) {
       return {
         ok: false,
         error: 'a stored revision could not be decrypted; the workspace stays encrypted',
       }
     }
-    decrypted.push(revision)
+    decrypted.push(outcome.value)
   }
 
   try {
     await writeRevisionRecords(decrypted)
     const readBack = await readAllRevisionRecords()
-    for (const revision of decrypted) {
+    for (const [index, expected] of encrypted.entries()) {
+      const original = decrypted[index]
       const stored = readBack.find(
-        (record) => !isEncryptedRevisionRecord(record) && EntityRevisionSchema.safeParse(record).data?.id === revision.id,
+        (record) =>
+          !isEncryptedRevisionRecord(record) &&
+          typeof record === 'object' &&
+          record !== null &&
+          !Array.isArray(record) &&
+          'id' in record &&
+          record.id === expected.id,
       )
-      if (stored === undefined || !sameJson(stored, revision)) {
+      if (stored === undefined || !sameJson(stored, original)) {
         await writeRevisionRecords(encrypted)
         return { ok: false, error: 'revision read-back verification failed; history restored' }
       }

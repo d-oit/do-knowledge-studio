@@ -25,7 +25,7 @@ without a path that can silently overwrite or downgrade an unreadable library.
 | 8 — Real-browser shadow | Same corpus readable as plaintext and ciphertext in a real browser, identical fingerprints | Done (Chromium) | Shadow spec: all 14 seed notes and their text survive the round trip; the enable path enforces fingerprint parity in code | `e2e/at-rest-encryption.spec.ts` |
 | 9 — Real-browser canary | 10k-record corpus round trip, interrupted migration, quota exhaustion, restore from backup | Done (Chromium) | Four specs on the real app; the two hostile cases were each shown failing with the behaviour inverted | `e2e/at-rest-encryption-durability.spec.ts` |
 | 10 — E2E | `pnpm run test:e2e` covers unlock, refusal, lock-through-reload | Done (Chromium + WebKit in CI) | 16 specs green across `chromium` and `desktop-xl`; the nightly CI sweep runs both specs under its WebKit projects `mobile` and `tablet` (8 instances each, green on 2026-11-26), see below | See “E2E evidence” below |
-| 11 — Security review | Independent review of this design and implementation | **Open** | Sign-off linked here | — |
+| 11 — Security review | Independent review of this design and implementation | **Open** — P1 and P2 remediations verified; real-profile field run and independent sign-off remain | Sign-off linked here | Focused Vitest: 6 files / 47 tests; typecheck; lint; targeted Chromium lock-through-reload E2E; managed Chromium lock/unlock check |
 
 ## Acceptance checklist (issue #1162)
 
@@ -71,12 +71,57 @@ test that was observed failing when the behaviour was inverted.
    rehydrate made the interrupted-tab spec fail with the panel error still
    present.
 
+## Security review pass (Wave 11; open)
+
+P1 remediation in this pass:
+
+- Cross-tab writes could race enable/resume. A durable migration marker and
+  exclusive Web Lock now coordinate transitions; canonical and revision writes
+  take shared locks and revalidate state before committing. Other tabs treat the
+  marker as encrypted and suppress corpus sync.
+- Side-surface cleanup could be reported as successful after a failed delete.
+  Legacy, recovery, quarantine, and draft removal are verified; Yjs deletion
+  rejects errors and blocked requests that exceed its timeout. The marker remains
+  until cleanup, rollback, or a no-change refusal is verified.
+- Interrupted setup could resume from seed state instead of the durable corpus.
+  Resume now reads the IndexedDB or legacy source and verifies ciphertext before
+  committing encryption settings.
+
+P2 remediation:
+
+- `lockWorkspace()` drops the session key, clears corpus and search/chat/history
+  state from Zustand, and the app shell unmounts the workspace behind the lock
+  gate. This removes live references; JavaScript heap contents cannot be
+  reliably zeroized and remain an explicit limit.
+- Setup requires at least 16 characters. Settings clarify that length alone does
+  not guarantee strength and recommend a unique passphrase of four or more
+  randomly chosen words. Below-minimum and mismatched confirmations are refused.
+- Unlock detects malformed plaintext revision records before rehydrating.
+  Records with a stable string ID are encrypted as opaque JSON; disabling
+  encryption restores the exact raw value. Unindexable or unserializable values
+  abort without replacing the source records.
+
+Wave 11 remains open for the real-profile field run and independent security
+sign-off.
+
+Verification (2026-11-29): focused Vitest passed **47/47 tests across six files**;
+`pnpm run typecheck` and `pnpm run lint` passed with no warnings. The targeted
+Chromium lock-through-reload E2E passed **1/1**. A separate managed Chromium
+session verified the settings guidance, the blocking lock gate with seed corpus
+absent from the DOM, and successful unlock restoring the corpus. The browser
+test emitted one expected application warning when the lock's state clear was
+refused as a write after the key had been dropped; encrypted storage stayed
+intact.
+
 ## Falsifiable tests added
 
 - `src/lib/studio/at-rest-workspace.test.ts` — lifecycle: encrypt, fingerprint
-  parity, no plaintext leak, lock/unlock, wrong passphrase, minimum length and
-  confirmation, interrupted-setup recovery, revision encryption, disable,
+  parity, no plaintext leak, wrong passphrase, minimum/confirmation refusal,
+  interrupted-setup recovery, revision encryption, disable,
   recovery-snapshot suppression, draft purge.
+- `src/lib/studio/at-rest-unlock.test.ts` — lock clears the live corpus, unlock
+  repairs malformed revisions as opaque ciphertext, disable restores the raw
+  value, and the 16-character boundary is enforced.
 - `src/lib/studio/at-rest-workspace-logging.test.ts` — the logger is replaced
   with a raw-argument recorder; every call made during enable, unlock, a
   wrong-passphrase refusal, an interrupted-setup resume and a forced enable
@@ -174,7 +219,7 @@ environmental, not a coverage gap; pull-request runs stay Chromium-only by desig
    (mobile/tablet) in the nightly CI sweep and passed there; see the E2E evidence
    above. They stay environment-blocked in this container only (no root;
    `libjxl.so.0.8` and `libbacktrace.so.0` are not shipped by Ubuntu 24.04).
-2. Security review (wave 11); address findings before moving ADR 048 from
-   "implemented and browser-verified on Chromium" to "field-verified".
+2. **Open (wave 11).** P1 and P2 remediations are verified; independent
+   security-review sign-off remains before ADR 048 can be marked field-verified.
 3. A field run on a real profile with the user's own corpus, per the delivery
    lifecycle — the 10k synthetic corpus is not the same as real data.

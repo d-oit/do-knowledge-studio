@@ -30,6 +30,7 @@ import { QuarantineBanner } from './views/quarantine-banner'
 import { RecoveryBanner } from './views/recovery-banner'
 import { OnboardingGate } from './views/onboarding-gate'
 import { WorkspaceLockGate } from './views/workspace-lock-gate'
+import { useAtRestSessionStatus } from '@/lib/studio/use-at-rest-session'
 import {
   describeRecoverySnapshot,
   subscribeToRecoveryAvailability,
@@ -260,6 +261,8 @@ export const AppShell = () => {
   const editingEntityId = useStudioStore((s) => s.editingEntityId)
   const [appReady, setAppReady] = useState(false)
   const refusal = useHydrationRefusal()
+  const atRestStatus = useAtRestSessionStatus()
+  const workspaceBlocked = atRestStatus === 'locked' || atRestStatus === 'transitioning'
 
   useEffect(() => {
     if (getHydrationRefusal() !== null) return
@@ -320,47 +323,50 @@ export const AppShell = () => {
       style={{ paddingTop: 'var(--offline-banner-height, 0px)' }}
       data-app-ready={appReady ? 'true' : undefined}
     >
-      <a
-        href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[1000] focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:text-primary-foreground focus:ring-2 focus:ring-saffron focus:ring-offset-2 focus:ring-offset-background"
-      >
-        Skip to main content
-      </a>
-      {/* Window-level failure listeners, mounted once for the whole app: the
-          shell is the only client root, so one instance covers every view and
-          its cleanup runs with the shell's own unmount. Renders nothing. */}
-      <GlobalRuntimeHandlers />
-      <Sidebar />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <Topbar />
-        <main id="main-content" className="flex min-h-0 flex-1">
-          <div className="min-w-0 flex-1 overflow-y-auto">
-            {/* Above the view router and inside the scrollable main column, so
-                the alert is on every view and scrolls with the content rather
-                than overlaying or trapping the workspace. */}
-            <RecoveryAlerts refusal={refusal} />
-            <ViewRouter
-              currentView={currentView}
-              editingEntityId={editingEntityId}
-              syncBlocked={refusal !== null}
-              onError={handleViewError}
-            />
-          </div>
-          <RightPanel />
-        </main>
-        <footer role="contentinfo" className="border-t border-border px-5 py-2 text-label text-ink-faint">
-          Knowledge Studio — local-first knowledge engine
-        </footer>
-      </div>
-      <CommandPalette
-        onEntitySelect={(id) => {
-          useStudioStore.getState().startEdit(id)
-        }}
-      />
-      <MobileDrawer />
-      <ShortcutsDialog />
       <WorkspaceLockGate />
-      <OnboardingGate />
+      {workspaceBlocked ? null : (
+        <>
+          <a
+            href="#main-content"
+            className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[1000] focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:text-primary-foreground focus:ring-2 focus:ring-saffron focus:ring-offset-2 focus:ring-offset-background"
+          >
+            Skip to main content
+          </a>
+          {/* Window-level listeners exist only while the workspace is open;
+              locking unmounts them together with every corpus-bearing view. */}
+          <GlobalRuntimeHandlers />
+          <Sidebar />
+          <div className="flex min-w-0 flex-1 flex-col">
+            <Topbar />
+            <main id="main-content" className="flex min-h-0 flex-1">
+              <div className="min-w-0 flex-1 overflow-y-auto">
+                {/* Above the view router and inside the scrollable main column, so
+                    the alert is on every view and scrolls with the content rather
+                    than overlaying or trapping the workspace. */}
+                <RecoveryAlerts refusal={refusal} />
+                <ViewRouter
+                  currentView={currentView}
+                  editingEntityId={editingEntityId}
+                  syncBlocked={refusal !== null}
+                  onError={handleViewError}
+                />
+              </div>
+              <RightPanel />
+            </main>
+            <footer role="contentinfo" className="border-t border-border px-5 py-2 text-label text-ink-faint">
+              Knowledge Studio — local-first knowledge engine
+            </footer>
+          </div>
+          <CommandPalette
+            onEntitySelect={(id) => {
+              useStudioStore.getState().startEdit(id)
+            }}
+          />
+          <MobileDrawer />
+          <ShortcutsDialog />
+          <OnboardingGate />
+        </>
+      )}
     </div>
   )
 }

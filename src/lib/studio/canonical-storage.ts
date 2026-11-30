@@ -402,7 +402,7 @@ export const readCanonicalEnvelope = async (): Promise<StorageValue<unknown> | n
 export const writeCanonicalPlaintextRecord = async (
   value: StorageValue<unknown>,
 ): Promise<void> => {
-  await writeIndexedRawRecord(value)
+  await writeIndexedRawRecord(value, true)
   const readBack = await readIndexedRawRecord()
   if (!sameJson(readBack, value)) {
     throw new Error('IndexedDB read-back did not match the plaintext record')

@@ -6,8 +6,14 @@
  * one reviewable home.
  */
 import type { StorageValue } from 'zustand/middleware'
+import {
+  canWriteAtRestDuringMigration,
+  isAtRestEncryptionEnabled,
+  withAtRestWriteLock,
+} from './at-rest-session'
+import { isAtRestEnvelope } from './at-rest-crypto'
+import { AtRestWriteBlockedError } from './canonical-storage-at-rest'
 import { logger } from '@/lib/logging/logger'
-
 /** IndexedDB database holding the canonical corpus envelope. */
 export const CANONICAL_DB_NAME = 'dks-canonical'
 /** Schema version: 2 adds the per-entity revision store (#1060). */
@@ -95,26 +101,40 @@ export const readIndexedRawRecord = async (): Promise<unknown> => {
 }
 
 /** Write the canonical record verbatim (plaintext value or at-rest envelope). */
-export const writeIndexedRawRecord = async (value: unknown): Promise<void> => {
-  const db = await openCanonicalDatabase()
-  const { promise, resolve, reject } = Promise.withResolvers<void>()
-  let transaction: IDBTransaction
-  try {
-    transaction = db.transaction(CANONICAL_OBJECT_STORE, 'readwrite')
-  } catch (error) {
-    reject(error)
+export const writeIndexedRawRecord = async (
+  value: unknown,
+  allowAtRestStateMismatch = false,
+): Promise<void> =>
+  withAtRestWriteLock(async () => {
+    const db = await openCanonicalDatabase()
+    if (!canWriteAtRestDuringMigration()) {
+      throw new AtRestWriteBlockedError('a workspace encryption migration is in progress')
+    }
+    const isEncrypted = isAtRestEnvelope(value)
+    const encryptionActive = isAtRestEncryptionEnabled()
+    if (!allowAtRestStateMismatch && encryptionActive !== isEncrypted) {
+      throw new AtRestWriteBlockedError(
+        'the canonical record does not match the workspace encryption state',
+      )
+    }
+    const { promise, resolve, reject } = Promise.withResolvers<void>()
+    let transaction: IDBTransaction
+    try {
+      transaction = db.transaction(CANONICAL_OBJECT_STORE, 'readwrite')
+    } catch (error) {
+      reject(error)
+      return promise
+    }
+    transaction.oncomplete = () => resolve()
+    transaction.onabort = () => reject(transaction.error ?? new Error('IndexedDB transaction aborted'))
+    transaction.onerror = () => reject(transaction.error ?? new Error('IndexedDB transaction failed'))
+    try {
+      transaction.objectStore(CANONICAL_OBJECT_STORE).put(value, CANONICAL_RECORD_KEY)
+    } catch (error) {
+      reject(error)
+    }
     return promise
-  }
-  transaction.oncomplete = () => resolve()
-  transaction.onabort = () => reject(transaction.error ?? new Error('IndexedDB transaction aborted'))
-  transaction.onerror = () => reject(transaction.error ?? new Error('IndexedDB transaction failed'))
-  try {
-    transaction.objectStore(CANONICAL_OBJECT_STORE).put(value, CANONICAL_RECORD_KEY)
-  } catch (error) {
-    reject(error)
-  }
-  return promise
-}
+  })
 
 /** Write the canonical envelope in one atomic transaction. */
 export const writeIndexedEnvelope = async (value: StorageValue<unknown>): Promise<void> => {
@@ -142,27 +162,38 @@ export const readAllRevisionRecords = async (): Promise<unknown[]> => {
  */
 export const writeRevisionRecords = async (records: readonly unknown[]): Promise<void> => {
   if (records.length === 0) return
-  const db = await openCanonicalDatabase()
-  const { promise, resolve, reject } = Promise.withResolvers<void>()
-  const transaction = db.transaction(REVISIONS_OBJECT_STORE, 'readwrite')
-  transaction.oncomplete = () => resolve()
-  transaction.onabort = () => reject(transaction.error ?? new Error('IndexedDB transaction aborted'))
-  transaction.onerror = () => reject(transaction.error ?? new Error('IndexedDB transaction failed'))
-  const store = transaction.objectStore(REVISIONS_OBJECT_STORE)
-  for (const record of records) store.put(record)
-  return promise
+  return withAtRestWriteLock(async () => {
+    const db = await openCanonicalDatabase()
+    if (!canWriteAtRestDuringMigration()) {
+      throw new Error('a workspace encryption migration is in progress')
+    }
+    const { promise, resolve, reject } = Promise.withResolvers<void>()
+    const transaction = db.transaction(REVISIONS_OBJECT_STORE, 'readwrite')
+    transaction.oncomplete = () => resolve()
+    transaction.onabort = () =>
+      reject(transaction.error ?? new Error('IndexedDB transaction aborted'))
+    transaction.onerror = () => reject(transaction.error ?? new Error('IndexedDB transaction failed'))
+    const store = transaction.objectStore(REVISIONS_OBJECT_STORE)
+    for (const record of records) store.put(record)
+    return promise
+  })
 }
 
 /** Remove the canonical envelope. */
-export const deleteIndexedEnvelope = async (): Promise<void> => {
-  const db = await openCanonicalDatabase()
-  const { promise, resolve, reject } = Promise.withResolvers<void>()
-  const transaction = db.transaction(CANONICAL_OBJECT_STORE, 'readwrite')
-  transaction.oncomplete = () => resolve()
-  transaction.onabort = () => reject(transaction.error ?? new Error('IndexedDB transaction aborted'))
-  transaction.objectStore(CANONICAL_OBJECT_STORE).delete(CANONICAL_RECORD_KEY)
-  return promise
-}
+export const deleteIndexedEnvelope = async (): Promise<void> =>
+  withAtRestWriteLock(async () => {
+    const db = await openCanonicalDatabase()
+    if (!canWriteAtRestDuringMigration()) {
+      throw new Error('a workspace encryption migration is in progress')
+    }
+    const { promise, resolve, reject } = Promise.withResolvers<void>()
+    const transaction = db.transaction(CANONICAL_OBJECT_STORE, 'readwrite')
+    transaction.oncomplete = () => resolve()
+    transaction.onabort = () =>
+      reject(transaction.error ?? new Error('IndexedDB transaction aborted'))
+    transaction.objectStore(CANONICAL_OBJECT_STORE).delete(CANONICAL_RECORD_KEY)
+    return promise
+  })
 
 /** Close the cached database handle (tests/reset). */
 export const closeCanonicalDatabase = async (): Promise<void> => {

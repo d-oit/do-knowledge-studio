@@ -133,10 +133,11 @@ export const WorkspaceEncryptionPanel = () => {
   const statusCopy =
     status === 'off'
       ? t('settings.encryption.statusOff')
-      : status === 'locked'
-        ? t('settings.encryption.statusLocked')
-        : t('settings.encryption.statusUnlocked')
-
+      : status === 'transitioning'
+        ? t('settings.encryption.statusTransitioning')
+        : status === 'locked'
+          ? t('settings.encryption.statusLocked')
+          : t('settings.encryption.statusUnlocked')
   return (
     <section
       aria-labelledby="settings-encryption-title"

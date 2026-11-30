@@ -50,7 +50,7 @@ export type CanonicalRecordOutcome =
       quarantineRaw: string | null
     }
 
-/** Raised when a write would have to store plaintext in an locked workspace. */
+/** Raised when an at-rest write cannot safely match the current workspace state. */
 export class AtRestWriteBlockedError extends Error {
   constructor(message = 'the encrypted workspace is locked') {
     super(message)

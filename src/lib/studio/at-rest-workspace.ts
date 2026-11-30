@@ -1,10 +1,10 @@
 /**
- * Workspace encryption lifecycle: enable, disable, unlock, lock (ADR 048).
+ * Workspace encryption setup, disable, and lock lifecycle (ADR 048).
  *
- * This is the only module that knows the whole migration sequence. Persistence
- * (`canonical-storage.ts`) only knows how to read and write one record in
- * whichever mode the session is in; the decisions — what to verify, in which
- * order, and what to do when a step fails — live here.
+ * Unlock reconciliation lives in `at-rest-unlock.ts`; storage adapters only
+ * know how to read and write one record in whichever mode the session is in.
+ * Setup and disable decisions — what to verify, in which order, and what to do
+ * when a step fails — live here.
  *
  * The rules the sequence enforces:
  *
@@ -21,7 +21,9 @@
  *   stored, logged, or placed in a URL.
  */
 import type { StorageValue } from 'zustand/middleware'
+import type { WorkspaceEncryptionResult } from './at-rest-unlock'
 import { useStudioStore } from './store'
+import { clearWorkspaceFromMemory } from './at-rest-memory'
 import { CURRENT_SCHEMA_VERSION, STUDIO_STORAGE_KEY, partializePersistedState } from './hydration'
 import {
   canonicalStudioStorage,
@@ -37,31 +39,30 @@ import {
   isAtRestEnvelope,
 } from './at-rest-crypto'
 import {
+  beginAtRestMigration,
   clearAtRestSalt,
+  endAtRestMigration,
   getAtRestSessionKey,
   installAtRestSessionKey,
-  isAtRestEncryptionEnabled,
+  isAtRestEncryptionFlagSet,
+  isAtRestMigrationActive,
   lockAtRestSession,
-  readAtRestSalt,
   setAtRestEncryptionEnabled,
+  withAtRestMigrationLock,
   writeAtRestSalt,
 } from './at-rest-session'
-import { corpusFingerprint, sameJson } from './canonical-storage-at-rest'
+import { asStorageValue, corpusFingerprint, sameJson } from './canonical-storage-at-rest'
 import { clearHydrationRefusalForVerifiedRecovery } from './hydration-guard'
 import { decryptStoredRevisions, encryptStoredRevisions } from './at-rest-revisions'
-import { clearAllDrafts } from '@/lib/editor/draft-storage'
-import { clearStoredRecoverySnapshot } from './recovery-helpers'
-import { clearQuarantine } from './hydration-quarantine'
+import { clearPlaintextSideSurfaces, readLegacyMigrationValue } from './at-rest-migration'
 import { logger } from '@/lib/logging/logger'
 
 /** Subsystem tag for lifecycle logs. */
 const log = logger.child({ area: 'store' })
 
 /** Minimum passphrase length accepted when enabling encryption. */
-export const MIN_PASSPHRASE_LENGTH = 12
+export const MIN_PASSPHRASE_LENGTH = 16
 
-/** Outcome of an enable/disable/unlock attempt. */
-export type WorkspaceEncryptionResult = { ok: true } | { ok: false; error: string }
 
 /** Entity count of a stored value, used to verify a resume actually reloaded it. */
 const countEntities = (value: unknown): number => {
@@ -83,6 +84,11 @@ const persistSessionSettings = (salt: Uint8Array): boolean => {
     return false
   }
   return true
+}
+
+interface EnableAttempt {
+  result: WorkspaceEncryptionResult
+  keepMarker: boolean
 }
 
 /**
@@ -108,26 +114,32 @@ const finishInterruptedSetup = async (
         'does not open it. Re-enter the passphrase used to start encryption.',
     }
   }
-  if (!persistSessionSettings(salt)) {
-    return { ok: false, error: 'The browser refused to store the encryption settings.' }
-  }
-  installAtRestSessionKey(key, salt)
-  // This page refused to hydrate the record earlier (there was no key), which
-  // also latched every write off. The passphrase just proved the corpus is
-  // readable, so load it before releasing the latch: releasing first would let
-  // the seed workspace in memory overwrite the library on the next keystroke.
-  const expectedEntities = countEntities(outcome.value)
-  await useStudioStore.persist.rehydrate()
-  if (useStudioStore.getState().entities.length !== expectedEntities) {
+
+  try {
+    installAtRestSessionKey(key, salt)
+    const revisions = await encryptStoredRevisions()
+    if (!revisions.ok) throw new Error(revisions.error)
+    await clearPlaintextSideSurfaces()
+    if (!persistSessionSettings(salt)) {
+      throw new Error('the browser refused to store the encryption settings')
+    }
+    const expectedEntities = countEntities(outcome.value)
+    await useStudioStore.persist.rehydrate()
+    if (useStudioStore.getState().entities.length !== expectedEntities) {
+      throw new Error('the encrypted library could not be reloaded; reload and retry the passphrase')
+    }
+    clearHydrationRefusalForVerifiedRecovery()
+    return { ok: true }
+  } catch (error) {
+    lockAtRestSession()
     return {
       ok: false,
       error:
-        'The encrypted library is stored, but this page could not reopen it. ' +
-        'Reload the page and enter the same passphrase again.',
+        error instanceof Error
+          ? `The encrypted library is not ready: ${error.message}`
+          : 'The encrypted library is not ready. Retry with the same passphrase.',
     }
   }
-  clearHydrationRefusalForVerifiedRecovery()
-  return { ok: true }
 }
 
 /**
@@ -140,7 +152,7 @@ export const enableWorkspaceEncryption = async (
   passphrase: string,
   confirmation: string,
 ): Promise<WorkspaceEncryptionResult> => {
-  if (isAtRestEncryptionEnabled()) {
+  if (isAtRestEncryptionFlagSet()) {
     return { ok: false, error: 'This workspace is already encrypted. Lock or disable it instead.' }
   }
   if (passphrase.length < MIN_PASSPHRASE_LENGTH) {
@@ -153,57 +165,94 @@ export const enableWorkspaceEncryption = async (
     return { ok: false, error: 'The two passphrases do not match.' }
   }
 
+  try {
+    return await withAtRestMigrationLock(async () => {
+      if (isAtRestEncryptionFlagSet()) {
+        return {
+          ok: false,
+          error: 'This workspace is already encrypted. Unlock it instead.',
+        }
+      }
+      if (!beginAtRestMigration()) {
+        return { ok: false, error: 'The encryption migration could not be started safely.' }
+      }
+      let attempt: EnableAttempt
+      try {
+        attempt = await enableWorkspaceEncryptionUnderLock(passphrase)
+      } catch (error) {
+        attempt = {
+          result: {
+            ok: false,
+            error: error instanceof Error ? error.message : 'Encryption could not be completed.',
+          },
+          keepMarker: true,
+        }
+      }
+      const markerFinalized = endAtRestMigration(!attempt.keepMarker)
+      if (!attempt.keepMarker && !markerFinalized) {
+        return {
+          ok: false,
+          error: 'Encryption finished, but its migration marker could not be cleared. Retry unlock.',
+        }
+      }
+      return attempt.result
+    })
+  } catch (error) {
+    return {
+      ok: false,
+      error:
+        error instanceof Error
+          ? error.message
+          : 'This browser cannot safely coordinate encryption across tabs.',
+    }
+  }
+}
+
+const enableWorkspaceEncryptionUnderLock = async (
+  passphrase: string,
+): Promise<EnableAttempt> => {
   let existing: unknown = null
   try {
     existing = await readIndexedRawRecord()
   } catch {
-    // A read failure is not fatal for enabling: the write below verifies itself.
     existing = null
   }
-  // Resume BEFORE the hydration guard below. A tab killed mid-setup leaves an
-  // encrypted record this page refused to hydrate, so `hasHydrated()` is false
-  // in exactly the state the resume path exists to repair — and the resume
-  // never touches in-memory state, it re-reads and decrypts the record.
   const resumed = await finishInterruptedSetup(existing, passphrase)
-  if (resumed !== null) return resumed
+  if (resumed !== null) return { result: resumed, keepMarker: !resumed.ok }
 
-  // Encrypting the in-memory seed workspace before the real library finished
-  // loading would replace the stored corpus with demo data. Refuse instead.
   if (!useStudioStore.persist.hasHydrated()) {
-    return { ok: false, error: 'The library is still loading. Try again in a moment.' }
+    return {
+      result: { ok: false, error: 'The library is still loading. Try again in a moment.' },
+      keepMarker: false,
+    }
   }
 
+  const legacyValue = existing === null ? readLegacyMigrationValue() : null
+  const storedValue = existing === null ? legacyValue : asStorageValue(existing)
+  if (existing !== null && storedValue === null) {
+    return {
+      result: {
+        ok: false,
+        error: 'The stored library has an unreadable shape. Nothing was changed.',
+      },
+      keepMarker: false,
+    }
+  }
+
+  const value = storedValue ?? currentPersistedValue()
+  const fingerprintBefore = await corpusFingerprint(value)
   const salt = createAtRestSalt()
   const key = await deriveAtRestKey(passphrase, salt)
   installAtRestSessionKey(key, salt)
 
-  // Source of truth for the migration is the stored corpus when one exists: the
-  // in-memory store may not have finished merging it yet, and encrypting seed
-  // state over a real library is the one mistake this feature cannot undo.
-  const stored = await readCanonicalEnvelope()
-  const value = stored ?? currentPersistedValue()
-  const fingerprintBefore = await corpusFingerprint(value)
-
   try {
-    // The adapter deliberately swallows storage failures so a keystroke cannot
-    // reject into zustand, which means `setItem` resolving proves nothing. Read
-    // the RAW record and require an envelope that decrypts to this value: a
-    // dropped or downgraded write (full disk, quota, locked browser) must abort
-    // here, before any plaintext side surface is purged or the flag is set.
-    // Verifying through `readCanonicalEnvelope` is not enough — it happily
-    // decodes the previous PLAINTEXT record, so a failed write would look like
-    // a successful migration and leave the user locked out on the next load.
     await canonicalStudioStorage.setItem(STUDIO_STORAGE_KEY, value)
     const written = await readIndexedRawRecord()
     if (!isAtRestEnvelope(written)) {
-      throw new Error(
-        'the encrypted library could not be stored (the browser may be out of space)',
-      )
+      throw new Error('the encrypted library could not be stored (the browser may be out of space)')
     }
     const writtenOutcome = await decryptAtRestWithKey(written, key)
-    if (!writtenOutcome.ok) {
-      throw new Error('the stored encrypted library could not be decrypted')
-    }
+    if (!writtenOutcome.ok) throw new Error('the stored encrypted library could not be decrypted')
     if (!sameJson(writtenOutcome.value, value)) {
       throw new Error('the encrypted library does not match the workspace')
     }
@@ -213,47 +262,39 @@ export const enableWorkspaceEncryption = async (
 
     const revisions = await encryptStoredRevisions()
     if (!revisions.ok) throw new Error(revisions.error)
-
     if (!persistSessionSettings(salt)) {
       throw new Error('the browser refused to store the encryption settings')
     }
-
-    // Plaintext side surfaces that cannot hold ciphertext are cleared only
-    // after the settings write landed: until then the migration could still
-    // roll back, and a rollback that also lost the drafts and recovery
-    // snapshot would not leave the library unchanged. The Yjs replica is
-    // loaded dynamically so the settings bundle does not pull the
-    // whole sync stack in just to delete a database.
-    clearAllDrafts()
-    clearStoredRecoverySnapshot()
-    clearQuarantine()
-    await import('@/lib/sync/doc')
-      .then((module) => module.purgeSyncReplica())
-      .catch((purgeError: unknown) => {
-        log.warn('The plaintext Yjs replica could not be removed', { error: purgeError })
-      })
-
-    return { ok: true }
+    await clearPlaintextSideSurfaces()
+    return { result: { ok: true }, keepMarker: false }
   } catch (error) {
     log.error('Enabling workspace encryption failed; rolling back', { error })
-    try {
-      await writeCanonicalPlaintextRecord(value)
-      const restored = await decryptStoredRevisions()
-      if (!restored.ok) log.error('Revision history could not be restored', { error: restored.error })
-    } catch (rollbackError) {
-      log.error('The plaintext library could not be restored after a failed migration', {
-        error: rollbackError,
-      })
+    let rollbackSucceeded = false
+    if (setAtRestEncryptionEnabled(false)) {
+      try {
+        await writeCanonicalPlaintextRecord(value)
+        const restored = await decryptStoredRevisions()
+        rollbackSucceeded = restored.ok
+        if (!restored.ok) {
+          log.error('Revision history could not be restored', { error: restored.error })
+        }
+      } catch (rollbackError) {
+        log.error('The plaintext library could not be restored after a failed migration', {
+          error: rollbackError,
+        })
+      }
     }
-    setAtRestEncryptionEnabled(false)
-    clearAtRestSalt()
+    if (rollbackSucceeded) clearAtRestSalt()
     lockAtRestSession()
+    const detail = error instanceof Error ? error.message : 'unknown storage failure'
     return {
-      ok: false,
-      error:
-        error instanceof Error
-          ? `Encryption was not enabled: ${error.message}. Your library is unchanged.`
-          : 'Encryption was not enabled. Your library is unchanged.',
+      result: {
+        ok: false,
+        error: rollbackSucceeded
+          ? `Encryption was not enabled: ${detail}. The canonical library was restored.`
+          : `Encryption could not be completed or rolled back: ${detail}. The workspace remains locked; retry with the same passphrase.`,
+      },
+      keepMarker: !rollbackSucceeded,
     }
   }
 }
@@ -265,7 +306,10 @@ export const enableWorkspaceEncryption = async (
  * both cases nothing is written and the workspace stays encrypted.
  */
 export const disableWorkspaceEncryption = async (): Promise<WorkspaceEncryptionResult> => {
-  if (!isAtRestEncryptionEnabled()) {
+  if (isAtRestMigrationActive()) {
+    return { ok: false, error: 'Finish the encryption migration before turning encryption off.' }
+  }
+  if (!isAtRestEncryptionFlagSet()) {
     return { ok: false, error: 'This workspace is not encrypted.' }
   }
   if (getAtRestSessionKey() === null) {
@@ -286,8 +330,6 @@ export const disableWorkspaceEncryption = async (): Promise<WorkspaceEncryptionR
     if (!revisions.ok) throw new Error(revisions.error)
   } catch (error) {
     log.error('Disabling workspace encryption failed', { error })
-    // Put the encrypted record back: the plaintext write may have succeeded, and
-    // leaving it there while the flag is still on is a state the reader refuses.
     try {
       await canonicalStudioStorage.setItem(STUDIO_STORAGE_KEY, value)
     } catch (restoreError) {
@@ -302,9 +344,6 @@ export const disableWorkspaceEncryption = async (): Promise<WorkspaceEncryptionR
   }
 
   if (!setAtRestEncryptionEnabled(false)) {
-    // The flag could not be removed, so the corpus just turned plaintext under
-    // a flag that makes the reader refuse it. The key is still held: rewrite
-    // the ciphertext so the next load can still open the library.
     log.error('The at-rest flag could not be removed; restoring the encrypted corpus')
     try {
       await canonicalStudioStorage.setItem(STUDIO_STORAGE_KEY, value)
@@ -327,80 +366,16 @@ export const disableWorkspaceEncryption = async (): Promise<WorkspaceEncryptionR
   return { ok: true }
 }
 
-/**
- * Unlocks the encrypted workspace and rehydrates the store from it.
- *
- * The key is verified against the stored ciphertext BEFORE it is installed, so a
- * wrong passphrase never reaches the persist layer and never produces a
- * hydration refusal (which would latch writes off for the page).
- */
-export const unlockWorkspace = async (passphrase: string): Promise<WorkspaceEncryptionResult> => {
-  if (!isAtRestEncryptionEnabled()) {
-    return { ok: false, error: 'This workspace is not encrypted.' }
-  }
-  if (passphrase.length === 0) return { ok: false, error: 'Enter your passphrase.' }
 
-  let record: unknown = null
-  try {
-    record = await readIndexedRawRecord()
-  } catch (error) {
-    return {
-      ok: false,
-      error: error instanceof Error ? error.message : 'The encrypted library could not be read.',
-    }
-  }
-
-  const storedSalt = readAtRestSalt()
-  const salt = storedSalt ?? (isAtRestEnvelope(record) ? atRestEnvelopeSalt(record) : null)
-  if (salt === null) {
-    return { ok: false, error: 'The encryption settings for this workspace are missing.' }
-  }
-
-  // Same refusals as the reader (see `decodeCanonicalRecord`): a plaintext
-  // record while the flag is on is fail-closed data, not something a passphrase
-  // can open — and installing a key over it would close the lock gate without
-  // the passphrase ever being checked. An absent record is different: the
-  // reader hydrates an empty encrypted workspace, so unlocking may too.
-  if (record !== null && !isAtRestEnvelope(record)) {
-    return {
-      ok: false,
-      error:
-        'The stored library is not encrypted, but encryption is enabled for this ' +
-        'workspace. Nothing was changed.',
-    }
-  }
-
-  const key = await deriveAtRestKey(passphrase, salt)
-  if (record !== null) {
-    const outcome = await decryptAtRestWithKey(record, key)
-    if (!outcome.ok) {
-      return {
-        ok: false,
-        error: 'That passphrase does not open this workspace. Nothing was changed.',
-      }
-    }
-  }
-
-  installAtRestSessionKey(key, salt)
-  await useStudioStore.persist.rehydrate()
-  return { ok: true }
-}
-
-/**
- * Locks the workspace: drops the key and the derived caches that hold corpus
- * text or vectors, so a locked tab cannot answer a search from memory.
- *
- * The semantic index is dropped asynchronously (its database is cleared too).
- * Dropping it is a cache eviction, never a corpus change.
- */
+/** Locks the workspace, clears live corpus state, and drops derived caches. */
 export const lockWorkspace = (): void => {
-  if (!isAtRestEncryptionEnabled()) return
+  if (!isAtRestEncryptionFlagSet() || isAtRestMigrationActive()) return
   lockAtRestSession()
+  clearWorkspaceFromMemory()
+  // Keep the optional vector store out of the settings bundle until needed.
   void import('@/lib/search/vector-store')
-    .then((module) => {
-      module.resetSemanticCache()
-    })
-    .catch((error: unknown) => {
-      log.warn('Derived semantic caches could not be cleared on lock', { error })
-    })
+    .then((module) => module.resetSemanticCache())
+    .catch((error: unknown) => log.warn('Derived semantic caches could not be cleared on lock', { error }))
 }
+export { unlockWorkspace } from './at-rest-unlock'
+export type { WorkspaceEncryptionResult } from './at-rest-unlock'

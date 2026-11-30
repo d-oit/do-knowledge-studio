@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CURRENT_SCHEMA_VERSION, STUDIO_STORAGE_KEY, partializePersistedState } from './hydration'
 import {
   canonicalStudioStorage,
@@ -15,6 +15,7 @@ import { corpusFingerprint } from './canonical-storage-at-rest'
 import { isAtRestEnvelope } from './at-rest-crypto'
 import {
   AT_REST_ENCRYPTION_FLAG_KEY,
+  AT_REST_MIGRATION_KEY,
   AT_REST_SALT_KEY,
   getAtRestSessionStatus,
   isAtRestEncryptionEnabled,
@@ -32,10 +33,14 @@ import { describeRecoverySnapshot, persistRecoverySnapshot } from './recovery-he
 import { buildRecoverySnapshot } from './recovery-helpers'
 import { loadDraft, saveDraft } from '@/lib/editor/draft-storage'
 import { getHydrationRefusal, recordHydrationRefusal } from './hydration-guard'
+import { QUARANTINE_KEY } from './hydration-quarantine'
 
 const PASSPHRASE = 'correct horse battery staple'
 const MARKER_NAME = 'Secret marker 1162'
+let lockQueue = Promise.resolve()
 
+
+const originalLocksDescriptor = Object.getOwnPropertyDescriptor(navigator, 'locks')
 /** The persisted value the migration will encrypt. */
 const persistedValue = () => ({
   state: partializePersistedState(useStudioStore.getState()),
@@ -43,11 +48,12 @@ const persistedValue = () => ({
 })
 
 /** Adds a recognisable entity so plaintext leaks are detectable. */
-const installMarker = () => {
+const installMarker = async () => {
   const state = useStudioStore.getState()
   const base = state.entities[0]
   const marker = { ...base, id: 'secret-entity-1162', name: MARKER_NAME }
   useStudioStore.setState({ entities: [...state.entities, marker] })
+  await canonicalStudioStorage.setItem(STUDIO_STORAGE_KEY, persistedValue())
   return marker
 }
 
@@ -90,14 +96,45 @@ const allLocalStorageValues = (): string => {
 
 describe('workspace encryption lifecycle', () => {
   beforeEach(async () => {
+    lockQueue = Promise.resolve()
     localStorage.clear()
     sessionStorage.clear()
+    Object.defineProperty(navigator, 'locks', {
+      configurable: true,
+      value: {
+        request: async (
+          _name: string,
+          _options: unknown,
+          operation: () => Promise<unknown>,
+        ) => {
+          const previous = lockQueue
+          let release: () => void = () => undefined
+          lockQueue = new Promise<void>((resolve) => {
+            release = resolve
+          })
+          await previous
+          try {
+            return await operation()
+          } finally {
+            release()
+          }
+        },
+      },
+    })
     await resetCanonicalStorageForTests()
     lockAtRestSession()
   })
 
+  afterEach(() => {
+    if (originalLocksDescriptor) {
+      Object.defineProperty(navigator, 'locks', originalLocksDescriptor)
+    } else {
+      Reflect.deleteProperty(navigator, 'locks')
+    }
+  })
+
   it('encrypts the corpus without changing it and leaves no plaintext behind', async () => {
-    installMarker()
+    await installMarker()
     const before = persistedValue()
     const fingerprintBefore = await corpusFingerprint(before)
 
@@ -120,7 +157,7 @@ describe('workspace encryption lifecycle', () => {
   })
 
   it('never persists the passphrase or the salt as key material', async () => {
-    installMarker()
+    await installMarker()
     await enableWorkspaceEncryption(PASSPHRASE, PASSPHRASE)
 
     expect(allLocalStorageValues()).not.toContain(PASSPHRASE)
@@ -130,7 +167,7 @@ describe('workspace encryption lifecycle', () => {
   })
 
   it('refuses to read or write while locked, then unlocks the same corpus', async () => {
-    const marker = installMarker()
+    const marker = await installMarker()
     expect((await enableWorkspaceEncryption(PASSPHRASE, PASSPHRASE)).ok).toBe(true)
     const rawBefore = JSON.stringify(await readIndexedRawRecord())
 
@@ -158,7 +195,7 @@ describe('workspace encryption lifecycle', () => {
   })
 
   it('rejects a wrong passphrase without touching the stored ciphertext', async () => {
-    installMarker()
+    await installMarker()
     expect((await enableWorkspaceEncryption(PASSPHRASE, PASSPHRASE)).ok).toBe(true)
     const rawBefore = JSON.stringify(await readIndexedRawRecord())
     lockAtRestSession()
@@ -179,7 +216,7 @@ describe('workspace encryption lifecycle', () => {
   })
 
   it('finishes an interrupted setup and releases the refusal latch it caused', async () => {
-    installMarker()
+    await installMarker()
     expect((await enableWorkspaceEncryption(PASSPHRASE, PASSPHRASE)).ok).toBe(true)
     const encryptedRaw = JSON.stringify(await readIndexedRawRecord())
 
@@ -211,7 +248,7 @@ describe('workspace encryption lifecycle', () => {
   })
 
   it('fails closed when the encrypted write is dropped by a full browser store', async () => {
-    installMarker()
+    await installMarker()
     const originalPut = IDBObjectStore.prototype.put
     // Fault injection at the browser boundary: every envelope write fails the
     // way a full quota does, while plaintext records still fit.
@@ -247,7 +284,7 @@ describe('workspace encryption lifecycle', () => {
   })
 
   it('encrypts revision history and refuses it while locked', async () => {
-    installMarker()
+    await installMarker()
     expect((await enableWorkspaceEncryption(PASSPHRASE, PASSPHRASE)).ok).toBe(true)
     const revision = makeRevision()
 
@@ -264,7 +301,7 @@ describe('workspace encryption lifecycle', () => {
   })
 
   it('turns encryption off only after writing the readable corpus back', async () => {
-    installMarker()
+    await installMarker()
     expect((await enableWorkspaceEncryption(PASSPHRASE, PASSPHRASE)).ok).toBe(true)
     const before = await readCanonicalEnvelope()
 
@@ -366,11 +403,81 @@ describe('workspace encryption lifecycle', () => {
     )
   })
 
+
+
+  it('does not report encryption enabled when quarantine cleanup fails', async () => {
+    await installMarker()
+    localStorage.setItem(QUARANTINE_KEY, MARKER_NAME)
+
+    await withThrowingStorageKey([QUARANTINE_KEY], 'removeItem', async () => {
+      const result = await enableWorkspaceEncryption(PASSPHRASE, PASSPHRASE)
+
+      expect(result.ok).toBe(false)
+      if (result.ok) throw new Error('expected quarantine cleanup to fail')
+      expect(result.error).toMatch(/quarantined plaintext library could not be removed/i)
+      expect(isAtRestEncryptionEnabled()).toBe(false)
+      expect(localStorage.getItem(QUARANTINE_KEY)).toBe(MARKER_NAME)
+      expect(JSON.stringify(await readIndexedRawRecord())).toContain(MARKER_NAME)
+    })
+  })
+  it('resumes an interrupted plaintext migration without trusting the seed store', async () => {
+    await installMarker()
+    const source = persistedValue()
+    await writeIndexedRawRecord(source)
+    lockAtRestSession()
+    localStorage.setItem(AT_REST_MIGRATION_KEY, 'interrupted')
+
+    const result = await enableWorkspaceEncryption(PASSPHRASE, PASSPHRASE)
+
+    expect(result.ok).toBe(true)
+    expect(getAtRestSessionStatus()).toBe('unlocked')
+    expect(localStorage.getItem(AT_REST_MIGRATION_KEY)).toBeNull()
+    const raw = await readIndexedRawRecord()
+    expect(isAtRestEnvelope(raw)).toBe(true)
+    expect(JSON.stringify(raw)).not.toContain(MARKER_NAME)
+  })
+
+
+  it('recovers a legacy localStorage corpus after an interrupted pre-IDB migration', async () => {
+    await installMarker()
+    const source = persistedValue()
+    localStorage.setItem(STUDIO_STORAGE_KEY, JSON.stringify(source))
+    lockAtRestSession()
+    localStorage.setItem(AT_REST_MIGRATION_KEY, 'interrupted')
+
+    const result = await enableWorkspaceEncryption(PASSPHRASE, PASSPHRASE)
+
+    expect(result.ok).toBe(true)
+    expect(await readCanonicalEnvelope()).toEqual(source)
+    expect(localStorage.getItem(STUDIO_STORAGE_KEY)).toBeNull()
+  })
+  it('blocks canonical and revision writes from another tab during migration', async () => {
+    const source = persistedValue()
+    await writeIndexedRawRecord(source)
+    localStorage.setItem(AT_REST_MIGRATION_KEY, 'another-tab')
+
+    expect(isAtRestEncryptionEnabled()).toBe(true)
+    expect(getAtRestSessionStatus()).toBe('transitioning')
+    await expect(writeIndexedRawRecord(persistedValue())).rejects.toThrow(/migration is in progress/i)
+    await expect(appendEntityRevision(makeRevision())).rejects.toThrow(/encrypted workspace is locked/i)
+    expect(await readIndexedRawRecord()).toEqual(source)
+  })
+
+  it('fails closed when Web Locks are unavailable', async () => {
+    Reflect.deleteProperty(navigator, 'locks')
+
+    const result = await enableWorkspaceEncryption(PASSPHRASE, PASSPHRASE)
+
+    expect(result.ok).toBe(false)
+    expect(isAtRestEncryptionEnabled()).toBe(false)
+    expect(localStorage.getItem(AT_REST_MIGRATION_KEY)).toBeNull()
+    expect(await readIndexedRawRecord()).toBeNull()
+  })
   it('refuses to unlock when the flag is on but the stored record is plaintext', async () => {
-    installMarker()
+    await installMarker()
     expect((await enableWorkspaceEncryption(PASSPHRASE, PASSPHRASE)).ok).toBe(true)
     const plaintext = persistedValue()
-    await writeIndexedRawRecord(plaintext)
+    await writeIndexedRawRecord(plaintext, true)
     lockAtRestSession()
 
     const result = await unlockWorkspace(PASSPHRASE)
@@ -385,7 +492,7 @@ describe('workspace encryption lifecycle', () => {
   })
 
   it('keeps the corpus encrypted when the enable flag cannot be removed during disable', async () => {
-    installMarker()
+    await installMarker()
     expect((await enableWorkspaceEncryption(PASSPHRASE, PASSPHRASE)).ok).toBe(true)
 
     // Fault injection at the browser boundary: the flag refuses to be removed.

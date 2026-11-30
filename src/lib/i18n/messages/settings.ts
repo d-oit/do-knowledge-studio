@@ -114,6 +114,17 @@ const messages = {
   /** Status when encryption is on and locked. */
   'settings.encryption.statusLocked':
     'On — locked. The library cannot be read or changed until you unlock it.',
+  /** Status while an encryption migration is active or needs recovery. */
+  'settings.encryption.statusTransitioning':
+    'Encryption is being finalized. This workspace stays locked until cleanup finishes.',
+  /** Resume instructions for an interrupted or cross-tab migration. */
+  'settings.encryption.transitioningBody':
+    'An encryption migration was interrupted or is finishing in another tab. Enter the same passphrase to safely resume.',
+  /** Progress shown in the tab that owns an active migration. */
+  'settings.encryption.transitioningOwner':
+    'Encryption is still being finalized in this tab. Keep this page open until verification and cleanup finish.',
+  /** Submit action shown while resuming a migration. */
+  'settings.encryption.transitioningSubmit': 'Resume safely',
   /** What at-rest encryption does not protect against. */
   'settings.encryption.threatModel':
     'At-rest encryption protects the stored bytes on this device: a lost or shared computer, a copied browser profile, or disk forensics. It does not protect a running, compromised browser — malicious script in this page can read the library while it is unlocked.',
@@ -124,7 +135,7 @@ const messages = {
   'settings.encryption.passphrase': 'Passphrase',
   /** Hint under the passphrase field. */
   'settings.encryption.passphraseHint': (min: string) =>
-    `At least ${min} characters. It is never stored or sent anywhere.`,
+    `At least ${min} characters; length alone does not guarantee strength. Use a unique passphrase of four or more randomly chosen words. It is never stored or sent anywhere.`,
   /** Label for the confirmation field. */
   'settings.encryption.confirm': 'Confirm passphrase',
   /** Button that encrypts the workspace. */

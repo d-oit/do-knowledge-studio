@@ -24,17 +24,22 @@ const log = logger.child({ area: 'store' })
 
 /** localStorage key holding the off-by-default at-rest encryption flag. */
 export const AT_REST_ENCRYPTION_FLAG_KEY = 'dks-at-rest-encryption'
+/** localStorage key holding a cross-tab encryption migration marker. */
+export const AT_REST_MIGRATION_KEY = 'dks-at-rest-migration'
 /** localStorage key holding the public corpus salt. Never holds key material. */
 export const AT_REST_SALT_KEY = 'dks-at-rest-salt'
 
 /** The only enabling value; everything else is off. */
 const FLAG_ENABLED_VALUE = '1'
+/** Exclusive Web Lock serializing encryption migrations across tabs. */
+const MIGRATION_LOCK_NAME = 'dks-at-rest-encryption'
 
-/** Whether the workspace is encrypted-and-open, encrypted-and-locked, or plain. */
-export type AtRestSessionStatus = 'off' | 'locked' | 'unlocked'
+/** Whether the workspace is plain, migrating, encrypted-and-open, or locked. */
+export type AtRestSessionStatus = 'off' | 'transitioning' | 'locked' | 'unlocked'
 
 let sessionKey: CryptoKey | null = null
 let sessionSalt: Uint8Array | null = null
+let migrationOwnerToken: string | null = null
 const sessionListeners = new Set<() => void>()
 
 /** Notifies every listener; a throwing listener cannot stop the others. */
@@ -48,27 +53,130 @@ const notifySession = (): void => {
   }
 }
 
-/** Subscribes to lock/unlock/flag changes; returns an unsubscribe function. */
-export const subscribeToAtRestSession = (listener: () => void): (() => void) => {
-  sessionListeners.add(listener)
-  return () => {
-    sessionListeners.delete(listener)
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (event) => {
+    if (
+      event.key === null ||
+      event.key === AT_REST_ENCRYPTION_FLAG_KEY ||
+      event.key === AT_REST_MIGRATION_KEY ||
+      event.key === AT_REST_SALT_KEY
+    ) {
+      notifySession()
+    }
+  })
+}
+
+/** Serializes enable/resume operations across same-origin tabs. */
+export const withAtRestMigrationLock = <T>(operation: () => Promise<T>): Promise<T> => {
+  if (typeof navigator === 'undefined' || navigator.locks === undefined) {
+    return Promise.reject(new Error('This browser cannot safely coordinate encryption across tabs.'))
+  }
+  return navigator.locks.request(MIGRATION_LOCK_NAME, { mode: 'exclusive' }, () => operation())
+}
+
+/** Starts a recoverable migration state and marks this tab as its owner. */
+export const beginAtRestMigration = (): boolean => {
+  if (typeof window === 'undefined') return false
+  try {
+    const token = window.crypto.randomUUID()
+    window.localStorage.setItem(AT_REST_MIGRATION_KEY, token)
+    if (window.localStorage.getItem(AT_REST_MIGRATION_KEY) !== token) return false
+    migrationOwnerToken = token
+    notifySession()
+    return true
+  } catch (error) {
+    log.error('At-rest migration marker could not be written', { error })
+    return false
   }
 }
 
+/** Holds a shared Web Lock so normal writes cannot race an exclusive migration. */
+export const withAtRestWriteLock = <T>(operation: () => Promise<T>): Promise<T> => {
+  if (isAtRestMigrationOwner()) return operation()
+  if (typeof navigator === 'undefined' || navigator.locks === undefined) return operation()
+  return navigator.locks.request(MIGRATION_LOCK_NAME, { mode: 'shared' }, () => operation())
+}
+
+/** Ends ownership, optionally retaining a marker for a safe retry after failure. */
+export const endAtRestMigration = (clearMarker = true): boolean => {
+  const token = migrationOwnerToken
+  migrationOwnerToken = null
+  if (!clearMarker) {
+    notifySession()
+    return token !== null
+  }
+  let cleared = false
+  try {
+    if (
+      token !== null &&
+      typeof window !== 'undefined' &&
+      window.localStorage.getItem(AT_REST_MIGRATION_KEY) === token
+    ) {
+      window.localStorage.removeItem(AT_REST_MIGRATION_KEY)
+      cleared = window.localStorage.getItem(AT_REST_MIGRATION_KEY) === null
+    }
+  } catch (error) {
+    log.error('At-rest migration marker could not be cleared', { error })
+  }
+  notifySession()
+  return cleared
+}
+
 /**
- * Whether at-rest encryption is requested for this origin.
- *
- * Storage failure means "off": a flag that cannot be read must not turn on a
- * code path the user did not ask for.
+ * Reads the marker. An unreadable marker means "no migration": a flag that
+ * cannot be read must not switch on the encrypted code path (same contract as
+ * `isAtRestEncryptionFlagSet`), or total-storage outages would take the
+ * locked-workspace path instead of the honest unreadable-storage refusal that
+ * fails closed with `preserved: false`. A tab that cannot read storage cannot
+ * coordinate anyway; enable/resume still fail closed at write time because
+ * `beginAtRestMigration` refuses when the marker cannot be written back.
  */
-export const isAtRestEncryptionEnabled = (): boolean => {
+export const isAtRestMigrationActive = (): boolean => {
+  if (typeof window === 'undefined') return false
+  try {
+    return window.localStorage.getItem(AT_REST_MIGRATION_KEY) !== null
+  } catch (error) {
+    log.warn('At-rest migration marker could not be read; treating migration as inactive', {
+      error,
+    })
+    return false
+  }
+}
+
+/** Whether this tab owns the currently persisted migration marker. */
+export const isAtRestMigrationOwner = (): boolean => {
+  if (migrationOwnerToken === null || typeof window === 'undefined') return false
+  try {
+    return window.localStorage.getItem(AT_REST_MIGRATION_KEY) === migrationOwnerToken
+  } catch {
+    return false
+  }
+}
+
+/** Whether a write may proceed while a migration marker is present. */
+export const canWriteAtRestDuringMigration = (): boolean =>
+  !isAtRestMigrationActive() || isAtRestMigrationOwner()
+
+/** Reads the committed encryption flag, excluding an in-progress marker. */
+export const isAtRestEncryptionFlagSet = (): boolean => {
   if (typeof window === 'undefined') return false
   try {
     return window.localStorage.getItem(AT_REST_ENCRYPTION_FLAG_KEY) === FLAG_ENABLED_VALUE
   } catch (error) {
     log.warn('At-rest encryption flag could not be read; treating it as off', { error })
     return false
+  }
+}
+
+/** Encryption is considered active while a migration is pending or running. */
+export const isAtRestEncryptionEnabled = (): boolean =>
+  isAtRestEncryptionFlagSet() || isAtRestMigrationActive()
+
+/** Subscribes to lock/unlock/flag changes; returns an unsubscribe function. */
+export const subscribeToAtRestSession = (listener: () => void): (() => void) => {
+  sessionListeners.add(listener)
+  return () => {
+    sessionListeners.delete(listener)
   }
 }
 
@@ -200,6 +308,7 @@ export const getAtRestSessionSalt = (): Uint8Array | null => sessionSalt
 
 /** The session's encryption state, for the UI and the lock gate. */
 export const getAtRestSessionStatus = (): AtRestSessionStatus => {
-  if (!isAtRestEncryptionEnabled()) return 'off'
+  if (isAtRestMigrationActive()) return 'transitioning'
+  if (!isAtRestEncryptionFlagSet()) return 'off'
   return sessionKey === null ? 'locked' : 'unlocked'
 }

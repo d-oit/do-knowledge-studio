@@ -67,7 +67,7 @@ const AtRestEnvelopeSchema = z.object({
   salt: z.string().min(1),
   iv: z.string().min(1),
   ciphertext: z.string().min(1),
-})
+}).strict()
 
 /** Encode bytes as base64 without Buffer (browser + jsdom). */
 const toBase64 = (bytes: Uint8Array): string => {

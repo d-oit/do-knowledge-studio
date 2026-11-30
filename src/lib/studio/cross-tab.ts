@@ -22,6 +22,7 @@
  */
 
 import { useStudioStore } from './store'
+import { isAtRestEncryptionEnabled } from './at-rest-session'
 import { STUDIO_STORAGE_KEY, sanitizeHydration, partializePersistedState } from './hydration'
 import { recordDeletions, getDeletions, resetDeletions } from './cross-tab-tombstones'
 import { jsonChanged, mergeCorpus, removedIds, type CorpusMerge } from './cross-tab-merge'
@@ -207,7 +208,7 @@ const applyRemoteMessage = (
   deletedEntities: ReadonlyMap<string, number>,
   deletedClaims: ReadonlyMap<string, number>,
 ): boolean => {
-  if (origin === TAB_ORIGIN_ID || isSyncBlocked()) {
+  if (origin === TAB_ORIGIN_ID || isSyncBlocked() || isAtRestEncryptionEnabled()) {
     return false
   }
   const verdict = sanitizeHydration(payload)
@@ -255,7 +256,12 @@ const broadcastLocalStoreChange = (
   state: StoreSnapshot,
   deleted: { deletedEntityIds: readonly string[]; deletedClaimIds: readonly string[] },
 ): void => {
-  if (isSyncBlocked() || isApplyingRemoteUpdate || broadcastChannel === null) {
+  if (
+    isSyncBlocked() ||
+    isAtRestEncryptionEnabled() ||
+    isApplyingRemoteUpdate ||
+    broadcastChannel === null
+  ) {
     return
   }
 

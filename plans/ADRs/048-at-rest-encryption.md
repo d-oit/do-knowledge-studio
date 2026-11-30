@@ -66,7 +66,7 @@ original decision):
 | # | Surface | Location | Treatment | Rationale |
 | --- | --- | --- | --- | --- |
 | 1 | Canonical corpus envelope | IndexedDB `dks-canonical` / `state` | **Encrypted** — AES-256-GCM envelope, header bound as AAD | The primary store; this is the decision |
-| 2 | Per-entity revision history | IndexedDB `dks-canonical` / `revisions` | **Encrypted body**; `id`, `entityId`, `createdAt`, `bytes` stay in the clear | The two indexes and byte eviction are built on those fields; they reveal that a revision exists and when, never its content |
+| 2 | Per-entity revision history | IndexedDB `dks-canonical` / `revisions` | **Encrypted** — valid bodies are encrypted; valid index metadata stays in the clear. Malformed records with a stable string ID are stored as opaque encrypted JSON; encryption refuses records that cannot be indexed or serialized | Valid-history indexes support lookup and byte eviction; opaque fallback indexes disclose only a stable ID, not malformed content |
 | 3 | Legacy localStorage envelope (`do-knowledge-studio-store`) and its pre-IndexedDB rollback copy | localStorage | **Deleted after a verified encrypted write**; never read while encryption is enabled | Exists only before the one-time migration to IndexedDB |
 | 4 | Pre-import recovery snapshot (`do-knowledge-studio-recovery[-immediate]`) | localStorage | **Excluded, disclosed, suppressed** — purged on enable, refused on read and write while enabled | It is a synchronous localStorage surface, so it cannot be encrypted without making the import path asynchronous; the durable recovery route is the encrypted `.dksb` backup, and the import toast says no backup was kept |
 | 5 | Quarantine copy of a refused envelope | localStorage | **Ciphertext only** — a plaintext payload is refused rather than copied aside | A plaintext quarantine would be a fully readable corpus outside the encrypted store |
@@ -92,6 +92,9 @@ original decision):
   comes up locked.
 - Locking drops the key and the derived semantic caches (including the model
   embedding instance and the semantic-cache record).
+  - Locking clears the live corpus from the Zustand store and unmounts workspace
+    views behind the gate; JavaScript heap contents still cannot be reliably
+    zeroized on demand.
 - **Passphrase loss is irreversible by design.** There is no recovery key, no
   escrow, and no hint. The UI states this before enabling, and points at an
   encrypted backup as the recovery route. The only paths back are: the right
@@ -108,6 +111,7 @@ original decision):
 | Unsupported envelope version / KDF params | Refused with a distinct reason; never guessed, never rewritten |
 | Decrypted payload is not `{ state, version }` | Refused as a shape error |
 | Plaintext record while encryption is enabled | Refused: not hydrated, not rewritten, not quarantined as readable data |
+| Malformed/plaintext revision found while unlocking | Stable-ID records are migrated to opaque encrypted JSON before hydration; an unindexable or unserializable record refuses unlock and remains unchanged |
 | Revision record that cannot be decrypted | Skipped for that read (one damaged revision must not hide the rest), never deleted |
 
 Every refusal leaves the stored bytes untouched. Nothing in the encrypted path
@@ -117,7 +121,16 @@ ever writes a plaintext fallback.
 
 Enable, in order:
 
-1. Validate passphrase (≥ 12 characters, confirmation match).
+Enable and interrupted-enable recovery run under an exclusive same-origin Web
+Lock and a durable localStorage migration marker. Ordinary canonical and revision
+writes request the shared lock and revalidate encryption state after acquiring
+it, so a stale plaintext write cannot land after encryption commits. Other tabs
+treat the marker as encryption-active and suppress corpus sync. The marker is
+cleared after verified cleanup, verified rollback, or a no-change refusal;
+otherwise the workspace remains in transition for recovery.
+corpus or key material.
+
+1. Validate passphrase (≥ 16 characters, confirmation match).
 2. If the stored record is already an envelope — an interrupted setup — finish it
    with the same passphrase instead of overwriting the ciphertext.
 3. Derive a key from a fresh salt and install it in memory.
@@ -125,15 +138,18 @@ Enable, in order:
    compares it structurally, and **only then** removes the plaintext legacy keys.
 5. Compare the SHA-256 corpus fingerprint before and after: a change aborts the
    migration.
-6. Encrypt revision history: each ciphertext is verified in memory, then all
-   records are replaced in one transaction; read-back is verified and the
-   plaintext history restored on any mismatch.
-7. Purge the plaintext side surfaces (Yjs replica, editor drafts, recovery
-   snapshot, quarantine).
-8. Persist the salt and the enable flag — last, because they are what make the
-   workspace open locked on the next load.
+6. Encrypt valid revision bodies and wrap malformed records with a stable string
+   ID as opaque raw JSON using fallback index metadata. An unindexable or
+   unserializable record aborts before replacement; all replacements are
+   transactional, read-back verified, and restored from originals on mismatch.
+7. Persist the salt and enable flag after the canonical record and revisions
+   verify. The migration marker continues to gate writes while cleanup finishes.
+8. Purge the plaintext side surfaces (Yjs replica, editor drafts, recovery
+   snapshot, quarantine); do not clear the marker until every cleanup verifies.
 9. On any failure: write the plaintext record back, decrypt the revisions back,
    clear the settings, drop the key, and report that the library is unchanged.
+
+The migration marker is retained when cleanup or rollback cannot be verified.
 
 Disable runs the same steps in reverse and refuses before writing anything if a
 single revision cannot be decrypted.
@@ -169,11 +185,12 @@ single revision cannot be decrypted.
 | Concern | File |
 | --- | --- |
 | Versioned AES-256-GCM envelope, AAD header, key-based codec | `src/lib/studio/at-rest-crypto.ts` |
-| Flag, public salt, in-memory key, session status | `src/lib/studio/at-rest-session.ts` |
+| Flag, public salt, migration marker, in-memory key, session status | `src/lib/studio/at-rest-session.ts` |
 | Record encode/decode/verify and corpus fingerprint | `src/lib/studio/canonical-storage-at-rest.ts` |
 | Read/write routing, locked mode, fail-closed refusal | `src/lib/studio/canonical-storage.ts` |
 | Revision encryption and its transactional migration | `src/lib/studio/revision-storage.ts`, `src/lib/studio/at-rest-revisions.ts` |
-| Enable / disable / unlock / lock sequence, and resuming an interrupted setup | `src/lib/studio/at-rest-workspace.ts` |
+| Enable / disable / lock sequence | `src/lib/studio/at-rest-workspace.ts` |
+| Unlock and legacy revision reconciliation | `src/lib/studio/at-rest-unlock.ts` |
 | Refusal latch release after a verified recovery | `src/lib/studio/hydration-guard.ts` |
 | Settings panel and blocking lock screen | `src/components/studio/views/workspace-encryption-panel.tsx`, `workspace-lock-gate.tsx` |
 | Yjs replica suppression and purge | `src/lib/sync/doc.ts` |
@@ -205,12 +222,21 @@ unlockable workspace on a fresh browser profile. All green on `chromium` and
 reported as success, and an unresumable interrupted setup) are recorded in
 `plans/214-at-rest-encryption-1162-2026-11-24.md`.
 
+WebKit verification ran in the nightly CI sweep on the `mobile` and `tablet`
+projects (2026-11-26); evidence is recorded in Plan 214.
+
+P2 review verification (2026-11-29): six focused Vitest files passed **47/47**;
+`pnpm run typecheck` and `pnpm run lint` passed with no warnings; the targeted
+Chromium lock-through-reload E2E passed **1/1**. A managed Chromium session also
+verified the lock gate hid the seed corpus and that unlock restored it. The E2E
+logged one expected locked-write refusal while clearing the in-memory store;
+the encrypted record remained intact.
+
 **Not yet done:**
 
-- The at-rest specs under the WebKit projects (mobile/tablet). Environment-blocked
-  here: no root, and Playwright's WebKit build needs `libjxl.so.0.8` and
-  `libbacktrace.so.0`, which Ubuntu 24.04 does not ship. Left to CI.
-- A security review sign-off on this ADR (wave 11).
+- A field run on a real profile with the user's own corpus. The 10k synthetic
+  corpus is not a substitute for real data.
+- Independent security-review sign-off (Wave 11).
 
-Until the review lands, the feature is implemented, unit-verified and
-browser-verified on Chromium — not field-verified.
+Until both are complete, the feature is implemented and verified but not
+field-verified.

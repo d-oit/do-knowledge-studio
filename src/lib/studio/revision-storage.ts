@@ -21,11 +21,13 @@ import {
   openCanonicalDatabase,
 } from './canonical-storage-idb'
 import { EntityRevisionSchema, type EntityRevision } from './revision-model'
-import { decryptAtRestWithKey, encryptAtRestWithKey, type AtRestEnvelope } from './at-rest-crypto'
+import { decryptAtRestWithKey, encryptAtRestWithKey, isAtRestEnvelope, type AtRestEnvelope } from './at-rest-crypto'
 import {
   getAtRestSessionKey,
   getAtRestSessionSalt,
   isAtRestEncryptionEnabled,
+  canWriteAtRestDuringMigration,
+  withAtRestWriteLock,
 } from './at-rest-session'
 import { logger } from '@/lib/logging/logger'
 
@@ -50,6 +52,15 @@ export interface RevisionSummary {
 export interface EncryptedRevisionRecord extends RevisionSummary {
   atRest: AtRestEnvelope
 }
+const ENCRYPTED_REVISION_FIELDS = ['id', 'entityId', 'createdAt', 'bytes', 'atRest'] as const
+
+const hasExactEncryptedRevisionFields = (record: object): boolean => {
+  const keys = Object.keys(record)
+  return (
+    keys.length === ENCRYPTED_REVISION_FIELDS.length &&
+    ENCRYPTED_REVISION_FIELDS.every((field) => Object.prototype.hasOwnProperty.call(record, field))
+  )
+}
 
 /** Newest first; the panel and retention both read in that order. */
 const newestFirst = (a: EntityRevision, b: EntityRevision): number => {
@@ -57,17 +68,21 @@ const newestFirst = (a: EntityRevision, b: EntityRevision): number => {
   return byTime !== 0 ? byTime : b.id.localeCompare(a.id)
 }
 
-/** Narrows an unknown record to the encrypted revision shape. */
+/** Narrows only the exact ciphertext wrapper; extra fields could leak plaintext. */
 export const isEncryptedRevisionRecord = (value: unknown): value is EncryptedRevisionRecord => {
-  if (typeof value !== 'object' || value === null) return false
-  const record = value as Partial<EncryptedRevisionRecord>
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
   return (
-    typeof record.id === 'string' &&
-    typeof record.entityId === 'string' &&
-    typeof record.createdAt === 'string' &&
-    typeof record.bytes === 'number' &&
-    typeof record.atRest === 'object' &&
-    record.atRest !== null
+    hasExactEncryptedRevisionFields(value) &&
+    'id' in value &&
+    typeof value.id === 'string' &&
+    'entityId' in value &&
+    typeof value.entityId === 'string' &&
+    'createdAt' in value &&
+    typeof value.createdAt === 'string' &&
+    'bytes' in value &&
+    typeof value.bytes === 'number' &&
+    'atRest' in value &&
+    isAtRestEnvelope(value.atRest)
   )
 }
 
@@ -145,18 +160,22 @@ export const listEntityRevisions = async (entityId: string): Promise<EntityRevis
   return revisions.sort(newestFirst)
 }
 
-/** Puts one record in its own transaction. */
-const putRecord = async (record: unknown): Promise<void> => {
-  const db = await openCanonicalDatabase()
-  const { promise, resolve, reject } = Promise.withResolvers<void>()
-  const transaction = db.transaction(REVISIONS_OBJECT_STORE, 'readwrite')
-  transaction.oncomplete = () => resolve()
-  transaction.onabort = () =>
-    reject(transaction.error ?? new Error('IndexedDB transaction aborted'))
-  transaction.onerror = () => reject(transaction.error ?? new Error('IndexedDB transaction failed'))
-  transaction.objectStore(REVISIONS_OBJECT_STORE).put(record)
-  return promise
-}
+const putRecord = async (record: unknown, validateBeforeWrite: () => void): Promise<void> =>
+  withAtRestWriteLock(async () => {
+    const db = await openCanonicalDatabase()
+    if (!canWriteAtRestDuringMigration()) {
+      throw new Error('a workspace encryption migration is in progress')
+    }
+    validateBeforeWrite()
+    const { promise, resolve, reject } = Promise.withResolvers<void>()
+    const transaction = db.transaction(REVISIONS_OBJECT_STORE, 'readwrite')
+    transaction.oncomplete = () => resolve()
+    transaction.onabort = () =>
+      reject(transaction.error ?? new Error('IndexedDB transaction aborted'))
+    transaction.onerror = () => reject(transaction.error ?? new Error('IndexedDB transaction failed'))
+    transaction.objectStore(REVISIONS_OBJECT_STORE).put(record)
+    return promise
+  })
 
 /**
  * Stores one revision. Missing/malformed records throw: callers log and skip.
@@ -172,34 +191,54 @@ export const appendEntityRevision = async (revision: EntityRevision): Promise<vo
     if (isAtRestEncryptionEnabled()) {
       throw new Error('the encrypted workspace is locked; revision history was not written')
     }
-    await putRecord(parsed)
+    await putRecord(parsed, () => {
+      if (isAtRestEncryptionEnabled()) {
+        throw new Error('the encrypted workspace is locked; revision history was not written')
+      }
+    })
     return
   }
   const salt = getAtRestSessionSalt()
   if (salt === null) throw new Error('the at-rest session key has no corpus salt')
   const atRest = await encryptAtRestWithKey(parsed, key, salt)
-  await putRecord({
-    id: parsed.id,
-    entityId: parsed.entityId,
-    createdAt: parsed.createdAt,
-    bytes: parsed.bytes,
-    atRest,
-  } satisfies EncryptedRevisionRecord)
+  await putRecord(
+    {
+      id: parsed.id,
+      entityId: parsed.entityId,
+      createdAt: parsed.createdAt,
+      bytes: parsed.bytes,
+      atRest,
+    } satisfies EncryptedRevisionRecord,
+    () => {
+      if (
+        !isAtRestEncryptionEnabled() ||
+        getAtRestSessionKey() !== key ||
+        getAtRestSessionSalt() !== salt
+      ) {
+        throw new Error('the at-rest session changed; revision history was not written')
+      }
+    },
+  )
 }
 
 /** Deletes revisions by id in one transaction. */
 export const deleteRevisions = async (ids: readonly string[]): Promise<void> => {
   if (ids.length === 0) return
-  const db = await openCanonicalDatabase()
-  const { promise, resolve, reject } = Promise.withResolvers<void>()
-  const transaction = db.transaction(REVISIONS_OBJECT_STORE, 'readwrite')
-  transaction.oncomplete = () => resolve()
-  transaction.onabort = () =>
-    reject(transaction.error ?? new Error('IndexedDB transaction aborted'))
-  transaction.onerror = () => reject(transaction.error ?? new Error('IndexedDB transaction failed'))
-  const store = transaction.objectStore(REVISIONS_OBJECT_STORE)
-  for (const id of ids) store.delete(id)
-  return promise
+  return withAtRestWriteLock(async () => {
+    const db = await openCanonicalDatabase()
+    if (!canWriteAtRestDuringMigration()) {
+      throw new Error('a workspace encryption migration is in progress')
+    }
+    const { promise, resolve, reject } = Promise.withResolvers<void>()
+    const transaction = db.transaction(REVISIONS_OBJECT_STORE, 'readwrite')
+    transaction.oncomplete = () => resolve()
+    transaction.onabort = () =>
+      reject(transaction.error ?? new Error('IndexedDB transaction aborted'))
+    transaction.onerror = () => reject(transaction.error ?? new Error('IndexedDB transaction failed'))
+    const store = transaction.objectStore(REVISIONS_OBJECT_STORE)
+    for (const id of ids) store.delete(id)
+    return promise
+  })
 }
 
 /** Count and bytes currently stored, from record metadata only. */

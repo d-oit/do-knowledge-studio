@@ -7,7 +7,11 @@ import { getSignalingServers, SIGNALING_SERVERS } from './discovery'
 import { sameIceServers, toRtcIceServers, type IceServerConfig } from './ice-config'
 import { bindCursorAwareness, unbindCursorAwareness } from './cursors'
 import { bindPresenceAwareness, unbindPresenceAwareness } from './presence'
-import { isAtRestEncryptionEnabled } from '@/lib/studio/at-rest-session'
+import {
+  AT_REST_ENCRYPTION_FLAG_KEY,
+  AT_REST_MIGRATION_KEY,
+  isAtRestEncryptionEnabled,
+} from '@/lib/studio/at-rest-session'
 /** WebRTC provider for an active collaboration room. */
 export type RoomProvider = WebrtcProvider
 
@@ -23,6 +27,8 @@ export type SyncAwareness = WebrtcProvider['awareness']
 
 /** IndexedDB database name for Yjs persistence. */
 const DB_NAME = 'dks-sync'
+/** Maximum wait for other tabs to release the plaintext Yjs database. */
+const SYNC_REPLICA_DELETE_TIMEOUT_MS = 5_000
 /** Prefix for WebRTC room names. */
 const ROOM_PREFIX = 'dks-room'
 /** Local-only IndexedDB metadata key used to restore tombstone scope offline. */
@@ -173,20 +179,38 @@ export const ensurePersistenceReady = async (): Promise<IndexeddbPersistence | n
  */
 export const purgeSyncReplica = async (): Promise<void> => {
   if (currentPersistence !== null) {
-    try {
-      await currentPersistence.destroy()
-    } catch (error) {
-      console.error('Failed to destroy the plaintext sync replica', error)
-    }
+    await currentPersistence.destroy()
     currentPersistence = null
   }
   if (typeof indexedDB === 'undefined') return
-  await new Promise<void>((resolve) => {
-    const request = indexedDB.deleteDatabase(DB_NAME)
-    request.onsuccess = () => resolve()
-    request.onerror = () => resolve()
-    request.onblocked = () => resolve()
+  const { promise, resolve, reject } = Promise.withResolvers<void>()
+  const request = indexedDB.deleteDatabase(DB_NAME)
+  const timeout = setTimeout(() => {
+    reject(new Error('the plaintext Yjs replica could not be deleted before timeout'))
+  }, SYNC_REPLICA_DELETE_TIMEOUT_MS)
+  const finish = (complete: () => void): void => {
+    clearTimeout(timeout)
+    complete()
+  }
+  request.onsuccess = () => finish(resolve)
+  request.onerror = () =>
+    finish(() => reject(request.error ?? new Error('the plaintext Yjs replica could not be deleted')))
+  request.onblocked = () => {
+    console.warn('Waiting for other tabs to close the plaintext Yjs replica')
+  }
+  return promise
+}
+
+const handleAtRestStorageChange = (event: StorageEvent): void => {
+  if (event.key !== AT_REST_ENCRYPTION_FLAG_KEY && event.key !== AT_REST_MIGRATION_KEY) return
+  if (!isAtRestEncryptionEnabled()) return
+  void purgeSyncReplica().catch((error: unknown) => {
+    console.error('Failed to remove the plaintext sync replica after an at-rest change', error)
   })
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', handleAtRestStorageChange)
 }
 
 /** Join a WebRTC signaling room for peer-to-peer sync. */

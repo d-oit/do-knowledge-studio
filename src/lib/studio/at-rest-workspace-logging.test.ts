@@ -9,7 +9,7 @@
  * so an empty call list cannot make the test pass vacuously (LESSON-046).
  */
 import 'fake-indexeddb/auto'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 /** One logger call with the untransformed arguments the app passed. */
 interface RecordedLogCall {
@@ -58,6 +58,9 @@ import { recordHydrationRefusal } from './hydration-guard'
 
 const PASSPHRASE = 'correct horse battery staple'
 const WRONG_PASSPHRASE = 'this is not the passphrase'
+
+const originalLocksDescriptor = Object.getOwnPropertyDescriptor(navigator, 'locks')
+let lockQueue = Promise.resolve()
 
 /** Hex rendering of bytes, the form a key would leak as in a message. */
 const hexOf = (bytes: Uint8Array): string =>
@@ -165,11 +168,42 @@ const expectNoSecretsInLogs = async (salt: Uint8Array | null): Promise<void> => 
 
 describe('at-rest encryption logging', () => {
   beforeEach(async () => {
+    lockQueue = Promise.resolve()
     localStorage.clear()
     sessionStorage.clear()
+    Object.defineProperty(navigator, 'locks', {
+      configurable: true,
+      value: {
+        request: async (
+          _name: string,
+          _options: unknown,
+          operation: () => Promise<unknown>,
+        ) => {
+          const previous = lockQueue
+          let release: () => void = () => undefined
+          lockQueue = new Promise<void>((resolve) => {
+            release = resolve
+          })
+          await previous
+          try {
+            return await operation()
+          } finally {
+            release()
+          }
+        },
+      },
+    })
     await resetCanonicalStorageForTests()
     lockAtRestSession()
     recorded.length = 0
+  })
+
+  afterEach(() => {
+    if (originalLocksDescriptor) {
+      Object.defineProperty(navigator, 'locks', originalLocksDescriptor)
+    } else {
+      Reflect.deleteProperty(navigator, 'locks')
+    }
   })
 
   it('logs neither the passphrase nor key bytes during enable, unlock or a wrong-passphrase refusal', async () => {
@@ -211,16 +245,15 @@ describe('at-rest encryption logging', () => {
 
   it('records the real rollback log of a failed enable and finds no secrets in any call', async () => {
     const observed: { salt: Uint8Array | null } = { salt: null }
-    // The test setup provides `localStorage` as a plain mock object, so the
-    // instance method is the seam here, not `Storage.prototype`.
-    const originalSetItem = localStorage.setItem
+    const originalSetItem = vi.mocked(localStorage.setItem).getMockImplementation()
+    if (originalSetItem === undefined) throw new Error('localStorage setItem mock is missing')
     const setItem = vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
       if (key === AT_REST_SALT_KEY) observed.salt = decodeBase64(value)
       // Fail only the settings write, so the migration reaches its rollback path.
       if (key === AT_REST_ENCRYPTION_FLAG_KEY) {
         throw new DOMException('The quota has been exceeded.', 'QuotaExceededError')
       }
-      originalSetItem.call(localStorage, key, value)
+      originalSetItem(key, value)
     })
 
     try {
@@ -229,7 +262,8 @@ describe('at-rest encryption logging', () => {
       setItem.mockRestore()
     }
 
-    expect(recorded.map((call) => call.message)).toContain(
+    const loggedMessages = recorded.map((call) => call.message)
+    expect(loggedMessages, describeValue(recorded)).toContain(
       'Enabling workspace encryption failed; rolling back',
     )
     expect(observed.salt).not.toBeNull()

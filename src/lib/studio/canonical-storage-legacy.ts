@@ -46,14 +46,19 @@ export const parseLegacyEnvelope = (raw: string): StorageValue<unknown> => {
 }
 
 /** Remove the legacy live key after a verified canonical write. */
-export const removeLegacyAfterVerifiedWrite = (): void => {
+export const removeLegacyAfterVerifiedWrite = (): boolean => {
   const storage = getSafeLocalStorage()
-  if (storage === null) return
+  if (storage === null) return false
   try {
     storage.removeItem(STUDIO_STORAGE_KEY)
     storage.removeItem(CANONICAL_MIGRATION_BACKUP_KEY)
+    return (
+      storage.getItem(STUDIO_STORAGE_KEY) === null &&
+      storage.getItem(CANONICAL_MIGRATION_BACKUP_KEY) === null
+    )
   } catch (error) {
     log.warn('Failed to remove the migrated legacy studio envelope', { error })
+    return false
   }
 }
 
