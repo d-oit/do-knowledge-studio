@@ -24,6 +24,8 @@ const messages = {
   'settings.semantic.budget': 'Memory budget',
   /** Label for the index lifecycle state. */
   'settings.semantic.status': 'Status',
+  /** Label for the active embedding execution device. */
+  'settings.semantic.device': 'Embedding device',
   /** Button that drops the index so the next search rebuilds it. */
   'settings.semantic.rebuild': 'Rebuild index',
   /** Confirmation that the index was dropped. */

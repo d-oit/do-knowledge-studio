@@ -11,18 +11,26 @@ import {
   EMBEDDING_DEVICE,
   EMBEDDING_DTYPE,
   EMBEDDING_MODEL_ID,
+  type EmbeddingDevice,
 } from './embeddings'
 import type { SemanticDoc } from './vector-index'
 
+/** Version of the fingerprint key space; bumped when the key shape changes. */
+export const SEMANTIC_FINGERPRINT_VERSION = 'v2'
+
+/** Fingerprint for one runtime device; vectors never cross devices. */
+export const modelFingerprintFor = (device: EmbeddingDevice): string =>
+  [
+    SEMANTIC_FINGERPRINT_VERSION,
+    EMBEDDING_MODEL_ID,
+    EMBEDDING_DTYPE,
+    device,
+    String(EMBED_MAX_CHARS),
+    EMBED_POOLING,
+  ].join(':')
+
 /** Fingerprint of the embedding model and preprocessing contract. */
-export const SEMANTIC_MODEL_FINGERPRINT = [
-  'v1',
-  EMBEDDING_MODEL_ID,
-  EMBEDDING_DTYPE,
-  EMBEDDING_DEVICE,
-  String(EMBED_MAX_CHARS),
-  EMBED_POOLING,
-].join(':')
+export const SEMANTIC_MODEL_FINGERPRINT = modelFingerprintFor(EMBEDDING_DEVICE)
 
 /** Stable per-document fingerprint: text plus metadata used by ranking/filters. */
 export const fingerprintOf = (doc: SemanticDoc): string =>

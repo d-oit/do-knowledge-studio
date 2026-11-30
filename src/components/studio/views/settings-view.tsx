@@ -23,6 +23,7 @@ import {
   resetSemanticCache,
   SEMANTIC_INDEX_MAX_BYTES,
 } from '@/lib/search/vector-store'
+import { getEmbeddingDevice } from '@/lib/search/embeddings'
 import { WorkspaceEncryptionPanel } from './workspace-encryption-panel'
 
 /** Snapshot of the semantic index, read on demand rather than subscribed. */
@@ -31,6 +32,7 @@ interface SemanticUsage {
   bytes: number
   budgetBytes: number
   status: string
+  device: string
 }
 
 /** One measured row in a usage table. */
@@ -124,6 +126,7 @@ export const SettingsView = () => {
       bytes: defaultVectorStore.getMemoryBytes(),
       budgetBytes: SEMANTIC_INDEX_MAX_BYTES,
       status: progress.status,
+      device: getEmbeddingDevice(),
     })
   }, [])
 
@@ -321,6 +324,10 @@ export const SettingsView = () => {
             {
               label: t('settings.semantic.status'),
               value: semantic?.status ?? 'idle',
+            },
+            {
+              label: t('settings.semantic.device'),
+              value: semantic?.device ?? 'wasm',
             },
           ]}
         />

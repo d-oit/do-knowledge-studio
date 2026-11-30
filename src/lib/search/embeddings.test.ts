@@ -9,6 +9,8 @@ import {
   embedTexts,
   getEmbedder,
   disposeEmbedder,
+  resetEmbeddingProbeForTests,
+  setEmbeddingDeviceForTests,
   isEmbedderReady,
   getEmbedderStatus,
   getEmbedderError,
@@ -29,7 +31,9 @@ const makeExtractor = (): unknown =>
 
 describe('embedding runtime (mocked transformers)', () => {
   beforeEach(() => {
+    resetEmbeddingProbeForTests()
     disposeEmbedder()
+    setEmbeddingDeviceForTests('wasm')
     transformersMock.pipeline.mockClear()
     transformersMock.pipeline.mockImplementation(() => makeExtractor())
   })
