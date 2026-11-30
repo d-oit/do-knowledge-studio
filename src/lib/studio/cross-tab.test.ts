@@ -11,6 +11,7 @@ import {
 } from './cross-tab'
 import { resetDeletions } from './cross-tab-tombstones'
 import { STUDIO_STORAGE_KEY } from './hydration'
+import { AT_REST_MIGRATION_KEY } from './at-rest-session'
 import type { Entity, Claim } from './types'
 
 const ENTITY_A: Entity = {
@@ -623,4 +624,16 @@ describe('cross-tab store coordination', () => {
     expect(state.entities[0]?.links).toEqual([])
   })
 
+
+  it('refuses cross-tab corpus updates during an encryption migration', () => {
+    localStorage.setItem(AT_REST_MIGRATION_KEY, 'another-tab')
+    try {
+      expect(
+        applyRemoteEnvelope({ entities: [ENTITY_B], claims: [] }, 'another-tab-origin'),
+      ).toBe(false)
+      expect(useStudioStore.getState().entities).toEqual([])
+    } finally {
+      localStorage.removeItem(AT_REST_MIGRATION_KEY)
+    }
+  })
 })

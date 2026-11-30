@@ -272,12 +272,15 @@ const clearRecoverySnapshot = (): boolean => {
   try {
     localStorage.removeItem(RECOVERY_KEY)
     localStorage.removeItem(RECOVERY_IMMEDIATE_KEY)
+    const cleared =
+      localStorage.getItem(RECOVERY_KEY) === null &&
+      localStorage.getItem(RECOVERY_IMMEDIATE_KEY) === null
+    notifyAvailability()
+    return cleared
   } catch {
     log.warn('Failed to clear corrupt recovery snapshot')
     return false
   }
-  notifyAvailability()
-  return true
 }
 
 /**

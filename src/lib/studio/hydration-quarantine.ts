@@ -183,11 +183,13 @@ export const quarantinePayload = (reason: string, raw: string | null): boolean =
 }
 
 /** Removes the quarantined payload. */
-export const clearQuarantine = (): void => {
+export const clearQuarantine = (): boolean => {
   try {
     localStorage.removeItem(QUARANTINE_KEY)
+    return localStorage.getItem(QUARANTINE_KEY) === null
   } catch (error) {
     log.error('Failed to clear quarantined payload', { error })
+    return false
   }
 }
 

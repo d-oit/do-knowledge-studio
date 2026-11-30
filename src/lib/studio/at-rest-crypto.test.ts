@@ -9,6 +9,7 @@ import {
   decryptAtRestEnvelope,
   deriveAtRestKey,
   encryptAtRestEnvelope,
+  isAtRestEnvelope,
   type AtRestEnvelope,
 } from './at-rest-crypto'
 import {
@@ -91,17 +92,23 @@ describe('at-rest envelope codec', () => {
     expect(outcome.reason).toBe('decrypt')
   })
 
-  it('refuses a future envelope version instead of guessing', async () => {
+  it('rejects future versions and unknown envelope fields', async () => {
     const envelope = await encryptAtRestEnvelope({ a: 1 }, PASSPHRASE)
 
-    const outcome = await decryptAtRestEnvelope(
+    const future = await decryptAtRestEnvelope(
       { ...envelope, formatVersion: AT_REST_FORMAT_VERSION + 1 },
       PASSPHRASE,
     )
+    expect(future.ok).toBe(false)
+    if (future.ok) throw new Error('expected a version refusal')
+    expect(future.reason).toBe('version')
 
-    expect(outcome.ok).toBe(false)
-    if (outcome.ok) throw new Error('expected a version refusal')
-    expect(outcome.reason).toBe('version')
+    const contaminated = { ...envelope, plaintext: 'private revision body' }
+    expect(isAtRestEnvelope(contaminated)).toBe(false)
+    const rejected = await decryptAtRestEnvelope(contaminated, PASSPHRASE)
+    expect(rejected.ok).toBe(false)
+    if (rejected.ok) throw new Error('expected an envelope shape refusal')
+    expect(rejected.reason).toBe('format')
   })
 
   it('refuses a malformed envelope without throwing', async () => {

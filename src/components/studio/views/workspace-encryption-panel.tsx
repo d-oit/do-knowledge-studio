@@ -10,6 +10,7 @@ import {
   MIN_PASSPHRASE_LENGTH,
   disableWorkspaceEncryption,
   enableWorkspaceEncryption,
+  getLastWorkspaceEncryptionError,
   lockWorkspace,
   unlockWorkspace,
   type WorkspaceEncryptionResult,
@@ -76,7 +77,9 @@ export const WorkspaceEncryptionPanel = () => {
   const status = useAtRestSessionStatus()
   const [passphrase, setPassphrase] = useState('')
   const [confirmation, setConfirmation] = useState('')
-  const [error, setError] = useState<string | null>(null)
+  // Seeded from the module memory: a failed migration unmounts this panel
+  // behind the lock gate, and the remount must still show what happened.
+  const [error, setError] = useState<string | null>(() => getLastWorkspaceEncryptionError())
   const [busy, setBusy] = useState(false)
   const baseId = useId()
 
@@ -133,10 +136,11 @@ export const WorkspaceEncryptionPanel = () => {
   const statusCopy =
     status === 'off'
       ? t('settings.encryption.statusOff')
-      : status === 'locked'
-        ? t('settings.encryption.statusLocked')
-        : t('settings.encryption.statusUnlocked')
-
+      : status === 'transitioning'
+        ? t('settings.encryption.statusTransitioning')
+        : status === 'locked'
+          ? t('settings.encryption.statusLocked')
+          : t('settings.encryption.statusUnlocked')
   return (
     <section
       aria-labelledby="settings-encryption-title"

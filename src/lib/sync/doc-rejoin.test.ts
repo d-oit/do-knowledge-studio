@@ -2,9 +2,20 @@ import * as Y from 'yjs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useStudioStore } from '@/lib/studio/store'
 import { addTombstone, clearTombstones, getAllTombstones, getTombstone, getTombstoneMap, isTombstoned } from './tombstones'
-import { destroy, getCurrentRoomId, getDoc, getProvider, initPersistence, joinRoom, leaveRoom } from './doc'
+import {
+  destroy,
+  ensurePersistenceReady,
+  getCurrentRoomId,
+  getDoc,
+  getProvider,
+  initPersistence,
+  joinRoom,
+  leaveRoom,
+  purgeSyncReplica,
+} from './doc'
 import { destroyBridge, getYjsEntities, setYjsEntity, startBidirectionalSync } from './bridge'
 import type { Entity } from '@/lib/studio/types'
+import { AT_REST_MIGRATION_KEY } from '@/lib/studio/at-rest-session'
 const mockPersistenceMetadata = vi.hoisted(() => new Map<string, unknown>())
 const mockProviders: Array<{ destroy: () => void; awareness: object }> = []
 
@@ -61,6 +72,7 @@ beforeEach(() => {
 afterEach(() => {
   destroyBridge()
   destroy()
+  vi.unstubAllGlobals()
   vi.useRealTimers()
 })
 
@@ -325,5 +337,35 @@ describe('leaveRoom', () => {
       window.dispatchEvent(new Event('offline'))
       expect(firstProvider.disconnect).toHaveBeenCalledTimes(1)
     }
+  })
+
+  it('does not initialize plaintext Yjs persistence during migration', async () => {
+    localStorage.setItem(AT_REST_MIGRATION_KEY, 'another-tab')
+
+    expect(await ensurePersistenceReady()).toBeNull()
+  })
+
+  it('waits for successful IndexedDB deletion after a blocked purge', async () => {
+    const request = {
+      onsuccess: null as (() => void) | null,
+      onerror: null as (() => void) | null,
+      onblocked: null as (() => void) | null,
+      error: null as DOMException | null,
+    }
+    vi.stubGlobal('indexedDB', {
+      deleteDatabase: () => request as unknown as IDBOpenDBRequest,
+    })
+    const result = purgeSyncReplica()
+    let settled = false
+    void result.then(() => {
+      settled = true
+    })
+
+    request.onblocked?.()
+    await Promise.resolve()
+    expect(settled).toBe(false)
+    request.onsuccess?.()
+    await result
+    expect(settled).toBe(true)
   })
 })

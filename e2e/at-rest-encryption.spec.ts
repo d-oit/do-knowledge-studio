@@ -88,6 +88,11 @@ const lockGate = (page: Page) =>
 
 /** Enables encryption from Settings and waits for the unlocked status line. */
 const enableEncryption = async (page: Page): Promise<void> => {
+  await expect(
+    page.getByText(
+      /At least 16 characters; length alone does not guarantee strength\. Use a unique passphrase of four or more randomly chosen words\./,
+    ),
+  ).toBeVisible()
   await page.getByLabel('Passphrase', { exact: true }).fill(PASSPHRASE);
   await page.getByLabel('Confirm passphrase', { exact: true }).fill(PASSPHRASE);
   await page.getByRole('button', { name: 'Encrypt this workspace' }).click();
@@ -312,6 +317,9 @@ test.describe('At-rest workspace encryption', () => {
     await enableEncryption(page);
     await expectPassphrasesNeverLogged(logs);
     await lockWorkspace(page);
+    // Lock removes both the rendered workspace and its live Zustand corpus.
+    await expect(page.getByText(MARKER_NAME)).toHaveCount(0);
+
 
     // The locked workspace holds no corpus: the gate is the only way in.
     await page.reload();
@@ -427,5 +435,27 @@ test.describe('At-rest workspace encryption', () => {
     await navClick(page, /library/i);
     await expect(page.getByText(MARKER_NAME).first()).toBeVisible();
     await expectPassphrasesNeverLogged(logs);
+  });
+
+  test('locks a second open tab during encryption migration and leaves no plaintext', async ({
+    page,
+    context,
+  }) => {
+    await openWorkspace(page);
+    await createMarkerNote(page);
+
+    const otherTab = await context.newPage();
+    await openWorkspace(otherTab);
+    await navClick(otherTab, /library/i);
+    await expect(otherTab.getByText(MARKER_NAME).first()).toBeVisible();
+
+    await openSettings(page);
+    await enableEncryption(page);
+
+    await expect(lockGate(otherTab)).toBeVisible({ timeout: 30_000 });
+    await expect(lockGate(otherTab).getByLabel('Passphrase')).toBeVisible();
+    expect((await readStoredRecord(page))?.format).toBe(ENVELOPE_FORMAT);
+    await expectNoPlaintextAnywhere(page);
+    await expectNoPlaintextAnywhere(otherTab);
   });
 });
