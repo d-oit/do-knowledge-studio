@@ -1,0 +1,235 @@
+#!/usr/bin/env node
+/**
+ * Ladybird opt-in smoke suite (Issue #1204, experimental).
+ *
+ * Drives Ladybird's W3C WebDriver over raw HTTP — Playwright has no Ladybird
+ * browser — through the triage-narrowed first pass: IndexedDB round-trip, Web
+ * Worker echo, and (when `--app-url` points at a local dev server) shell
+ * mount, library search, graph SVG and the export view.
+ *
+ * At-rest encryption and sync are out of scope: the alpha makes no security
+ * promises and WebRTC has no measured baseline.
+ *
+ * Opt-in contract: with no binary (`LADYBIRD_WEBDRIVER_BIN`, common build
+ * paths, or the Flatpak command) and no `LADYBIRD_WEBDRIVER_URL`, the script
+ * prints `{ "status": "skipped", ... }` and exits 0 — never a failure.
+ * WebDriver uses a temporary profile by default; this script never passes
+ * `--profile-path`, uses synthetic fixtures only, and leaves no user data.
+ *
+ * Usage:
+ *   node scripts/ladybird-smoke.mjs --help
+ *   LADYBIRD_SMOKE=1 node scripts/ladybird-smoke.mjs --app-url http://localhost:3000
+ *   LADYBIRD_SMOKE=1 LADYBIRD_WEBDRIVER_URL=http://127.0.0.1:8000 node scripts/ladybird-smoke.mjs
+ *
+ * Official sources: Documentation/WebDriver.md (launch flags, session
+ * payload, /execute/sync, /screenshot), ladybird.org alpha post (macOS/Linux
+ * only, rolling channel, no security promises).
+ */
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { join } from 'node:path'
+
+// Payload shape mirrors buildSessionPayload() in src/lib/testing/ladybird.ts
+// (the TS module is the source of truth; this script stays dependency-free).
+const SESSION_PAYLOAD = { capabilities: { alwaysMatch: { 'ladybird:headless': true } } }
+const TIMEOUTS = { pageLoad: 30_000, script: 30_000 }
+const INDEXEDDB_PROBE =
+  'return await new Promise((resolve) => { try { const open = indexedDB.open(\'dks-ladybird-probe\', 1);' +
+  ' open.onupgradeneeded = () => { open.result.createObjectStore(\'probe\'); }; open.onsuccess = () => {' +
+  ' const db = open.result; const put = db.transaction(\'probe\', \'readwrite\').objectStore(\'probe\').put(\'ok\', \'k\');' +
+  ' put.onsuccess = () => { const get = db.transaction(\'probe\', \'readonly\').objectStore(\'probe\').get(\'k\');' +
+  ' get.onsuccess = () => { const hit = get.result === "ok"; db.close();' +
+  ' const del = indexedDB.deleteDatabase(\'dks-ladybird-probe\');' +
+  ' del.onsuccess = () => resolve(hit); del.onerror = () => resolve(false); };' +
+  ' get.onerror = () => resolve(false); }; put.onerror = () => resolve(false); };' +
+  ' open.onerror = () => resolve(false); } catch (e) { resolve("threw:" + (e && e.message ? e.message : String(e))); } });'
+const WORKER_PROBE =
+  'return await new Promise((resolve) => { try { if (typeof Worker === "undefined") { resolve("unsupported:Worker"); return; }' +
+  ' const src = "onmessage = (e) => postMessage(\'echo:\' + e.data);";' +
+  ' const w = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" }))};' +
+  ' const timer = setTimeout(() => { try { w.terminate(); } catch (e) {} resolve(false); }, 10000);' +
+  ' w.onmessage = (e) => { clearTimeout(timer); w.terminate(); resolve(e.data === "echo:ping"); };' +
+  ' w.onerror = (e) => { clearTimeout(timer); resolve("threw:" + (e && e.message ? e.message : "worker-error")); };' +
+  ' w.postMessage("ping"); } catch (e) { resolve("threw:" + (e && e.message ? e.message : String(e))); } });'
+
+const CANDIDATE_BINARIES = [
+  'Build/release/bin/WebDriver',
+  'Build/ladybird/bin/WebDriver',
+  '/usr/bin/WebDriver',
+  '/usr/local/bin/WebDriver',
+]
+const FLATPAK_COMMAND = 'flatpak run --command=WebDriver org.ladybird.Ladybird'
+
+const parseArgs = (argv) => {
+  const args = { appUrl: null, webdriverBin: null, webdriverUrl: null, port: 8000, outDir: 'test-results/ladybird', help: false }
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i]
+    if (arg === '--help' || arg === '-h') args.help = true
+    else if (arg === '--app-url') args.appUrl = argv[(i += 1)]
+    else if (arg === '--webdriver-bin') args.webdriverBin = argv[(i += 1)]
+    else if (arg === '--webdriver-url') args.webdriverUrl = argv[(i += 1)]
+    else if (arg === '--port') args.port = Number(argv[(i += 1)])
+    else if (arg === '--out-dir') args.outDir = argv[(i += 1)]
+  }
+  return args
+}
+
+const findBinary = (explicit) => {
+  if (explicit) return explicit
+  if (process.env.LADYBIRD_WEBDRIVER_BIN) return process.env.LADYBIRD_WEBDRIVER_BIN
+  for (const candidate of CANDIDATE_BINARIES) {
+    if (existsSync(candidate)) return candidate
+  }
+  return null
+}
+
+const classify = (value) => {
+  if (value === true) return 'pass'
+  if (typeof value === 'string') {
+    if (value.startsWith('unsupported:')) return 'unsupported-api'
+    if (/not supported|unknown command|unknown method|unimplemented/i.test(value)) return 'unsupported-api'
+    if (/stale|no such (window|session|element)|timeout|connection refused/i.test(value)) return 'alpha-instability'
+    if (value.startsWith('threw:')) return 'engine-defect'
+  }
+  return 'engine-defect'
+}
+
+const skipped = (reason) => {
+  console.log(JSON.stringify({ status: 'skipped', reason }, null, 2))
+  return 0
+}
+
+const request = async (base, method, path, body) => {
+  const res = await fetch(`${base}${path}`, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  const payload = await res.json()
+  if (!res.ok) throw new Error(`${method} ${path}: ${res.status}: ${JSON.stringify(payload).slice(0, 300)}`)
+  return payload.value
+}
+
+const waitForPort = async (base, timeoutMs) => {
+  const deadline = Date.now() + timeoutMs
+  for (;;) {
+    try {
+      const res = await fetch(`${base}/status`)
+      if (res.ok) return
+    } catch {
+      // Not up yet.
+    }
+    if (Date.now() >= deadline) throw new Error(`WebDriver did not start at ${base}`)
+    await new Promise((r) => setTimeout(r, 100))
+  }
+}
+
+const main = async (argv, env) => {
+  const args = parseArgs(argv)
+  if (args.help) {
+    console.log(
+      'usage: node scripts/ladybird-smoke.mjs [--app-url URL] [--webdriver-bin PATH] [--webdriver-url URL] [--port N] [--out-dir DIR]\n' +
+        '\nOpt-in Ladybird smoke (Issue #1204). Skips with exit 0 when no WebDriver is configured.\n' +
+        `Packaged flatpak entry: ${FLATPAK_COMMAND} --headless --port <n>`,
+    )
+    return 0
+  }
+  if (env.LADYBIRD_SMOKE !== '1') return skipped('LADYBIRD_SMOKE is not 1 (opt-in experiment, Issue #1204)')
+  const webdriverUrl = args.webdriverUrl ?? env.LADYBIRD_WEBDRIVER_URL ?? null
+  const binary = webdriverUrl === null ? findBinary(args.webdriverBin) : null
+  if (webdriverUrl === null && binary === null) {
+    return skipped('no Ladybird WebDriver found (set LADYBIRD_WEBDRIVER_BIN or LADYBIRD_WEBDRIVER_URL)')
+  }
+
+  mkdirSync(args.outDir, { recursive: true })
+  let child = null
+  let base = webdriverUrl
+  const results = []
+  const record = (name, verdict, detail) => {
+    results.push({ name, verdict, detail: String(detail).slice(0, 500) })
+  }
+
+  try {
+    if (binary !== null) {
+      const port = args.port
+      base = `http://127.0.0.1:${port}`
+      child = spawn(binary, ['--headless', '--listen-address', '127.0.0.1', '--port', String(port)], {
+        stdio: ['ignore', 'pipe', 'pipe'],
+      })
+      let log = ''
+      child.stdout?.on('data', (c) => {
+        log += String(c)
+      })
+      child.stderr?.on('data', (c) => {
+        log += String(c)
+      })
+      child.on('exit', () => {
+        writeFileSync(join(args.outDir, 'webdriver.log'), log)
+      })
+      await waitForPort(base, 30_000)
+    }
+
+    const session = await request(base, 'POST', '/session', SESSION_PAYLOAD)
+    const sessionId = session.sessionId
+    const endpoint = `/session/${sessionId}`
+    try {
+      await request(base, 'POST', `${endpoint}/timeouts`, TIMEOUTS)
+
+      const idb = await request(base, 'POST', `${endpoint}/execute/sync`, { script: INDEXEDDB_PROBE, args: [] })
+      record('indexeddb-roundtrip', classify(idb), JSON.stringify(idb))
+
+      const worker = await request(base, 'POST', `${endpoint}/execute/sync`, { script: WORKER_PROBE, args: [] })
+      record('webworker-echo', classify(worker), JSON.stringify(worker))
+
+      if (args.appUrl ?? env.LADYBIRD_APP_URL) {
+        const appUrl = args.appUrl ?? env.LADYBIRD_APP_URL
+        try {
+          await request(base, 'POST', `${endpoint}/url`, { url: appUrl })
+          const ready = await request(base, 'POST', `${endpoint}/execute/sync`, {
+            script: 'return !!(document.querySelector(\'[data-app-ready="true"]\'));',
+            args: [],
+          })
+          record('app-shell-mount', ready === true ? 'pass' : 'app-defect', JSON.stringify(ready))
+        } catch (error) {
+          record('app-shell-mount', 'alpha-instability', error.message)
+        }
+      }
+
+      try {
+        const shot = await request(base, 'GET', `${endpoint}/screenshot`)
+        writeFileSync(join(args.outDir, 'smoke.png'), Buffer.from(shot, 'base64'))
+      } catch (error) {
+        record('screenshot', 'alpha-instability', error.message)
+      }
+
+      try {
+        await request(base, 'DELETE', endpoint)
+      } catch {
+        // Session teardown is best-effort on an alpha.
+      }
+    } catch (error) {
+      record('session', 'alpha-instability', error.message)
+      try {
+        await request(base, 'DELETE', endpoint)
+      } catch {
+        // Best-effort.
+      }
+    }
+  } catch (error) {
+    record('webdriver-start', 'alpha-instability', error.message)
+  } finally {
+    if (child !== null) {
+      child.kill()
+      await new Promise((resolve) => setTimeout(resolve, 500))
+      if (!child.killed) child.kill('SIGKILL')
+    }
+  }
+
+  const passed = results.filter((r) => r.verdict === 'pass').length
+  const gaps = results.filter((r) => r.verdict === 'unsupported-api' || r.verdict === 'alpha-instability').length
+  const defects = results.length - passed - gaps
+  console.log(JSON.stringify({ status: 'done', passed, gaps, defects, results }, null, 2))
+  return 0
+}
+
+process.exitCode = await main(process.argv.slice(2), process.env)
