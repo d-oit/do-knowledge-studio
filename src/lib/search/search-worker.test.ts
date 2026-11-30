@@ -25,6 +25,10 @@ vi.mock('./embeddings', () => ({
   embedTexts: embeddingsMock.embedTexts,
   getEmbedder: vi.fn(() => ({})),
   getEmbedderStatus: () => 'ready',
+  getEmbeddingDevice: () => 'wasm' as const,
+  resolveEmbeddingDevice: vi.fn(async () => 'wasm' as const),
+  setEmbeddingDeviceForTests: vi.fn(),
+  resetEmbeddingProbeForTests: vi.fn(),
   isEmbedderReady: () => true,
   disposeEmbedder: vi.fn(),
   normalizeEmbedding: (vector: number[]) => {

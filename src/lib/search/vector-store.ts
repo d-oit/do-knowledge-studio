@@ -24,11 +24,13 @@ import {
   disposeEmbedder,
   embedTexts,
   EMBED_BATCH_SIZE,
+  resolveEmbeddingDevice,
   truncateForEmbedding,
 } from './embeddings'
 import {
   computeCorpusDigest,
   fingerprintOf,
+  modelFingerprintFor,
   SEMANTIC_MODEL_FINGERPRINT,
 } from './semantic-digest'
 import { search, type SearchResult, type SearchFilter } from './retrieval'
@@ -82,7 +84,7 @@ export type { FusedSearchResult, RankSignal } from './fusion'
 
 export type { SemanticDoc, SemanticDocFilter, VectorStoreSnapshot }
 
-export { SEMANTIC_MODEL_FINGERPRINT }
+export { SEMANTIC_MODEL_FINGERPRINT, modelFingerprintFor }
 
 /** Shared index instance backing semantic search. */
 export const defaultVectorStore = new VectorStore()
@@ -92,6 +94,7 @@ let lastIndexedClaims: Claim[] | null = null
 let indexBuilding: Promise<VectorIndexResult> | null = null
 let indexedFingerprints = new Map<string, string>()
 let indexedCorpusDigest: string | null = null
+let indexedModelFingerprint: string | null = null
 let indexedDimensions: number | null = null
 let cacheCheckedDigest: string | null = null
 
@@ -102,6 +105,7 @@ export const resetSemanticCache = (): void => {
   indexBuilding = null
   indexedFingerprints = new Map()
   indexedCorpusDigest = null
+  indexedModelFingerprint = null
   indexedDimensions = null
   cacheCheckedDigest = null
   defaultVectorStore.clear()
@@ -210,23 +214,32 @@ const doBuildIndex = async (
     (doc) => indexedFingerprints.get(doc.id) !== fingerprintOf(doc) || !defaultVectorStore.has(doc.id),
   )
 
-  if (changed.length === 0 && digest === indexedCorpusDigest) {
+  const runtimeFingerprint = modelFingerprintFor(await resolveEmbeddingDevice())
+  if (
+    changed.length === 0 &&
+    digest === indexedCorpusDigest &&
+    runtimeFingerprint === indexedModelFingerprint
+  ) {
     lastIndexedEntities = entities
     lastIndexedClaims = claims
     setSemanticIndexProgress({ status: 'ready', completed: docs.length, total: docs.length, reason: null })
     return { ok: true, count: defaultVectorStore.size }
   }
 
-  if (cacheCheckedDigest !== digest && indexedCorpusDigest !== digest) {
-    cacheCheckedDigest = digest
+  if (
+    cacheCheckedDigest !== digest + runtimeFingerprint &&
+    (indexedCorpusDigest !== digest || indexedModelFingerprint !== runtimeFingerprint)
+  ) {
+    cacheCheckedDigest = digest + runtimeFingerprint
     if (signal?.aborted) throw abortError()
     setSemanticIndexProgress({ status: 'loading-cache', completed: 0, total: docs.length, reason: null })
-    const cached = await loadSemanticCache({ modelFingerprint: SEMANTIC_MODEL_FINGERPRINT, corpusDigest: digest })
+    const cached = await loadSemanticCache({ modelFingerprint: runtimeFingerprint, corpusDigest: digest })
     if (cached !== null && isValidSnapshot(cached)) {
       restoreSnapshot(cached)
       lastIndexedEntities = entities
       lastIndexedClaims = claims
       indexedCorpusDigest = digest
+      indexedModelFingerprint = runtimeFingerprint
       setSemanticIndexProgress({ status: 'ready', completed: docs.length, total: docs.length, reason: null })
       return { ok: true, count: defaultVectorStore.size }
     }
@@ -241,6 +254,7 @@ const doBuildIndex = async (
 
   if (changed.length === 0) {
     indexedCorpusDigest = digest
+    indexedModelFingerprint = runtimeFingerprint
     lastIndexedEntities = entities
     lastIndexedClaims = claims
     setSemanticIndexProgress({ status: 'ready', completed: docs.length, total: docs.length, reason: null })
@@ -292,6 +306,7 @@ const doBuildIndex = async (
   }
 
   indexedCorpusDigest = digest
+  indexedModelFingerprint = modelFingerprintFor(await resolveEmbeddingDevice())
   indexedDimensions = staged.dimensions
   lastIndexedEntities = entities
   lastIndexedClaims = claims
@@ -299,7 +314,7 @@ const doBuildIndex = async (
   const snapshot = defaultVectorStore.snapshot()
   await saveSemanticCache(
     {
-      modelFingerprint: SEMANTIC_MODEL_FINGERPRINT,
+      modelFingerprint: modelFingerprintFor(await resolveEmbeddingDevice()),
       dimensions: staged.dimensions,
       corpusDigest: digest,
     },

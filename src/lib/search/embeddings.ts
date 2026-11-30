@@ -49,24 +49,106 @@ export const EMBEDDING_DTYPE = 'q8' as const
 export const EMBEDDING_DEVICE = 'wasm' as const
 
 /** Execution backends transformers.js accepts for this app's ONNX weights. */
-export type EmbeddingDevice = 'wasm' | 'cpu'
+export type EmbeddingDevice = 'wasm' | 'webgpu' | 'cpu'
 
 /**
  * Device the pipeline is currently configured to use.
  *
- * The browser only ever has `wasm`; Node has no WASM backend and rejects it
- * outright (`Unsupported device: "wasm". Should be one of: cuda, webgpu, cpu`).
+ * The browser defaults to `wasm` until the one-time WebGPU probe resolves;
+ * Node has no WASM backend and rejects it outright
+ * (`Unsupported device: "wasm". Should be one of: cuda, webgpu, cpu`).
  * The model-backed evaluation harness runs in Node, so it selects `cpu`
  * explicitly. Mirrors `setSemanticIndexBudgetForTests` in `vector-store.ts`:
  * an override for tests and tooling, never toggled by application code.
  */
 let embeddingDevice: EmbeddingDevice = EMBEDDING_DEVICE
 
+/** Explicit test/tooling override; when set, the WebGPU probe is skipped. */
+let testDeviceOverride: EmbeddingDevice | null = null
+/** Cached probe outcome: true once `requestAdapter()` resolved this session. */
+let webgpuAvailable: boolean | null = null
+/** Pinned after any WebGPU failure so the session retries on WASM exactly once. */
+let webgpuDisabledForSession = false
+/** In-flight probe shared by concurrent loads (once per session). */
+let probePromise: Promise<boolean> | null = null
+
 /** Selects the execution backend and drops the loaded pipeline so it reloads. */
 export const setEmbeddingDeviceForTests = (device: EmbeddingDevice): void => {
-  if (device === embeddingDevice) return
+  testDeviceOverride = device
   embeddingDevice = device
   disposeEmbedder()
+}
+
+/** Runtime device the pipeline is configured to use (for Settings + fingerprint). */
+export const getEmbeddingDevice = (): EmbeddingDevice => embeddingDevice
+
+/** Clears the cached probe, session pin and test override (tests only). */
+export const resetEmbeddingProbeForTests = (): void => {
+  testDeviceOverride = null
+  webgpuAvailable = null
+  webgpuDisabledForSession = false
+  probePromise = null
+  embeddingDevice = EMBEDDING_DEVICE
+}
+
+/** Pins the session to WASM after any WebGPU failure (load or inference). */
+const pinWasmForSession = (): void => {
+  webgpuAvailable = false
+  webgpuDisabledForSession = true
+  embeddingDevice = 'wasm'
+}
+
+/** SSR/Node-safe WebGPU probe: no `navigator` access at import time. */
+const probeWebGpuSupport = async (): Promise<boolean> => {
+  try {
+    const gpu = (
+      globalThis as {
+        navigator?: { gpu?: { requestAdapter?: () => Promise<unknown> } }
+      }
+    ).navigator?.gpu
+    if (typeof gpu?.requestAdapter !== 'function') return false
+    const adapter = await gpu.requestAdapter()
+    return adapter !== null && adapter !== undefined
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Resolves the execution backend, probing WebGPU once per session.
+ *
+ * A test/tooling override (`cpu` in Node, pinned `wasm`/`webgpu` in unit
+ * tests) always wins and skips the probe. Otherwise the first call awaits
+ * `navigator.gpu.requestAdapter()` and caches the outcome; later calls reuse
+ * it without prompting. Safe to call in Node/SSR: no `navigator` means WASM.
+ */
+export const resolveEmbeddingDevice = async (): Promise<EmbeddingDevice> => {
+  if (testDeviceOverride !== null) {
+    embeddingDevice = testDeviceOverride
+    return embeddingDevice
+  }
+  if (embeddingDevice === 'cpu') return embeddingDevice
+  if (webgpuDisabledForSession) {
+    embeddingDevice = 'wasm'
+    return embeddingDevice
+  }
+  if (webgpuAvailable !== null) {
+    embeddingDevice = webgpuAvailable ? 'webgpu' : 'wasm'
+    return embeddingDevice
+  }
+  if (probePromise === null) {
+    const probing = probeWebGpuSupport()
+    probePromise = probing
+    try {
+      webgpuAvailable = await probing
+    } finally {
+      if (probePromise === probing) probePromise = null
+    }
+  } else {
+    webgpuAvailable = await probePromise
+  }
+  embeddingDevice = webgpuAvailable ? 'webgpu' : 'wasm'
+  return embeddingDevice
 }
 
 /**
@@ -172,32 +254,64 @@ const withLoadTimeout = async <T>(awaitable: PromiseLike<T>): Promise<T> => {
   }
 }
 
+/** Creates one pipeline attempt on the given device. */
+const createPipeline = async (device: EmbeddingDevice): Promise<EmbeddingPipeline> => {
+  const { pipeline } = await import('@huggingface/transformers')
+  return (await withLoadTimeout(
+    pipeline('feature-extraction', EMBEDDING_MODEL_ID, {
+      dtype: EMBEDDING_DTYPE,
+      device,
+    }) as Promise<EmbeddingPipeline>,
+  )) as EmbeddingPipeline
+}
+
+/** Marks the load as failed so the next call retries (generation-guarded). */
+const failLoad = (generation: number, err: unknown): void => {
+  if (generation === embedderGeneration) {
+    embedderStatus = 'error'
+    embedderFailure = err instanceof Error ? err.message : String(err)
+    // Drop the rejected promise so the next call retries the model download.
+    embedderPromise = null
+  }
+}
+
 /** Loads the transformers.js pipeline; resolves once and caches itself. */
 const loadEmbedder = async (generation: number): Promise<EmbeddingPipeline> => {
   embedderStatus = 'loading'
+  const preferred = await resolveEmbeddingDevice()
   try {
-    const { pipeline } = await import('@huggingface/transformers')
-    const extractor = (await withLoadTimeout(
-      pipeline('feature-extraction', EMBEDDING_MODEL_ID, {
-        dtype: EMBEDDING_DTYPE,
-        device: embeddingDevice,
-      }) as Promise<EmbeddingPipeline>,
-    )) as EmbeddingPipeline
+    const extractor = await createPipeline(preferred)
     if (generation === embedderGeneration) {
       embedderStatus = 'ready'
       embedderFailure = null
     }
     return extractor
   } catch (err) {
-    if (generation === embedderGeneration) {
-      embedderStatus = 'error'
-      embedderFailure = err instanceof Error ? err.message : String(err)
-      // Drop the rejected promise so the next call retries the model download.
-      embedderPromise = null
+    // Any WebGPU creation failure pins WASM for the session and retries
+    // exactly once — never a retry storm, never silently stuck on WebGPU.
+    if (preferred === 'webgpu') {
+      pinWasmForSession()
+      try {
+        const fallback = await createPipeline('wasm')
+        if (generation === embedderGeneration) {
+          embedderStatus = 'ready'
+          embedderFailure = null
+        }
+        return fallback
+      } catch (fallbackErr) {
+        failLoad(generation, fallbackErr)
+        throw new EmbedderError(
+          `Semantic embedding model failed to load (${EMBEDDING_MODEL_ID}): ${
+            fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr)
+          }`,
+          { cause: fallbackErr },
+        )
+      }
     }
+    failLoad(generation, err)
     throw new EmbedderError(
       `Semantic embedding model failed to load (${EMBEDDING_MODEL_ID}): ${
-        embedderFailure ?? (err instanceof Error ? err.message : String(err))
+        err instanceof Error ? err.message : String(err)
       }`,
       { cause: err },
     )
@@ -284,6 +398,11 @@ const runInference = async (
  * Embeds texts into L2-normalized vectors. Batch input is truncated per
  * document and mean-pooled. Aborting the signal rejects with `AbortError`.
  *
+ * WebGPU adapter loss mid-session (inference throws after a WebGPU load)
+ * pins WASM for the session, disposes the dead pipeline and retries exactly
+ * once — the next call then rides the WASM singleton instead of retrying
+ * WebGPU forever.
+ *
  * @throws {EmbedderError} when the model cannot load or inference fails.
  * @throws {DOMException} `AbortError` when `signal` fires before completion.
  */
@@ -306,8 +425,19 @@ export const embedTexts = async (
   const prepared = texts.map((text) => truncateForEmbedding(text).trim())
   if (signal?.aborted) throw abortError()
 
-  const output = await runInference(extractor, prepared, signal)
-  if (signal?.aborted) throw abortError()
-
-  return toRows(output).map(normalizeEmbedding)
+  try {
+    const output = await runInference(extractor, prepared, signal)
+    if (signal?.aborted) throw abortError()
+    return toRows(output).map(normalizeEmbedding)
+  } catch (err) {
+    if (isAbortError(err)) throw err
+    if (getEmbeddingDevice() !== 'webgpu') throw err
+    pinWasmForSession()
+    disposeEmbedder()
+    const fallbackExtractor = await raceWithAbort(getEmbedder(), signal)
+    if (signal?.aborted) throw abortError()
+    const output = await runInference(fallbackExtractor, prepared, signal)
+    if (signal?.aborted) throw abortError()
+    return toRows(output).map(normalizeEmbedding)
+  }
 }
