@@ -29,6 +29,7 @@ vi.mock('@/lib/ai', () => ({
   OPENROUTER_MODELS: [{ slug: 'openai/gpt-4o-mini', display_name: 'GPT-4o Mini' }],
   DEFAULT_LOCAL_MODELS: [{ id: 'onnx-community/Qwen2.5-0.5B-Instruct', displayName: 'Qwen2.5 0.5B Instruct', dtype: 'q4' }],
   LOCAL_PROVIDER_ID: 'local',
+  isChromeAIAvailable: () => Promise.resolve(false),
   // The real guard, not a no-op: a stub that accepted any host would let these
   // tests pass while the shipped code rejected the value.
   validateOllamaUrl: (u: string) => {
@@ -44,7 +45,7 @@ vi.mock('@/lib/ai', () => ({
 }))
 
 vi.mock('@/lib/ai/types', () => ({
-  DEFAULT_MODEL: { openrouter: 'openrouter/free', ollama: 'llama3', local: 'onnx-community/Qwen2.5-0.5B-Instruct' },
+  DEFAULT_MODEL: { openrouter: 'openrouter/free', ollama: 'llama3', local: 'onnx-community/Qwen2.5-0.5B-Instruct', 'chrome-ai': 'gemini-nano' },
   DEFAULT_OLLAMA_BASE_URL: 'http://localhost:11434',
 }))
 
