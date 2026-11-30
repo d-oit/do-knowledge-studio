@@ -84,37 +84,14 @@ describe('webgpu embedding device (Issue #1209)', () => {
     vi.stubGlobal('navigator', {
       gpu: { requestAdapter: vi.fn().mockResolvedValue({}) },
     })
-    const failing = vi.fn(() => {
+    const deadExtractor = vi.fn(async (): Promise<never> => {
       throw new Error('adapter lost')
     })
-    failing.mockImplementationOnce(() => ({
-      dims: [1, 4],
-      tolist: () => [[1, 0, 0, 0]],
-    }))
-    // First load succeeds on webgpu but inference throws; the retry path
-    // disposes and reloads on wasm.
-    transformersMock.pipeline.mockImplementationOnce(() => failing)
-    transformersMock.pipeline.mockImplementation(() => makeExtractor())
-    // Load on webgpu first.
-    await embedTexts(['warm'])
-    expect(getEmbeddingDevice()).toBe('webgpu')
-    // Next inference throws on the webgpu extractor → wasm retry succeeds.
-    failing.mockImplementation(() => {
-      throw new Error('adapter lost')
-    })
-    disposeEmbedder()
-    resetEmbeddingProbeForTests()
-    vi.stubGlobal('navigator', {
-      gpu: { requestAdapter: vi.fn().mockResolvedValue({}) },
-    })
-    transformersMock.pipeline.mockClear()
-    const webgpuExtractor = vi.fn(() => {
-      throw new Error('adapter lost')
-    })
-    transformersMock.pipeline.mockImplementationOnce(() => webgpuExtractor)
+    transformersMock.pipeline.mockImplementationOnce(async () => deadExtractor)
     transformersMock.pipeline.mockImplementation(() => makeExtractor())
     const vectors = await embedTexts(['hello'])
     expect(vectors).toHaveLength(1)
+    expect(transformersMock.pipeline).toHaveBeenCalledTimes(2)
     expect(getEmbeddingDevice()).toBe('wasm')
   })
 
