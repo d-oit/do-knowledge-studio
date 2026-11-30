@@ -74,13 +74,28 @@ export const withAtRestMigrationLock = <T>(operation: () => Promise<T>): Promise
   return navigator.locks.request(MIGRATION_LOCK_NAME, { mode: 'exclusive' }, () => operation())
 }
 
+/**
+ * Compares a stored marker with an expected token without short-circuiting on
+ * the first differing character. Same-origin storage has no remote timing
+ * oracle for this value, but the marker gates encryption-state decisions, so
+ * the comparison is written to not leak the match position by timing.
+ */
+const markersMatch = (stored: string | null, expected: string): boolean => {
+  if (stored === null || stored.length !== expected.length) return false
+  let mismatch = 0
+  for (let index = 0; index < stored.length; index += 1) {
+    mismatch |= stored.charCodeAt(index) ^ expected.charCodeAt(index)
+  }
+  return mismatch === 0
+}
+
 /** Starts a recoverable migration state and marks this tab as its owner. */
 export const beginAtRestMigration = (): boolean => {
   if (typeof window === 'undefined') return false
   try {
     const token = window.crypto.randomUUID()
     window.localStorage.setItem(AT_REST_MIGRATION_KEY, token)
-    if (window.localStorage.getItem(AT_REST_MIGRATION_KEY) !== token) return false
+    if (!markersMatch(window.localStorage.getItem(AT_REST_MIGRATION_KEY), token)) return false
     migrationOwnerToken = token
     notifySession()
     return true
@@ -147,7 +162,7 @@ export const isAtRestMigrationActive = (): boolean => {
 export const isAtRestMigrationOwner = (): boolean => {
   if (migrationOwnerToken === null || typeof window === 'undefined') return false
   try {
-    return window.localStorage.getItem(AT_REST_MIGRATION_KEY) === migrationOwnerToken
+    return markersMatch(window.localStorage.getItem(AT_REST_MIGRATION_KEY), migrationOwnerToken)
   } catch {
     return false
   }

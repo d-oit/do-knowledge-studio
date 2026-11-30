@@ -67,7 +67,11 @@ export const WorkspaceLockGate = () => {
             {t('settings.encryption.transitioningOwner')}
           </p>
         ) : (
-          <form onSubmit={(event) => void handleSubmit(event)}>
+          <form
+            onSubmit={(event) => {
+              void handleSubmit(event)
+            }}
+          >
             <label htmlFor={inputId} className="mt-4 block text-label-lg font-medium text-ink-soft">
               {t('settings.encryption.passphrase')}
             </label>
