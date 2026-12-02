@@ -176,6 +176,7 @@ overrides:
   dompurify: ^3.4.18
   undici: ^7.30.2
   nanoid@3: 3.3.18
+  ws@<8.23.0: ^8.23.1
   postcss-selector-parser: ^7.1.6
   smol-toml: ^1.9.1
   katex: ^0.19.0
@@ -5924,8 +5925,8 @@ packages:
   wrappy@1.0.2:
     resolution: {integrity: sha512-l4Sp/DRseor9wL6EvV2+TuQn63dMkPjZ/sp9XkghTEbV9KlPS1xUsZ3u7/IQO4wxtcFB4bgpQPRcR3QCvezPcQ==}
 
-  ws@8.21.1:
-    resolution: {integrity: sha512-+0NTnW77fFN/DjQi6k/Sq/Yvk4Sgajw7urW8V+asjXnRgDs9gyGkdb7EzgfhA4goXsRIZKE28fzIXBHEzhuiWw==}
+  ws@8.23.1:
+    resolution: {integrity: sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -11909,7 +11910,7 @@ snapshots:
 
   wrappy@1.0.2: {}
 
-  ws@8.21.1:
+  ws@8.23.1:
     optional: true
 
   xml-js@1.6.11:
@@ -11939,7 +11940,7 @@ snapshots:
       y-protocols: 1.0.7(yjs@13.6.33)
       yjs: 13.6.33
     optionalDependencies:
-      ws: 8.21.1
+      ws: 8.23.1
     transitivePeerDependencies:
       - bufferutil
       - supports-color
