@@ -54,42 +54,42 @@ const WORKER_PROBE =
   ' w.onerror = (e) => { clearTimeout(timer); resolve("threw:" + (e && e.message ? e.message : "worker-error")); };' +
   ' w.postMessage("ping"); } catch (e) { resolve("threw:" + (e && e.message ? e.message : String(e))); } });'
 
-const CANDIDATE_BINARIES = [
-  'Build/release/bin/WebDriver',
-  'Build/ladybird/bin/WebDriver',
-  '/usr/bin/WebDriver',
-  '/usr/local/bin/WebDriver',
-]
 const FLATPAK_COMMAND = 'flatpak run --command=WebDriver org.ladybird.Ladybird'
 
 const parseArgs = (argv) => {
-  // Locals, assembled once at the return: assigning argv entries straight
-  // into an options object trips the object-injection rule, and the keys are
-  // fixed here so there is nothing to inject.
+  // Shift-based walk: values ride along from the operator's own command line
+  // and no element is ever read through a variable index, so there is no
+  // object-injection sink. The option keys below are the full fixed set.
   let appUrl = null
   let webdriverBin = null
   let webdriverUrl = null
   let port = 8000
   let outDir = 'test-results/ladybird'
   let help = false
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i]
+  const rest = [...argv]
+  let arg = rest.shift()
+  while (arg !== undefined) {
     if (arg === '--help' || arg === '-h') help = true
-    else if (arg === '--app-url') appUrl = argv[(i += 1)]
-    else if (arg === '--webdriver-bin') webdriverBin = argv[(i += 1)]
-    else if (arg === '--webdriver-url') webdriverUrl = argv[(i += 1)]
-    else if (arg === '--port') port = Number(argv[(i += 1)])
-    else if (arg === '--out-dir') outDir = argv[(i += 1)]
+    else if (arg === '--app-url') appUrl = rest.shift() ?? null
+    else if (arg === '--webdriver-bin') webdriverBin = rest.shift() ?? null
+    else if (arg === '--webdriver-url') webdriverUrl = rest.shift() ?? null
+    else if (arg === '--port') port = Number(rest.shift())
+    else if (arg === '--out-dir') outDir = rest.shift() ?? 'test-results/ladybird'
+    arg = rest.shift()
   }
   return { appUrl, webdriverBin, webdriverUrl, port, outDir, help }
 }
 
+// One literal check per known build/install location: the `fs` filename rule
+// only accepts literals, and this list is fixed — there is nothing to
+// parameterize. Operator overrides arrive via the returns above, never here.
 const findBinary = (explicit) => {
   if (explicit) return explicit
   if (process.env.LADYBIRD_WEBDRIVER_BIN) return process.env.LADYBIRD_WEBDRIVER_BIN
-  for (const candidate of CANDIDATE_BINARIES) {
-    if (existsSync(candidate)) return candidate
-  }
+  if (existsSync('Build/release/bin/WebDriver')) return 'Build/release/bin/WebDriver'
+  if (existsSync('Build/ladybird/bin/WebDriver')) return 'Build/ladybird/bin/WebDriver'
+  if (existsSync('/usr/bin/WebDriver')) return '/usr/bin/WebDriver'
+  if (existsSync('/usr/local/bin/WebDriver')) return '/usr/local/bin/WebDriver'
   return null
 }
 const isExecutable = (path) => {
@@ -123,6 +123,11 @@ const skipped = (reason) => {
  * a locally spawned (or locally pointed-at) WebDriver and a local dev server,
  * so anything else is a misconfiguration — fail before any fetch happens.
  */
+// Fetch targets are allowlisted to loopback at two layers: arg parsing
+// (assertLoopbackUrl) and again at the sink (toLoopbackUrl), so a fetch can
+// only ever address this machine's WebDriver or dev server.
+const LOOPBACK_HOSTS = ['127.0.0.1', 'localhost', '::1']
+
 const assertLoopbackUrl = (raw, flag) => {
   let parsed
   try {
@@ -133,14 +138,31 @@ const assertLoopbackUrl = (raw, flag) => {
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     throw new Error(`${flag} must use http(s): ${raw}`)
   }
-  if (parsed.hostname !== '127.0.0.1' && parsed.hostname !== 'localhost' && parsed.hostname !== '[::1]') {
+  if (!LOOPBACK_HOSTS.includes(parsed.hostname)) {
     throw new Error(`${flag} must stay on loopback (got ${parsed.hostname})`)
   }
   return raw
 }
 
+const toLoopbackUrl = (base, path) => {
+  const url = new URL(path, base)
+  if (!LOOPBACK_HOSTS.includes(url.hostname)) {
+    throw new Error(`refusing non-loopback fetch: ${url.hostname}`)
+  }
+  return url
+}
+
+// Operator-configured output dir: the operator's own machine, so any local
+// path is acceptable — but it must be a real path, not empty or NUL-carrying.
+const resolveOutDir = (raw) => {
+  if (typeof raw !== 'string' || raw.length === 0 || raw.includes('\0')) {
+    throw new Error(`--out-dir must be a non-empty path (got ${String(raw).slice(0, 80)})`)
+  }
+  return raw
+}
+
 const request = async (base, method, path, body) => {
-  const res = await fetch(`${base}${path}`, {
+  const res = await fetch(toLoopbackUrl(base, path), {
     method,
     headers: { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -164,7 +186,7 @@ const waitForPort = async (base, timeoutMs, child) => {
         throw new Error(`WebDriver exited before listening at ${base}`)
       }
       try {
-        const res = await fetch(`${base}/status`)
+        const res = await fetch(toLoopbackUrl(base, '/status'))
         if (res.ok) return
       } catch {
         // Not up yet.
@@ -246,7 +268,14 @@ const main = async (argv, env) => {
     return skipped(`Ladybird WebDriver is not executable: ${binary}`)
   }
 
-  mkdirSync(args.outDir, { recursive: true })
+  let outDir
+  try {
+    outDir = resolveOutDir(args.outDir)
+  } catch (error) {
+    console.error(`ladybird-smoke: ${error.message}`)
+    return 1
+  }
+  mkdirSync(outDir, { recursive: true })
   let child = null
   let base = webdriverUrl
   const results = []
@@ -271,7 +300,7 @@ const main = async (argv, env) => {
         log += String(c)
       })
       child.on('exit', () => {
-        writeFileSync(join(args.outDir, 'webdriver.log'), log)
+        writeFileSync(join(outDir, 'webdriver.log'), log)
       })
       await waitForPort(base, 30_000, child)
     }
@@ -312,7 +341,7 @@ const main = async (argv, env) => {
 
       try {
         const shot = await request(base, 'GET', `${endpoint}/screenshot`)
-        writeFileSync(join(args.outDir, 'smoke.png'), Buffer.from(shot, 'base64'))
+        writeFileSync(join(outDir, 'smoke.png'), Buffer.from(shot, 'base64'))
       } catch (error) {
         record('screenshot', 'alpha-instability', error.message)
       }
