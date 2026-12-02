@@ -46,6 +46,7 @@ Out: at-rest encryption (no security promises) and sync/WebRTC (no baseline).
 
 `pass` | `unsupported-api` (gap, e.g. missing service-worker method) |
 `alpha-instability` (gap: stale session, timeout, connection refused) |
+`app-unreachable` (environment problem, not an engine verdict) |
 `engine-defect` (API present but wrong) | `app-defect` (our assertion failed).
 Gaps are recorded, not fixed in the app — no shims solely to pass this suite.
 

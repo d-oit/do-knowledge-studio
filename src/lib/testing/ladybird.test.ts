@@ -1,3 +1,4 @@
+import { compileFunction } from 'node:vm'
 import { describe, it, expect } from 'vitest'
 import {
   buildSessionPayload,
@@ -63,14 +64,16 @@ describe('ladybird smoke helpers (Issue #1204)', () => {
     expect(classifyProbeValue(false)).toBe('engine-defect')
     expect(isSupportGap('unsupported-api')).toBe(true)
     expect(isSupportGap('alpha-instability')).toBe(true)
+    expect(isSupportGap('app-unreachable')).toBe(true)
     expect(isSupportGap('engine-defect')).toBe(false)
     expect(isSupportGap('app-defect')).toBe(false)
   })
 
-  it('ships self-contained probe scripts with no network URLs', () => {
+  it('ships self-contained, syntactically valid probe scripts with no network URLs', () => {
     for (const script of [INDEXEDDB_PROBE_SCRIPT, WORKER_PROBE_SCRIPT, APP_READY_PROBE_SCRIPT]) {
       expect(script).toContain('return')
       expect(script).not.toMatch(/https?:\/\//)
+      expect(() => compileFunction(script)).not.toThrow()
     }
     expect(INDEXEDDB_PROBE_SCRIPT).toContain('dks-ladybird-probe')
     expect(WORKER_PROBE_SCRIPT).toContain('Blob')
@@ -82,9 +85,10 @@ describe('ladybird smoke helpers (Issue #1204)', () => {
         { name: 'a', verdict: 'pass', detail: '' },
         { name: 'b', verdict: 'unsupported-api', detail: '' },
         { name: 'c', verdict: 'alpha-instability', detail: '' },
-        { name: 'd', verdict: 'engine-defect', detail: '' },
-        { name: 'e', verdict: 'app-defect', detail: '' },
+        { name: 'd', verdict: 'app-unreachable', detail: '' },
+        { name: 'e', verdict: 'engine-defect', detail: '' },
+        { name: 'f', verdict: 'app-defect', detail: '' },
       ]),
-    ).toEqual({ passed: 1, gaps: 2, defects: 2 })
+    ).toEqual({ passed: 1, gaps: 3, defects: 2 })
   })
 })

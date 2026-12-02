@@ -31,6 +31,7 @@ export type LadybirdProbeVerdict =
   | 'engine-defect'
   | 'alpha-instability'
   | 'app-defect'
+  | 'app-unreachable'
 
 /** One probe result. */
 export interface LadybirdProbeResult {
@@ -86,7 +87,7 @@ export const skipReason = (args: {
  * a full round-trip — a partial write is a failure, not a pass.
  */
 export const INDEXEDDB_PROBE_SCRIPT =
-  'return await new Promise((resolve) => {' +
+  'return new Promise((resolve) => {' +
   'try {' +
   "const open = indexedDB.open('dks-ladybird-probe', 1);" +
   "open.onupgradeneeded = () => { open.result.createObjectStore('probe'); };" +
@@ -115,11 +116,11 @@ export const INDEXEDDB_PROBE_SCRIPT =
  * The search pipeline only needs `Worker` + `postMessage` + `onmessage`.
  */
 export const WORKER_PROBE_SCRIPT =
-  'return await new Promise((resolve) => {' +
+  'return new Promise((resolve) => {' +
   'try {' +
   'if (typeof Worker === "undefined") { resolve("unsupported:Worker"); return; }' +
   'const src = "onmessage = (e) => postMessage(\'echo:\' + e.data);";' +
-  'const w = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" }))};' +
+  'const w = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" })));' +
   'const timer = setTimeout(() => { try { w.terminate(); } catch (e) {} resolve(false); }, 10000);' +
   'w.onmessage = (e) => { clearTimeout(timer); w.terminate(); resolve(e.data === "echo:ping"); };' +
   'w.onerror = (e) => { clearTimeout(timer); resolve("threw:" + (e && e.message ? e.message : "worker-error")); };' +
@@ -155,7 +156,7 @@ export const classifyProbeValue = (value: unknown): LadybirdProbeVerdict => {
 
 /** True when the verdict counts as a support gap rather than a failure. */
 export const isSupportGap = (verdict: LadybirdProbeVerdict): boolean =>
-  verdict === 'unsupported-api' || verdict === 'alpha-instability'
+  verdict === 'unsupported-api' || verdict === 'alpha-instability' || verdict === 'app-unreachable'
 
 /** Summary counts for the report. */
 export interface LadybirdSummary {

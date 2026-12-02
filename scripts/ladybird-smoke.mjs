@@ -25,7 +25,7 @@
  * payload, /execute/sync, /screenshot), ladybird.org alpha post (macOS/Linux
  * only, rolling channel, no security promises).
  */
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { accessSync, constants, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { join } from 'node:path'
 
@@ -33,8 +33,10 @@ import { join } from 'node:path'
 // (the TS module is the source of truth; this script stays dependency-free).
 const SESSION_PAYLOAD = { capabilities: { alwaysMatch: { 'ladybird:headless': true } } }
 const TIMEOUTS = { pageLoad: 30_000, script: 30_000 }
+const CHILD_TERMINATE_TIMEOUT_MS = 500
+const CHILD_KILL_TIMEOUT_MS = 500
 const INDEXEDDB_PROBE =
-  'return await new Promise((resolve) => { try { const open = indexedDB.open(\'dks-ladybird-probe\', 1);' +
+  'return new Promise((resolve) => { try { const open = indexedDB.open(\'dks-ladybird-probe\', 1);' +
   ' open.onupgradeneeded = () => { open.result.createObjectStore(\'probe\'); }; open.onsuccess = () => {' +
   ' const db = open.result; const put = db.transaction(\'probe\', \'readwrite\').objectStore(\'probe\').put(\'ok\', \'k\');' +
   ' put.onsuccess = () => { const get = db.transaction(\'probe\', \'readonly\').objectStore(\'probe\').get(\'k\');' +
@@ -44,9 +46,9 @@ const INDEXEDDB_PROBE =
   ' get.onerror = () => resolve(false); }; put.onerror = () => resolve(false); };' +
   ' open.onerror = () => resolve(false); } catch (e) { resolve("threw:" + (e && e.message ? e.message : String(e))); } });'
 const WORKER_PROBE =
-  'return await new Promise((resolve) => { try { if (typeof Worker === "undefined") { resolve("unsupported:Worker"); return; }' +
+  'return new Promise((resolve) => { try { if (typeof Worker === "undefined") { resolve("unsupported:Worker"); return; }' +
   ' const src = "onmessage = (e) => postMessage(\'echo:\' + e.data);";' +
-  ' const w = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" }))};' +
+  ' const w = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" })));' +
   ' const timer = setTimeout(() => { try { w.terminate(); } catch (e) {} resolve(false); }, 10000);' +
   ' w.onmessage = (e) => { clearTimeout(timer); w.terminate(); resolve(e.data === "echo:ping"); };' +
   ' w.onerror = (e) => { clearTimeout(timer); resolve("threw:" + (e && e.message ? e.message : "worker-error")); };' +
@@ -89,6 +91,15 @@ const findBinary = (explicit) => {
     if (existsSync(candidate)) return candidate
   }
   return null
+}
+const isExecutable = (path) => {
+  try {
+    if (!statSync(path).isFile()) return false
+    accessSync(path, constants.X_OK)
+    return true
+  } catch {
+    return false
+  }
 }
 
 const classify = (value) => {
@@ -139,17 +150,69 @@ const request = async (base, method, path, body) => {
   return payload.value
 }
 
-const waitForPort = async (base, timeoutMs) => {
+const waitForPort = async (base, timeoutMs, child) => {
   const deadline = Date.now() + timeoutMs
-  for (;;) {
-    try {
-      const res = await fetch(`${base}/status`)
-      if (res.ok) return
-    } catch {
-      // Not up yet.
+  let spawnError = null
+  const onError = (error) => {
+    spawnError = error
+  }
+  child.once('error', onError)
+  try {
+    for (;;) {
+      if (spawnError !== null) throw spawnError
+      if (child.exitCode !== null || child.signalCode !== null) {
+        throw new Error(`WebDriver exited before listening at ${base}`)
+      }
+      try {
+        const res = await fetch(`${base}/status`)
+        if (res.ok) return
+      } catch {
+        // Not up yet.
+      }
+      if (Date.now() >= deadline) throw new Error(`WebDriver did not start at ${base}`)
+      const { promise, resolve } = Promise.withResolvers()
+      setTimeout(resolve, 100)
+      await promise
     }
-    if (Date.now() >= deadline) throw new Error(`WebDriver did not start at ${base}`)
-    await new Promise((r) => setTimeout(r, 100))
+  } finally {
+    child.off('error', onError)
+  }
+}
+
+const waitForChildExit = (child, timeoutMs) => {
+  const { promise, resolve } = Promise.withResolvers()
+  if (child.exitCode !== null || child.signalCode !== null) {
+    resolve(true)
+    return promise
+  }
+  const onExit = () => {
+    clearTimeout(timer)
+    resolve(true)
+  }
+  const timer = setTimeout(() => {
+    child.off('exit', onExit)
+    resolve(false)
+  }, timeoutMs)
+  child.once('exit', onExit)
+  return promise
+}
+
+const signalChild = (child, signal) => {
+  if (child.pid === undefined) return
+  try {
+    if (process.platform === 'win32') child.kill(signal)
+    else process.kill(-child.pid, signal)
+  } catch (error) {
+    if (error.code !== 'ESRCH') throw error
+  }
+}
+
+const terminateChild = async (child) => {
+  if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return
+  signalChild(child, 'SIGTERM')
+  if (!(await waitForChildExit(child, CHILD_TERMINATE_TIMEOUT_MS))) {
+    signalChild(child, 'SIGKILL')
+    await waitForChildExit(child, CHILD_KILL_TIMEOUT_MS)
   }
 }
 
@@ -179,6 +242,9 @@ const main = async (argv, env) => {
   if (webdriverUrl === null && binary === null) {
     return skipped('no Ladybird WebDriver found (set LADYBIRD_WEBDRIVER_BIN or LADYBIRD_WEBDRIVER_URL)')
   }
+  if (webdriverUrl === null && !isExecutable(binary)) {
+    return skipped(`Ladybird WebDriver is not executable: ${binary}`)
+  }
 
   mkdirSync(args.outDir, { recursive: true })
   let child = null
@@ -188,11 +254,13 @@ const main = async (argv, env) => {
     results.push({ name, verdict, detail: String(detail).slice(0, 500) })
   }
 
+  let phase = 'webdriver-start'
   try {
     if (binary !== null) {
       const port = args.port
       base = `http://127.0.0.1:${port}`
       child = spawn(binary, ['--headless', '--listen-address', '127.0.0.1', '--port', String(port)], {
+        detached: process.platform !== 'win32',
         stdio: ['ignore', 'pipe', 'pipe'],
       })
       let log = ''
@@ -205,9 +273,10 @@ const main = async (argv, env) => {
       child.on('exit', () => {
         writeFileSync(join(args.outDir, 'webdriver.log'), log)
       })
-      await waitForPort(base, 30_000)
+      await waitForPort(base, 30_000, child)
     }
 
+    phase = 'session'
     const session = await request(base, 'POST', '/session', SESSION_PAYLOAD)
     const sessionId = session.sessionId
     const endpoint = `/session/${sessionId}`
@@ -221,15 +290,23 @@ const main = async (argv, env) => {
       record('webworker-echo', classify(worker), JSON.stringify(worker))
 
       if (appUrl !== null) {
+        let navigated = false
         try {
           await request(base, 'POST', `${endpoint}/url`, { url: appUrl })
-          const ready = await request(base, 'POST', `${endpoint}/execute/sync`, {
-            script: 'return !!(document.querySelector(\'[data-app-ready="true"]\'));',
-            args: [],
-          })
-          record('app-shell-mount', ready === true ? 'pass' : 'app-defect', JSON.stringify(ready))
+          navigated = true
         } catch (error) {
-          record('app-shell-mount', 'alpha-instability', error.message)
+          record('app-shell-mount', 'app-unreachable', error.message)
+        }
+        if (navigated) {
+          try {
+            const ready = await request(base, 'POST', `${endpoint}/execute/sync`, {
+              script: 'return !!(document.querySelector(\'[data-app-ready="true"]\'));',
+              args: [],
+            })
+            record('app-shell-mount', ready === true ? 'pass' : 'app-defect', JSON.stringify(ready))
+          } catch (error) {
+            record('app-shell-mount', 'alpha-instability', error.message)
+          }
         }
       }
 
@@ -254,17 +331,15 @@ const main = async (argv, env) => {
       }
     }
   } catch (error) {
-    record('webdriver-start', 'alpha-instability', error.message)
+    record(phase === 'session' ? 'session' : 'webdriver-start', 'alpha-instability', error.message)
   } finally {
-    if (child !== null) {
-      child.kill()
-      await new Promise((resolve) => setTimeout(resolve, 500))
-      if (!child.killed) child.kill('SIGKILL')
-    }
+    if (child !== null) await terminateChild(child)
   }
 
   const passed = results.filter((r) => r.verdict === 'pass').length
-  const gaps = results.filter((r) => r.verdict === 'unsupported-api' || r.verdict === 'alpha-instability').length
+  const gaps = results.filter(
+    (r) => r.verdict === 'unsupported-api' || r.verdict === 'alpha-instability' || r.verdict === 'app-unreachable',
+  ).length
   const defects = results.length - passed - gaps
   console.log(JSON.stringify({ status: 'done', passed, gaps, defects, results }, null, 2))
   return 0
