@@ -30,7 +30,8 @@ Build a local-first, structured knowledge engine that empowers users to capture,
 
 ## Remaining Work
 
-**Refreshed 2026-11-13.** The previous list was written 2026-10-05 and had gone
+**Refreshed 2026-11-13; extended 2026-12-02.** The previous list was written
+2026-10-05 and had gone
 stale: six of its eight items shipped without the list being updated, which made
 this file — the stated authoritative open-work list — direct the next agent at
 finished work. Each item below was re-checked against `main` at `3b2cadd`, with
@@ -73,7 +74,29 @@ the evidence named.
    shipped the structured query panel and saved views, so this is a UI layer over an existing model: ADR 018 retired its original SQLite/Orama target, and there is no SQLite in the current architecture, so the plan needs retargeting and an ADR before implementation.
 4. **Skills and documentation maintenance** — generated skill catalogs,
    `agent-surface.py` doc truth, `SCRIPTS.md` drift, nonexistent `SKIP_LINKS`,
-   README claims. Ongoing; no tracked issue.
+   README claims. Ongoing; no tracked issue. Plan 236 advanced it: two
+   skills distilled (`plans-index-hygiene`, `e2e-environment-hygiene`),
+   catalogs regenerated at 53 skills, and PRODUCT.md's stale at-rest status
+   corrected.
+5. **`ws` dependency advisory (high)** — GHSA-37g9-w4hg-h9qr via `y-webrtc`
+   fails the Dependency Advisory Audit on `main`, with the Security Scan
+   Summary failing as its knock-on (Plan 235 closure run). Remediation:
+   bump or replace the signaling dependency. Filed in
+   [Plan 236](236-improvement-analysis-skill-distillation-2026-12-02.md).
+6. **`multi-device-sync` `waitForPeer` defect** — the core sync exchange spec
+   times out waiting for "Peers connected" with a fresh Playwright-spawned
+   signaling server; the isolated rerun in Plan 235's follow-up disproved
+   cross-talk, so this is a real defect with a recorded trace. Filed in
+   [Plan 236](236-improvement-analysis-skill-distillation-2026-12-02.md).
+7. **At-rest `lock-survives-reload` on WebKit** — the lock-survival spec
+   fails under the `mobile`/`tablet` projects in both recent full runs
+   (Plans 235/214); Plan 214's wave-11 independent security review also
+   remains open.
+8. **PRODUCT.md guard gap** — `docs:check` passed while PRODUCT.md called
+   shipped at-rest encryption a prototype; the guard does not cross-check
+   feature-status lines against ADR statuses. Extend
+   `scripts/check-doc-consistency.mjs`. Filed in
+   [Plan 236](236-improvement-analysis-skill-distillation-2026-12-02.md).
 
 ### Not tracked here
 

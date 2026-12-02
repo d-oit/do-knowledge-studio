@@ -57,6 +57,7 @@ Validate symlinks are intact:
 | [`docs-hook/`](docs-hook/) | Lightweight git hook integration for updating agents-docs with minimal tokens. Triggered on commit/merge events to sync documentation. |
 | [`document-rendering-and-locators/`](document-rendering-and-locators/) | Implement resilient document rendering and annotation anchoring: TOC, locators, highlight anchoring for EPUB/PDF. |
 | [`dogfood/`](dogfood/) | Exploratory QA of a web app with full reproduction evidence. Trigger on 'dogfood', 'bug hunt', 'exploratory test', 'find issues', app quality review. |
+| [`e2e-environment-hygiene/`](e2e-environment-hygiene/) | Diagnose the E2E environment before trusting a Playwright run: installed browsers, orphaned servers on shared ports, wedged processes, isolated reruns separating real defects from cross-talk. Trigger on 'E2E failed', 'flaky', 'port in use', 'sync spec timeout'. |
 | [`git-github-workflow/`](git-github-workflow/) | Retired alias of github-workflow. Use github-workflow for the full commit to PR to CI to merge flow. |
 | [`github-readme/`](github-readme/) | Create human-focused GitHub README.md files with 2026 best practices. Use when creating new projects, improving documentation, adding quick start guides, writing contribution guidelines, or making repositories more discoverable and user-friendly. |
 | [`github-workflow/`](github-workflow/) | Entry skill for commit to PR to CI to merge: push, PR, Actions monitoring, auto-merge. Merge rules live in agents-docs/GIT-WORKFLOW.md. |
@@ -70,6 +71,7 @@ Validate symlinks are intact:
 | [`migration-refactoring/`](migration-refactoring/) | Automate code migrations and refactorings with safety patterns: dependency upgrades, framework moves, breaking-change analysis, rollback strategies. |
 | [`parallel-execution/`](parallel-execution/) | Reference for dependency-free fan-out under goap-planning: run independent tasks simultaneously and aggregate results. |
 | [`persistence-data-safety/`](persistence-data-safety/) | Verify storage, hydration, migration and sync changes against a real corpus in a real browser: shadow fingerprints, quarantine, cross-tab, undo/redo and export round trip. |
+| [`plans-index-hygiene/`](plans-index-hygiene/) | Record and audit work in plans/ correctly: plan-file naming and wave tables, SHA citations that survive squash merges, the ADR register, and the guards that keep plans/INDEX.md truthful. Trigger on 'update INDEX', 'add a plan record', 'ADR register', 'SHA does not resolve', 'plans audit'. |
 | [`privacy-first/`](privacy-first/) | Keep emails and personal data out of the codebase. Use for privacy checks when writing code, config, or docs. |
 | [`pwa-offline-sync/`](pwa-offline-sync/) | Design Cache Storage plus IndexedDB strategy and sync queue for offline-first apps and service-worker bugs. |
 | [`reader-ui-ux/`](reader-ui-ux/) | Build localized accessible reader/admin UI: responsive layouts, telemetry, state management for React screens. |

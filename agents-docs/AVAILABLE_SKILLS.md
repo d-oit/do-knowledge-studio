@@ -62,6 +62,7 @@
 | Skill | Description |
 |-------|-------------|
 | `learn` | Extract non-obvious session learnings into scoped AGENTS.md files |
+| `plans-index-hygiene` | Record and audit work in plans/ correctly: plan-file naming and wave tables, SHA citations that survive squash merges, the ADR register, and the guards that keep plans/INDEX.md truthful. Trigger on 'update INDEX', 'add a plan record', 'ADR register', 'SHA does not resolve', 'plans audit'. |
 
 ## Quality
 
@@ -69,6 +70,7 @@
 |-------|-------------|
 | `codacy` | Tool reference under static-analysis-suppression: query Codacy PR analysis, triage issues, suppress false positives, run local analysis. |
 | `dogfood` | Exploratory QA of a web app with full reproduction evidence. Trigger on 'dogfood', 'bug hunt', 'exploratory test', 'find issues', app quality review. |
+| `e2e-environment-hygiene` | Diagnose the E2E environment before trusting a Playwright run: installed browsers, orphaned servers on shared ports, wedged processes, isolated reruns separating real defects from cross-talk. Trigger on 'E2E failed', 'flaky', 'port in use', 'sync spec timeout'. |
 | `static-analysis-suppression` | Suppress false-positive or pre-existing static-analysis findings blocking a PR: Codacy, DeepSource, ESLint. |
 | `testdata-builders` | Maintain deterministic builders and factories for test entities, fixtures, and schema-driven test data. |
 

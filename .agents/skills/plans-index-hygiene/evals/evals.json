@@ -1,0 +1,45 @@
+{
+  "skill_name": "plans-index-hygiene",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "I merged PR #1301 as a squash and want to cite the delivery in the plan record. The last commit on my branch is a1b2c3d.",
+      "files": [],
+      "assertions": [
+        "The output requires citing the squash commit on main, not the branch SHA",
+        "The output explains that squash merges erase branch commits from main so a1b2c3d will not resolve",
+        "The output names a verification command (git merge-base --is-ancestor or git cat-file -t) before citing"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Add the new ADR 059 to the repo and update the index.",
+      "files": [],
+      "assertions": [
+        "The output adds a row to an ADR register table in plans/INDEX.md, not only the record file",
+        "The output requires the register status word to match the record's own ## Status line",
+        "The output runs node scripts/check-doc-consistency.mjs (pnpm run docs:check) to prove the register is complete"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "The INDEX says plan 190 is still in review but I think that PR merged weeks ago.",
+      "files": [],
+      "assertions": [
+        "The output requires re-checking the claim against main (PR state, merge SHA) before editing the row",
+        "The output does not trust the INDEX row as evidence for its own truthfulness",
+        "The output moves the row to the completed table only with a verified merge commit"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "This hex id e2ee5a6 in plan 162 does not resolve in git history. The plan must be wrong.",
+      "files": [],
+      "assertions": [
+        "The output checks whether a squash merge orphaned the branch commit before declaring the citation wrong",
+        "The output considers that not every hex string is a commit (Actions run ids, fast-check seeds)",
+        "The output requires recording what the value actually is once identified, citing the plan that resolved it"
+      ]
+    }
+  ]
+}
