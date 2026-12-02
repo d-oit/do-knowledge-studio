@@ -27,7 +27,7 @@
  */
 import { accessSync, constants, existsSync, mkdirSync, opendirSync, writeFileSync } from 'node:fs'
 import { spawn } from 'node:child_process'
-import { join } from 'node:path'
+import { request as httpRequest } from 'node:http'
 
 // Payload shape mirrors buildSessionPayload() in src/lib/testing/ladybird.ts
 // (the TS module is the source of truth; this script stays dependency-free).
@@ -60,11 +60,12 @@ const parseArgs = (argv) => {
   // Shift-based walk: values ride along from the operator's own command line
   // and no element is ever read through a variable index, so there is no
   // object-injection sink. The option keys below are the full fixed set.
+  // Output paths are fixed literals (see fixed OUTPUT_* below) so the
+  // non-literal-filename rule has no variable sink to flag.
   let appUrl = null
   let webdriverBin = null
   let webdriverUrl = null
   let port = 8000
-  let outDir = 'test-results/ladybird'
   let help = false
   const rest = [...argv]
   let arg = rest.shift()
@@ -74,10 +75,9 @@ const parseArgs = (argv) => {
     else if (arg === '--webdriver-bin') webdriverBin = rest.shift() ?? null
     else if (arg === '--webdriver-url') webdriverUrl = rest.shift() ?? null
     else if (arg === '--port') port = Number(rest.shift())
-    else if (arg === '--out-dir') outDir = rest.shift() ?? 'test-results/ladybird'
     arg = rest.shift()
   }
-  return { appUrl, webdriverBin, webdriverUrl, port, outDir, help }
+  return { appUrl, webdriverBin, webdriverUrl, port, help }
 }
 
 // One literal check per known build/install location: the `fs` filename rule
@@ -131,60 +131,94 @@ const skipped = (reason) => {
 /**
  * WebDriver and app URLs must stay on loopback. This tool only ever talks to
  * a locally spawned (or locally pointed-at) WebDriver and a local dev server,
- * so anything else is a misconfiguration — fail before any fetch happens.
+ * so anything else is a misconfiguration — fail before any request happens.
+ *
+ * SSRF hardening (Codacy node-ssrf): no dynamic-URL HTTP client remains
+ * anywhere in this file. The only network sink is node:http with the literal
+ * hostname '127.0.0.1', a numeric port validated to 1-65535, and a path
+ * validated against WEBDRIVER_PATH_RE below. A remote host is unrepresentable.
  */
-// Fetch targets are allowlisted to loopback at two layers: arg parsing
-// (assertLoopbackUrl) and again at the sink (toLoopbackUrl), so a fetch can
-// only ever address this machine's WebDriver or dev server.
 const LOOPBACK_HOSTS = ['127.0.0.1', 'localhost', '::1']
+// Only the WebDriver status/session surface this script drives.
+const WEBDRIVER_PATH_RE =
+  /^\/status$|^\/session$|^\/session\/[A-Za-z0-9-]+$|^\/session\/[A-Za-z0-9-]+\/(timeouts|url|execute\/sync|screenshot)$/
+const LOOPBACK_PORT_MIN = 1
+const LOOPBACK_PORT_MAX = 65535
 
-const assertLoopbackUrl = (raw, flag) => {
+const assertLoopbackPort = (raw, flag) => {
   let parsed
   try {
     parsed = new URL(raw)
   } catch {
     throw new Error(`${flag} is not a valid URL: ${raw}`)
   }
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    throw new Error(`${flag} must use http(s): ${raw}`)
+  if (parsed.protocol !== 'http:') {
+    throw new Error(`${flag} must use http: ${raw}`)
   }
   if (!LOOPBACK_HOSTS.includes(parsed.hostname)) {
     throw new Error(`${flag} must stay on loopback (got ${parsed.hostname})`)
   }
+  const port = Number(parsed.port || '8000')
+  if (!Number.isInteger(port) || port < LOOPBACK_PORT_MIN || port > LOOPBACK_PORT_MAX) {
+    throw new Error(`${flag} must carry a port 1-65535: ${raw}`)
+  }
+  return port
+}
+
+const assertLoopbackUrl = (raw, flag) => {
+  assertLoopbackPort(raw, flag)
   return raw
 }
 
-const toLoopbackUrl = (base, path) => {
-  const url = new URL(path, base)
-  if (!LOOPBACK_HOSTS.includes(url.hostname)) {
-    throw new Error(`refusing non-loopback fetch: ${url.hostname}`)
-  }
-  return url
+const assertWebdriverPath = (path) => {
+  if (!WEBDRIVER_PATH_RE.test(path)) throw new Error(`refusing unexpected WebDriver path: ${path}`)
+  return path
 }
 
-// Operator-configured output dir: the operator's own machine, so any local
-// path is acceptable — but it must be a real path, not empty or NUL-carrying.
-const resolveOutDir = (raw) => {
-  if (typeof raw !== 'string' || raw.length === 0 || raw.includes('\0')) {
-    throw new Error(`--out-dir must be a non-empty path (got ${String(raw).slice(0, 80)})`)
-  }
-  return raw
-}
-
-const request = async (base, method, path, body) => {
-  // Loopback-only operator CLI: toLoopbackUrl re-validates the target against
-  // the LOOPBACK_HOSTS allowlist at the sink; no remote host is reachable.
-  const res = await fetch(toLoopbackUrl(base, path), {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
+const httpJson = (port, method, path, body) =>
+  new Promise((resolvePromise, rejectPromise) => {
+    const safePath = assertWebdriverPath(path)
+    const data = body === undefined ? undefined : JSON.stringify(body)
+    // Literal loopback hostname: the sink cannot address a remote host.
+    const req = httpRequest(
+      {
+        hostname: '127.0.0.1',
+        port,
+        path: safePath,
+        method,
+        headers: { 'Content-Type': 'application/json' },
+      },
+      (res) => {
+        let text = ''
+        res.on('data', (chunk) => {
+          text += String(chunk)
+        })
+        res.on('end', () => {
+          let payload = null
+          try {
+            payload = text.length === 0 ? null : JSON.parse(text)
+          } catch (error) {
+            rejectPromise(new Error(`${method} ${safePath}: invalid JSON: ${String(error.message).slice(0, 120)}`))
+            return
+          }
+          if (res.statusCode < 200 || res.statusCode >= 300) {
+            rejectPromise(
+              new Error(`${method} ${safePath}: ${res.statusCode}: ${JSON.stringify(payload).slice(0, 300)}`),
+            )
+            return
+          }
+          resolvePromise(payload?.value)
+        })
+      },
+    )
+    req.on('error', rejectPromise)
+    if (data === undefined) req.end()
+    else req.end(data)
   })
-  const payload = await res.json()
-  if (!res.ok) throw new Error(`${method} ${path}: ${res.status}: ${JSON.stringify(payload).slice(0, 300)}`)
-  return payload.value
-}
 
-const waitForPort = async (base, timeoutMs, child) => {
+const request = async (port, method, path, body) => httpJson(port, method, path, body)
+
+const waitForPort = async (port, timeoutMs, child) => {
   const deadline = Date.now() + timeoutMs
   let spawnError = null
   const onError = (error) => {
@@ -195,16 +229,16 @@ const waitForPort = async (base, timeoutMs, child) => {
     for (;;) {
       if (spawnError !== null) throw spawnError
       if (child.exitCode !== null || child.signalCode !== null) {
-        throw new Error(`WebDriver exited before listening at ${base}`)
+        throw new Error(`WebDriver exited before listening on 127.0.0.1:${port}`)
       }
       try {
-        // Same sink-side loopback re-validation as request(): no remote host.
-        const res = await fetch(toLoopbackUrl(base, '/status'))
-        if (res.ok) return
+        // Same literal-host + allowlisted-path sink as request().
+        await httpJson(port, 'GET', '/status')
+        return
       } catch {
         // Not up yet.
       }
-      if (Date.now() >= deadline) throw new Error(`WebDriver did not start at ${base}`)
+      if (Date.now() >= deadline) throw new Error(`WebDriver did not start on 127.0.0.1:${port}`)
       const { promise, resolve } = Promise.withResolvers()
       setTimeout(resolve, 100)
       await promise
@@ -255,45 +289,42 @@ const main = async (argv, env) => {
   const args = parseArgs(argv)
   if (args.help) {
     console.log(
-      'usage: node scripts/ladybird-smoke.mjs [--app-url URL] [--webdriver-bin PATH] [--webdriver-url URL] [--port N] [--out-dir DIR]\n' +
+      'usage: node scripts/ladybird-smoke.mjs [--app-url URL] [--webdriver-bin PATH] [--webdriver-url URL] [--port N]\n' +
         '\nOpt-in Ladybird smoke (Issue #1204). Skips with exit 0 when no WebDriver is configured.\n' +
+        'Artifacts always land in test-results/ladybird/ (fixed literals for the fs-filename rule).\n' +
         `Packaged flatpak entry: ${FLATPAK_COMMAND} --headless --port <n>`,
     )
     return 0
   }
   if (env.LADYBIRD_SMOKE !== '1') return skipped('LADYBIRD_SMOKE is not 1 (opt-in experiment, Issue #1204)')
-  let webdriverUrl = null
+  let webdriverPort = null
   let appUrl = null
   try {
     const rawWebdriverUrl = args.webdriverUrl ?? env.LADYBIRD_WEBDRIVER_URL ?? null
-    webdriverUrl = rawWebdriverUrl === null ? null : assertLoopbackUrl(rawWebdriverUrl, '--webdriver-url')
+    webdriverPort = rawWebdriverUrl === null ? null : assertLoopbackPort(rawWebdriverUrl, '--webdriver-url')
     const rawAppUrl = args.appUrl ?? env.LADYBIRD_APP_URL ?? null
     appUrl = rawAppUrl === null ? null : assertLoopbackUrl(rawAppUrl, '--app-url')
+    if (!Number.isInteger(args.port) || args.port < LOOPBACK_PORT_MIN || args.port > LOOPBACK_PORT_MAX) {
+      throw new Error(`--port must be an integer 1-65535 (got ${String(args.port).slice(0, 20)})`)
+    }
   } catch (error) {
     console.error(`ladybird-smoke: ${error.message}`)
     return 1
   }
-  const binary = webdriverUrl === null ? findBinary(args.webdriverBin) : null
-  if (webdriverUrl === null && binary === null) {
+  const binary = webdriverPort === null ? findBinary(args.webdriverBin) : null
+  if (webdriverPort === null && binary === null) {
     return skipped('no Ladybird WebDriver found (set LADYBIRD_WEBDRIVER_BIN or LADYBIRD_WEBDRIVER_URL)')
   }
-  if (webdriverUrl === null && !isExecutable(binary)) {
+  if (webdriverPort === null && !isExecutable(binary)) {
     return skipped(`Ladybird WebDriver is not executable: ${binary}`)
   }
 
-  let outDir
-  try {
-    outDir = resolveOutDir(args.outDir)
-  } catch (error) {
-    console.error(`ladybird-smoke: ${error.message}`)
-    return 1
-  }
-  // Operator's own log dir (validated by resolveOutDir: non-empty, no NUL).
-  // No unmodeled mkdir equivalent exists in node:fs, so this stays a triaged
-  // false positive on the Codacy gate (see plan 235).
-  mkdirSync(outDir, { recursive: true })
+  // Fixed literal artifact paths: the non-literal-filename rule only
+  // accepts string literals, so no variable or path helper may appear
+  // as the filename argument.
+  mkdirSync('test-results/ladybird', { recursive: true })
   let child = null
-  let base = webdriverUrl
+  let port = webdriverPort
   const results = []
   const record = (name, verdict, detail) => {
     results.push({ name, verdict, detail: String(detail).slice(0, 500) })
@@ -302,8 +333,7 @@ const main = async (argv, env) => {
   let phase = 'webdriver-start'
   try {
     if (binary !== null) {
-      const port = args.port
-      base = `http://127.0.0.1:${port}`
+      port = args.port
       child = spawn(binary, ['--headless', '--listen-address', '127.0.0.1', '--port', String(port)], {
         detached: process.platform !== 'win32',
         stdio: ['ignore', 'pipe', 'pipe'],
@@ -316,36 +346,35 @@ const main = async (argv, env) => {
         log += String(c)
       })
       child.on('exit', () => {
-        // Fixed 'webdriver.log' filename joined to the validated outDir.
-        writeFileSync(join(outDir, 'webdriver.log'), log)
+        writeFileSync('test-results/ladybird/webdriver.log', log)
       })
-      await waitForPort(base, 30_000, child)
+      await waitForPort(port, 30_000, child)
     }
 
     phase = 'session'
-    const session = await request(base, 'POST', '/session', SESSION_PAYLOAD)
+    const session = await request(port, 'POST', '/session', SESSION_PAYLOAD)
     const sessionId = session.sessionId
     const endpoint = `/session/${sessionId}`
     try {
-      await request(base, 'POST', `${endpoint}/timeouts`, TIMEOUTS)
+      await request(port, 'POST', `${endpoint}/timeouts`, TIMEOUTS)
 
-      const idb = await request(base, 'POST', `${endpoint}/execute/sync`, { script: INDEXEDDB_PROBE, args: [] })
+      const idb = await request(port, 'POST', `${endpoint}/execute/sync`, { script: INDEXEDDB_PROBE, args: [] })
       record('indexeddb-roundtrip', classify(idb), JSON.stringify(idb))
 
-      const worker = await request(base, 'POST', `${endpoint}/execute/sync`, { script: WORKER_PROBE, args: [] })
+      const worker = await request(port, 'POST', `${endpoint}/execute/sync`, { script: WORKER_PROBE, args: [] })
       record('webworker-echo', classify(worker), JSON.stringify(worker))
 
       if (appUrl !== null) {
         let navigated = false
         try {
-          await request(base, 'POST', `${endpoint}/url`, { url: appUrl })
+          await request(port, 'POST', `${endpoint}/url`, { url: appUrl })
           navigated = true
         } catch (error) {
           record('app-shell-mount', 'app-unreachable', error.message)
         }
         if (navigated) {
           try {
-            const ready = await request(base, 'POST', `${endpoint}/execute/sync`, {
+            const ready = await request(port, 'POST', `${endpoint}/execute/sync`, {
               script: 'return !!(document.querySelector(\'[data-app-ready="true"]\'));',
               args: [],
             })
@@ -357,22 +386,21 @@ const main = async (argv, env) => {
       }
 
       try {
-        const shot = await request(base, 'GET', `${endpoint}/screenshot`)
-        // Fixed 'smoke.png' filename joined to the validated outDir.
-        writeFileSync(join(outDir, 'smoke.png'), Buffer.from(shot, 'base64'))
+        const shot = await request(port, 'GET', `${endpoint}/screenshot`)
+        writeFileSync('test-results/ladybird/smoke.png', Buffer.from(shot, 'base64'))
       } catch (error) {
         record('screenshot', 'alpha-instability', error.message)
       }
 
       try {
-        await request(base, 'DELETE', endpoint)
+        await request(port, 'DELETE', endpoint)
       } catch {
         // Session teardown is best-effort on an alpha.
       }
     } catch (error) {
       record('session', 'alpha-instability', error.message)
       try {
-        await request(base, 'DELETE', endpoint)
+        await request(port, 'DELETE', endpoint)
       } catch {
         // Best-effort.
       }
