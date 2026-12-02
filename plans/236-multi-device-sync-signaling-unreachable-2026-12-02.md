@@ -57,3 +57,17 @@ Depth: reproduce → evaluate. No shadow/canary (no app change yet).
 - No TURN relay work (ICE never started; candidate type `Not negotiated yet`).
 - No spec timeout bumps (45s is already generous; masking a dead signal helps nothing).
 - No changes to `y-webrtc/bin/server.js` (vendored).
+
+## Resolution (2026-12-02)
+
+- **CLOSED as environmental.** Clean isolated rerun on `triage-236-237-sync-atrest-1202`
+  (killed `:3000`, confirmed `:4444` free, `CI=1 pnpm exec playwright test
+  e2e/multi-device-sync.spec.ts --project=chromium` so Playwright spawned both
+  servers fresh): **3 passed, 1 skipped** (`E2E_EXIT:0`), including the previously
+  failing `exchanges creates, updates, deletes, reloads, and offline tombstones`
+  (15.5s). No `Signaling: Unreachable`.
+- Root cause confirmed: stale dev server on `:3000` without
+  `NEXT_PUBLIC_YJS_SIGNALING_SERVERS=ws://127.0.0.1:4444` (adopted via
+  `reuseExistingServer: true`), serving default `wss://y-webrtc-eu.fly.dev`.
+- Optional hardening left open (not done here): log effective signaling host in
+  diagnostics, or fail `joinSyncRoom` fast when `signalingReachable` is false.

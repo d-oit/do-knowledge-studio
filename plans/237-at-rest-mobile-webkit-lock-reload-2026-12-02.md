@@ -51,3 +51,25 @@ Docs + triage only. No app change. Depth: evaluate (nightly evidence first).
 - No at-rest crypto/codec changes (unit 47/47 + Chromium E2E green).
 - No WebKit container work (needs root + system libs; use nightly).
 - Wave 11 security sign-off stays open regardless (Plan 214).
+
+## Nightly evidence (2026-11-30 schedule run 46421204242, E2E Tests FAILED)
+
+- Same test red on nightly, both WebKit projects (initial + retry):
+  - `302/303 [mobile] at-rest-encryption.spec.ts:310 lock survives a reload` (9.4s/10.3s).
+  - `554/555 [tablet] at-rest-encryption.spec.ts:310 lock survives a reload` (10.4s/11.3s).
+- Chromium on the same run green (`49 lock survives a reload`, 3.1s), so this is
+  WebKit-mobile/tablet-specific, not a general regression.
+- Collateral WebKit-only flakes in the same run (30s timeouts): mobile
+  `accessibility sidebar aria-label`, `ai-harness navigates`, `graph-density
+  selects node`; tablet `ai-harness send enables`, `graph-density`,
+  `graph-queries`, `search-and-filter`. Pattern points at viewport/slowness, not
+  crypto logic — but the at-rest pair fails fast (~10s, not 30s timeout), so it is
+  a distinct assertion failure, not just slowness.
+- Notable browser log in the window: `QuotaExceededError: The quota has been
+  exceeded` on `canonical-storage.ts:318` via `at-rest-workspace.ts:276` (mobile).
+  Whether this is the lock-reload failure or the neighbouring quota/full-store
+  negative-path test needs the `playwright-artifacts` trace to disambiguate.
+- **Exit criterion met for PROMOTE**: nightly red on the same test → open a fix
+  plan with the nightly trace attached. Suspect order per plan: (a) gate
+  re-appearing after reload, (b) PBKDF2 timeout on WebKit, (c) dialog/viewport
+  geometry — plus (d) IndexedDB quota on WebKit (new signal above).
