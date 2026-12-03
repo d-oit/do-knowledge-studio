@@ -33,8 +33,7 @@ The canonical architecture document is [plans/ARCHITECTURE.md](./plans/ARCHITECT
 ## Feature status
 
 - **Implemented**: editor, library, graph, mind map, timeline, chat, search (BM25 + semantic), export/backup, P2P sync, `dks` CLI, `dks-mcp` server, repository Agent Skills tooling.
-- **Prototype (not wired in)**: at-rest encryption modules (`src/lib/studio/at-rest-crypto.ts`, `at-rest-session.ts`) exist behind a default-off flag but are not wired into live persistence.
-- **Proposed**: at-rest encryption of the canonical corpus (ADR 048, gated by explicit exit criteria).
+- **Implemented (opt-in, default off)**: at-rest encryption of the canonical corpus and revision history (ADR 048 Accepted, Plan 214) — passphrase-derived AES-256-GCM envelopes, a blocking lock gate, fail-closed refusal on wrong key, tampering or version mismatch; the Plan 214 wave-11 independent security review remains open.
 - **Deferred**: local localhost bridge and browser-native WebMCP registration (rejected for now by ADR 050).
 
 ## Platform

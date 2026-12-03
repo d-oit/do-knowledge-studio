@@ -1,6 +1,6 @@
 # Plans Index
 
-**Updated**: 2026-11-27
+**Updated**: 2026-12-02
 **Method**: GOAP (Goal-Oriented Action Planning) with ADRs
 
 Plan records are filed as `plans/NNN-slug.md`, where `NNN` is the plan number used
@@ -11,6 +11,14 @@ merged as a squash is cited by its squash commit, because the branch commits it
 carried no longer exist.
 
 ## Active work
+
+### Plan 236 — Improvement analysis, skill distillation, feature and gap audit (2026-12-02)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| Audit | Verify the improvement/gap backlog against code and records | Done | 7 findings with evidence: `ws`/`y-webrtc` high advisory red on main, real `multi-device-sync` `waitForPeer` defect, at-rest WebKit lock-reload failures, PRODUCT.md calling shipped at-rest encryption a prototype, a docs-guard gap that hid it, a non-green default E2E suite, and the Codacy write-credential block. See [Plan 236](236-improvement-analysis-skill-distillation-2026-12-02.md) |
+| Distill | Turn the two highest-evidence repeated patterns into skills | Done | `.agents/skills/plans-index-hygiene/` (Plans 222–227: SHA citations, ADR register, INDEX truth) and `.agents/skills/e2e-environment-hygiene/` (LESSON-064 + Plan 235: browsers, ports, isolated reruns), each with evals; catalogs regenerated at 53 skills, `validate-skills.sh` and `docs:check` green |
+| Record | Name feature candidates vs missing implementations, file follow-ups | Done | Candidates needing ADRs: Visual Query Builder (GOAL item 3), OPFS vector index (ADR 058 Proposed), additional locales. PRODUCT.md at-rest status fixed to match ADR 048; five follow-ups filed in the record |
 
 ### Plan 228 — Actions supply-chain audit: zizmor in CI, actions.lock evaluation (2026-11-29)
 

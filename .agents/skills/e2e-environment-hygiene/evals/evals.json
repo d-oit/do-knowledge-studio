@@ -1,0 +1,45 @@
+{
+  "skill_name": "e2e-environment-hygiene",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Every E2E spec failed in 2ms in CI. There must be a regression in my commit.",
+      "files": [],
+      "assertions": [
+        "The output recognizes a 2ms per-spec failure as a missing Playwright browser, not a code regression",
+        "The output requires verifying/running pnpm exec playwright install before debugging test internals",
+        "The output cites LESSON-064 or the cold-cache failure shape"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "The multi-device-sync spec timed out waiting for peers. Another worktree might have been running tests at the same time.",
+      "files": [],
+      "assertions": [
+        "The output checks port 4444 for an orphaned y-webrtc signaling server and attributes the PID (ps, lsof) before killing",
+        "The output requires an isolated rerun of the single spec before filing a defect",
+        "The output reads the trace artifact and names the exact wait that expired rather than 'sometimes times out'"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "The full E2E run had 3 failed and 3 flaky tests but my feature's specs all passed. I'll call the run green for my change.",
+      "files": [],
+      "assertions": [
+        "The output refuses the green claim without a per-failure disposition: fixed, filed, or pre-existing with the plan that recorded it",
+        "The output separates flake (passed on retry / passes in isolation) from real defects",
+        "The output does not attribute failures to my change or lack of it without evidence from an isolated rerun or main"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "Port 3000 is already in use when I start the dev server, so I'll just kill whatever is on it.",
+      "files": [],
+      "assertions": [
+        "The output requires identifying the process (ps -o pid,ppid,etime,cmd; lsof/ss) before killing",
+        "The output only kills processes attributable to this repo's own earlier runs",
+        "The output notes a zero-CPU long-lived holder on :3000 is a wedge from a prior run and a fresh server should replace it"
+      ]
+    }
+  ]
+}
