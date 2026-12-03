@@ -17,10 +17,8 @@ import {
 import { findDirectionalNodeId, NAV_KEY_DIRECTIONS } from '@/lib/studio/graph-keyboard-nav'
 import { canvasSize, canvasViewBox } from '@/lib/studio/graph-viewport'
 import { useElementSize } from '@/lib/studio/use-element-size'
-import { getEntityTypeDefs } from '@/lib/studio/entity-types'
-import { translate as entityTypesT } from '@/lib/i18n/messages/entity-types'
 import { exportGraphPng } from './export-graph-png'
-import { CircleDot, GitFork, Plus } from 'lucide-react'
+import { GitFork } from 'lucide-react'
 import { useState, useRef, useMemo, useCallback, useLayoutEffect } from 'react'
 import { GraphToolbar } from './graph-toolbar'
 import { cn } from '@/lib/utils'
@@ -28,13 +26,14 @@ import { useReducedMotion } from '@/lib/studio/use-reduced-motion'
 import { buildAdjacencyIndex } from '@/lib/studio/graph-index'
 import { translate as graphT } from '@/lib/i18n/messages/graph'
 import { translate as navT } from '@/lib/i18n/messages/nav'
-import { ViewEmptyState, ViewHeader, VIEW_CONTAINER_CLASS } from '../ui/shared-primitives'
+import { ViewHeader, VIEW_CONTAINER_CLASS } from '../ui/shared-primitives'
 import type { GraphLayout } from '@/lib/studio/graph-snapshot'
 import { GraphComparisonDialog } from './graph-comparison-dialog'
 import { useGraphKeyboard } from './use-graph-keyboard'
 import { useGraphSnapshotComparison } from './use-graph-snapshot-comparison'
 import { GraphEdgeElement, GraphNodeElement } from './graph-elements'
 import { useGraphCanvasGestures } from './use-graph-canvas-gestures'
+import { GraphCanvasLegend, GraphEmptyStateOverlay } from './graph-canvas-overlays'
 import { GraphQueryPanel } from './graph-query-panel'
 import {
   EMPTY_GRAPH_FILTER,
@@ -460,45 +459,16 @@ export const GraphView = () => {
         </svg>
 
         {/* Empty overlay — the canvas is a dead end without a create action. */}
-        {nodes.length === 0 && (
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-            <ViewEmptyState
-              icon={CircleDot}
-              title={graphT('graph.empty.title')}
-              body={graphT('graph.empty.body')}
-              actionLabel={graphT('graph.empty.action')}
-              actionIcon={Plus}
-              onAction={() => { startNew() }}
-              className="pointer-events-auto max-w-md bg-card/95"
-            />
-          </div>
-        )}
+        <GraphEmptyStateOverlay entityCount={nodes.length} onCreateEntity={() => { startNew() }} />
 
-        {/* Floating legend */}
-        {/* pointer-events-none: display-only legend must not block clicks on
-            nodes rendered beneath it (intermittent `Mentions Note` click loss). */}
-        <div className="pointer-events-none absolute bottom-4 left-4 rounded-lg border border-border bg-background/90 p-3 backdrop-blur-sm">
-          <div className="mb-2 text-caption font-semibold uppercase tracking-wide text-ink-faint">
-            {entityTypesT('entity-types.legendHeading')}
-          </div>
-          <div className="space-y-1">
-            {getEntityTypeDefs().map((def) => (
-              <div key={def.id} className="flex items-center gap-2 text-label text-ink-soft">
-                {/* A registered type may carry a blank `dot` class; fall back
-                    to the neutral token so the legend marker stays visible. */}
-                <span className={cn('h-2 w-2 rounded-full', def.dot.trim() ? def.dot : 'bg-ink-faint')} />
-                {def.label}
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <GraphComparisonDialog
-          open={isCompareOpen}
-          onClose={closeCompare}
-          diff={comparisonDiff}
-        />
+        <GraphCanvasLegend />
       </div>
+
+      <GraphComparisonDialog
+        open={isCompareOpen}
+        onClose={closeCompare}
+        diff={comparisonDiff}
+      />
     </div>
   )
 }

@@ -29,6 +29,7 @@ import {
 import { QuarantineBanner } from './views/quarantine-banner'
 import { RecoveryBanner } from './views/recovery-banner'
 import { OnboardingGate } from './views/onboarding-gate'
+import { QuickCaptureGate } from './views/quick-capture-panel'
 import { WorkspaceLockGate } from './views/workspace-lock-gate'
 import { useAtRestSessionStatus } from '@/lib/studio/use-at-rest-session'
 import {
@@ -365,6 +366,7 @@ export const AppShell = () => {
           <MobileDrawer />
           <ShortcutsDialog />
           <OnboardingGate />
+          <QuickCaptureGate />
         </>
       )}
     </div>

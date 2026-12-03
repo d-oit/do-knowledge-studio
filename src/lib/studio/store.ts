@@ -44,7 +44,6 @@ import { logger } from '@/lib/logging/logger'
 /** Subsystem tag for studio store and persistence logs. */
 const log = logger.child({ area: 'store' })
 
-export { restoreFromRecovery } from './recovery-helpers'
 export { readQuarantine, describeQuarantine } from './hydration-quarantine'
 export { getHydrationRefusal } from './hydration-guard'
 export type { HydrationRefusal } from './hydration-guard'

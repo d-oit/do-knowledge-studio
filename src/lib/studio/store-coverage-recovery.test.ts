@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
-import { useStudioStore, restoreFromRecovery } from './store'
+import { useStudioStore } from './store'
+import { restoreFromRecovery } from './recovery-helpers'
 import { makeEntity } from './test-helpers'
 import {
   installStoreCoverageHooks,
