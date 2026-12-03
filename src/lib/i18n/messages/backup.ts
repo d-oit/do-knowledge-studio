@@ -9,7 +9,7 @@ import { makeT } from '@/lib/i18n/t'
 const messages = {
   'backup.title': 'Verifiable backup',
   'backup.description':
-    'A single portable archive with SHA-256 checksums for every payload file. Restores are previewed and only applied after validation.',
+    'A single portable archive with SHA-256 checksums for every payload file. Restores are previewed and only applied after validation. Covers the knowledge corpus — entities, claims, links, tags, graph and mind-map — not chat history or synthesis proposals.',
   'backup.download': 'Download backup',
   'backup.downloading': 'Building archive…',
   'backup.passphrase': 'Backup passphrase',
