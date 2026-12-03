@@ -1,6 +1,6 @@
 # Plans Index
 
-**Updated**: 2026-12-02
+**Updated**: 2026-12-03
 **Method**: GOAP (Goal-Oriented Action Planning) with ADRs
 
 Plan records are filed as `plans/NNN-slug.md`, where `NNN` is the plan number used
@@ -11,6 +11,16 @@ merged as a squash is cited by its squash commit, because the branch commits it
 carried no longer exist.
 
 ## Active work
+
+### Plan 237 — Recommendations implementation (2026-12-03)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | Wire `QuickCapturePanel` into the shell for PWA share-target entry with E2E coverage | Open | — |
+| 2 | Diagnose and fix the isolated `multi-device-sync` Beta-propagation failure | Open | — |
+| 3 | Enforce the 500-LOC gate in CI and resolve current offenders | Open | — |
+| 4 | Clarify verified-backup scope in the backup UI | Open | — |
+| 5 | Add the saved-searches surface in Library | Open | — |
 
 ### Plan 236 — Improvement analysis, skill distillation, feature and gap audit (2026-12-02)
 
