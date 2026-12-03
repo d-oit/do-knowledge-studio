@@ -81,7 +81,8 @@ if is_write_tool; then
   for prefix in "tmp-" "debug-" "analyze-" "notes-"; do
     if [[ "$PAYLOAD" == *'"file_path"'* && "$PAYLOAD" == *"$prefix"* ]]; then
       # Only root-level paths violate the rule (nested plans/ files are fine).
-      if printf '%s' "$PAYLOAD" | grep -o '"file_path"[[:space:]]*:[[:space:]]*"[^"]*"' | grep -q "\"$prefix"; then
+      file_paths=$(grep -o '"file_path"[[:space:]]*:[[:space:]]*"[^"]*"' <<<"$PAYLOAD" || true)
+      if grep -q "\"$prefix" <<<"$file_paths"; then
         block "root '$prefix*' files violate placement rules (plans/ or /tmp instead)"
       fi
     fi

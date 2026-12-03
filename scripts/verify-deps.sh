@@ -73,12 +73,12 @@ fi
 # 6. Check for major version bumps in recent lockfile changes
 echo ""
 echo "6. Major version bump detection..."
-if git diff --name-only HEAD~1 2>/dev/null | grep -q 'pnpm-lock.yaml\|package.json'; then
+if grep -q 'pnpm-lock.yaml\|package.json' < <(git diff --name-only HEAD~1 2>/dev/null); then
   echo -e "   ${YELLOW}Dependency files changed in last commit — review above results carefully.${NC}"
-  if git diff HEAD~1 -- package.json 2>/dev/null | grep -qE '^\+.*"typescript": "\^[6-9]'; then
+  if grep -qE '^\+.*"typescript": "\^[6-9]' < <(git diff HEAD~1 -- package.json 2>/dev/null); then
     echo -e "   ${YELLOW}! TypeScript major bump detected — check tsconfig for deprecated options.${NC}"
   fi
-  if git diff HEAD~1 -- package.json 2>/dev/null | grep -qE '^\+.*"react-resizable-panels": "\^[4-9]'; then
+  if grep -qE '^\+.*"react-resizable-panels": "\^[4-9]' < <(git diff HEAD~1 -- package.json 2>/dev/null); then
     echo -e "   ${YELLOW}! react-resizable-panels major bump — check for renamed exports.${NC}"
   fi
 else

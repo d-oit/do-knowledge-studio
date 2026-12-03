@@ -141,7 +141,7 @@ for c in json.load(sys.stdin):
         info "Investigating: ${failed_name} (${failed_state})"
 
         # Handle Vercel failures specially — trigger re-deploy
-        if echo "$failed_name" | grep -qi "vercel"; then
+        if grep -qi "vercel" <<<"$failed_name"; then
             has_vercel_failure=true
             info "Vercel deployment failed — will trigger re-deploy."
             continue
@@ -169,30 +169,30 @@ for c in json.load(sys.stdin):
         fi
 
         # Categorize and fix based on failure type
-        if echo "$logs" | grep -qiE "(shellcheck|bash syntax|shell script)"; then
+        if grep -qiE "(shellcheck|bash syntax|shell script)" <<<"$logs"; then
             info "Shell script error detected — applying shell-script-quality fix..."
             fix_applied=true
-        elif echo "$logs" | grep -qiE "(yaml|yml|yamllint)"; then
+        elif grep -qiE "(yaml|yml|yamllint)" <<<"$logs"; then
             info "YAML syntax error detected — applying cicd-pipeline fix..."
             fix_applied=true
-        elif echo "$logs" | grep -qiE "(python|pep8|flake8|pylint)"; then
+        elif grep -qiE "(python|pep8|flake8|pylint)" <<<"$logs"; then
             info "Python error detected — applying code-quality fix..."
             fix_applied=true
-        elif echo "$logs" | grep -qiE "(typescript|javascript|tsc|eslint|ts-error)"; then
+        elif grep -qiE "(typescript|javascript|tsc|eslint|ts-error)" <<<"$logs"; then
             info "TypeScript/JS error detected — applying code-quality fix..."
             fix_applied=true
-        elif echo "$logs" | grep -qiE "(markdown|markdownlint)"; then
+        elif grep -qiE "(markdown|markdownlint)" <<<"$logs"; then
             info "Markdown issue detected — fixing..."
             # The scoped trailing-whitespace pass below applies the fix.
             fix_applied=true
-        elif echo "$logs" | grep -qiE "(security|gitleaks|secret)"; then
+        elif grep -qiE "(security|gitleaks|secret)" <<<"$logs"; then
             info "Security warning detected — applying security audit..."
             fix_applied=true
-        elif echo "$logs" | grep -qiE "(link|broken.*reference|404)"; then
+        elif grep -qiE "(link|broken.*reference|404)" <<<"$logs"; then
             info "Link/reference error detected — running validate-links..."
             if [ -f ./scripts/validate-links.sh ]; then ./scripts/validate-links.sh 2>/dev/null || true; fi
             fix_applied=true
-        elif echo "$logs" | grep -qiE "(skill|symlink)"; then
+        elif grep -qiE "(skill|symlink)" <<<"$logs"; then
             info "Skill format issue detected — running validate-skills..."
             if [ -f ./scripts/validate-skills.sh ]; then ./scripts/validate-skills.sh 2>/dev/null || true; fi
             fix_applied=true

@@ -394,7 +394,9 @@ if [[ " ${DETECTED_LANGUAGES[*]} " =~ " shell " ]] && [[ "$SCOPE" == "all" || "$
     if command -v shellcheck &> /dev/null; then
         # Find all shell scripts excluding .git and build artifacts
         # Using grep -q to check if any files exist (find returns 0 even with no matches)
-        SHELL_SCRIPTS=$(find . -name "*.sh" -not -path "./.git/*" -not -path "./target/*" 2>/dev/null || true)
+        # .hoplite is the agent workspace's runtime state, not repository code;
+        # excluding it keeps local gate runs from linting scratch runner files.
+        SHELL_SCRIPTS=$(find . -name "*.sh" -not -path "./.git/*" -not -path "./.hoplite/*" -not -path "./target/*" 2>/dev/null || true)
         if [ -n "$SHELL_SCRIPTS" ]; then
             # Run shellcheck on each script individually
             # This gives us per-file failure tracking (sc_failed flag)
