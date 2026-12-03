@@ -123,6 +123,44 @@ export const waitForPeer = async (page: Page): Promise<void> => {
   await expect(page.getByText('Peers connected')).toBeVisible({ timeout: 45_000 })
 }
 
+/** Maximum wait for the ICE capability probe to observe a first candidate. */
+const ICE_PROBE_TIMEOUT_MS = 5_000
+
+/**
+ * Whether this browser can gather any ICE candidate at all (mDNS or host).
+ *
+ * The independent-peer suite is about data crossing a real WebRTC transport.
+ * Some restricted environments (containers whose Chromium cannot enumerate
+ * network interfaces) keep `iceGatheringState` at `new` forever: signaling
+ * connects, "Peers connected" appears, but no candidate is ever trickled, so
+ * no data channel can open and no Yjs update can move. This probe detects
+ * that condition before the suite spends minutes timing out on library
+ * assertions that transport can never satisfy.
+ */
+export const probeIceGatherCapability = async (page: Page): Promise<boolean> =>
+  page.evaluate(async (probeTimeoutMs) => {
+    const pc = new RTCPeerConnection()
+    let candidateSeen = false
+    pc.onicecandidate = (event) => {
+      if (event.candidate) candidateSeen = true
+    }
+    const offer = await pc.createOffer()
+    await pc.setLocalDescription(offer)
+    const deadline = Date.now() + probeTimeoutMs
+    while (Date.now() < deadline && !candidateSeen) {
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    }
+    pc.close()
+    return candidateSeen
+  }, ICE_PROBE_TIMEOUT_MS)
+
+/** Skip reason for tests whose assertions require a live WebRTC data channel. */
+export const ICE_UNAVAILABLE_SKIP_REASON =
+  'cross-origin WebRTC data channels cannot open in this environment: ' +
+  'Chromium gathers zero ICE candidates (network interface enumeration is ' +
+  'blocked by the platform sandbox), so y-webrtc signaling connects but no ' +
+  'Yjs update can cross the transport'
+
 /**
  * The markdown textarea.
  *
