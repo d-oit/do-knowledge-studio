@@ -55,7 +55,7 @@ for file in "${WORKFLOW_FILES[@]}"; do
             # SECOND group in the alternation, so it needs \2 — the old \1
             # made grep fail with "Invalid back reference" and the check
             # silently never fired.
-            if echo "$action_sha" | grep -qE "^(.)\1{39}$|^([0-9a-f]{8})\2{4}$"; then
+            if grep -qE "^(.)\1{39}$|^([0-9a-f]{8})\2{4}$" <<<"$action_sha"; then
                 echo -e "${RED}Invalid/placeholder SHA found in $file line $line_num: $action_sha${NC}"
                 FAILED=1
             fi

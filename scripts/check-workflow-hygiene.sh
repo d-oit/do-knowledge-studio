@@ -69,7 +69,7 @@ for file in "$WORKFLOW_DIR"/*.yml "$WORKFLOW_DIR"/*.yaml; do
   triggers="$(triggers_of "$file")"
   needs_concurrency=0
   for trigger in push pull_request pull_request_target; do
-    if printf '%s\n' "$triggers" | grep -qx "$trigger"; then
+    if grep -qx "$trigger" <<<"$triggers"; then
       needs_concurrency=1
     fi
   done
@@ -84,11 +84,11 @@ for file in "$WORKFLOW_DIR"/*.yml "$WORKFLOW_DIR"/*.yaml; do
 
   while IFS=: read -r lineno _rest; do
     [ -n "$lineno" ] || continue
-    if sed -n "${lineno}p" "$file" | grep -qF "$ALLOW_MARKER"; then
+    if grep -qF "$ALLOW_MARKER" < <(sed -n "${lineno}p" "$file"); then
       continue
     fi
     previous=$((lineno - 1))
-    if [ "$previous" -ge 1 ] && sed -n "${previous}p" "$file" | grep -qF "$ALLOW_MARKER"; then
+    if [ "$previous" -ge 1 ] && grep -qF "$ALLOW_MARKER" < <(sed -n "${previous}p" "$file"); then
       continue
     fi
     fail "$rel:$lineno: continue-on-error: true needs an adjacent '$ALLOW_MARKER <reason>' comment"
