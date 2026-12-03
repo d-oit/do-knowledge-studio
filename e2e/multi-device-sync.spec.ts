@@ -12,10 +12,12 @@ import {
   expectEntityVisible,
   joinSyncRoom,
   openEntity,
+  ICE_UNAVAILABLE_SKIP_REASON,
   readCanonicalEnvelope,
   readYjsUpdateSequence,
   SYNC_ORIGIN_A,
   SYNC_ORIGIN_B,
+  probeIceGatherCapability,
   waitForPeer,
 } from './helpers/sync'
 import { createInvite } from '../src/lib/sync/invite'
@@ -118,6 +120,25 @@ test.describe.configure({ mode: 'serial' })
 test.describe('independent-peer multi-device sync', () => {
   test.setTimeout(180_000)
 
+  /**
+   * Probe once whether this browser can gather ICE candidates at all.
+   *
+   * The exchange tests below assert data crossing a real WebRTC data channel.
+   * Where the platform blocks Chromium's network interface enumeration, no
+   * candidate is ever gathered: y-webrtc signaling still connects and the UI
+   * reports "Peers connected", but no Yjs update can cross the transport and
+   * every exchange assertion would only expire. Skipping with this evidence
+   * keeps the failure mode honest; the wrong-password test still runs because
+   * it asserts the absence of exchange and needs no data channel.
+   */
+  let iceGatheringWorks = true
+  test.beforeAll(async ({ browser }) => {
+    const context = await browser.newContext()
+    const page = await context.newPage()
+    iceGatheringWorks = await probeIceGatherCapability(page)
+    await context.close()
+  })
+
   test.beforeEach(() => {
     test.skip(
       test.info().project.name !== 'chromium',
@@ -126,6 +147,7 @@ test.describe('independent-peer multi-device sync', () => {
   })
 
   test('exchanges creates, updates, deletes, reloads, and offline tombstones across origins', async ({ browser }) => {
+    test.skip(!iceGatheringWorks, ICE_UNAVAILABLE_SKIP_REASON)
     const nameA = `Alpha sync ${randomUUID().slice(0, 8)}`
     const nameB = `Beta sync ${randomUUID().slice(0, 8)}`
     const created = `Created on A ${randomUUID().slice(0, 8)}`
@@ -205,6 +227,7 @@ test.describe('independent-peer multi-device sync', () => {
   })
 
   test('concurrent entity edits and claim histories converge without Yjs update loops', async ({ browser }) => {
+    test.skip(!iceGatheringWorks, ICE_UNAVAILABLE_SKIP_REASON)
     const shared = `Concurrent ${randomUUID().slice(0, 8)}`
     const room = roomId()
     const deviceA = await openDevice(browser, SYNC_ORIGIN_A, {
@@ -346,6 +369,7 @@ test.describe('independent-peer multi-device sync', () => {
   })
 
   test('optional 1k-entity stress stays within a bounded sync window', async ({ browser }) => {
+    test.skip(!iceGatheringWorks, ICE_UNAVAILABLE_SKIP_REASON)
     test.skip(process.env.SYNC_STRESS !== '1', 'Set SYNC_STRESS=1 to run the bounded stress scenario.')
     const room = roomId()
     const makeCorpus = (prefix: string) => ({
