@@ -9,7 +9,7 @@
   },
   "scripts": {
     "prepare": "./scripts/install-hooks.sh",
-    "dev": "pnpm --filter dks-core build && next dev -p 3000 2>&1 | tee dev.log",
+    "dev": "bash -c 'set -o pipefail; pnpm --filter dks-core build && next dev -p 3000 2>&1 | tee dev.log'",
     "build": "pnpm --filter dks-core build && next build && node scripts/generate-precache-manifest.mjs",
     "start": "next start",
     "lint": "eslint .",

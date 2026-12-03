@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { useStudioStore, restoreFromRecovery } from './store'
+import { useStudioStore } from './store'
+import { restoreFromRecovery } from './recovery-helpers'
 import type { Entity, Claim } from './types'
 import type { ValidatedGraph, ValidatedMindMap, ValidatedLink, ValidatedTag } from './schema'
 

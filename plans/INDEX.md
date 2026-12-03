@@ -1,6 +1,6 @@
 # Plans Index
 
-**Updated**: 2026-12-02
+**Updated**: 2026-12-03
 **Method**: GOAP (Goal-Oriented Action Planning) with ADRs
 
 Plan records are filed as `plans/NNN-slug.md`, where `NNN` is the plan number used
@@ -11,6 +11,16 @@ merged as a squash is cited by its squash commit, because the branch commits it
 carried no longer exist.
 
 ## Active work
+
+### Plan 237 — Recommendations implementation (2026-12-03)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | Wire `QuickCapturePanel` into the shell for PWA share-target entry with E2E coverage | Done | `e2e/quick-capture.spec.ts` 3/3 pass; hydration-safe gate mounts the panel and clears params |
+| 2 | Diagnose the isolated `multi-device-sync` Beta-propagation failure | Done | Transport blocker: sandbox Chromium gathers zero ICE candidates; suite skips transport tests with evidence; real path must run on capable host/CI |
+| 3 | Enforce the 500-LOC gate in CI and resolve current offenders | Done | `check-file-size` wired into `quality_gate.sh` (packages/ covered via `HAS_SOURCES`) with a bats contract proving the wiring; offenders split (`RecoverySnapshotSchema` → schema.ts, graph canvas overlays → `graph-canvas-overlays.tsx`) |
+| 4 | Clarify verified-backup scope in the backup UI | Done | Description states corpus-only scope (no chat/proposals) |
+| 5 | Add the saved-searches surface in Library | Deferred | Persistence-envelope addition needs an ADR and schema-version migration; moved to follow-up |
 
 ### Plan 236 — Improvement analysis, skill distillation, feature and gap audit (2026-12-02)
 

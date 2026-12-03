@@ -311,3 +311,31 @@ export const validateImportPayload = (
     })),
   }
 }
+
+/** Zod schema for validating persisted recovery snapshot structure. */
+export const RecoverySnapshotSchema = z.object({
+  snapshot: z.object({
+    entities: z.array(EntitySchema),
+    claims: z.array(ClaimSchema),
+    entityHistory: z.array(
+      z.object({
+        entities: z.array(EntitySchema),
+        claims: z.array(ClaimSchema),
+        canvas: z
+          .object({
+            graph: GraphSchema.optional(),
+            mindMap: MindMapSchema.optional(),
+            links: z.array(LinkSchema).optional(),
+          })
+          .optional(),
+      }),
+    ),
+    historyIndex: z.number(),
+    graph: GraphSchema.optional(),
+    mindMap: MindMapSchema.optional(),
+    links: z.array(LinkSchema).optional(),
+    tags: z.array(TagSchema).optional(),
+  }),
+  timestamp: z.number(),
+  ttl: z.number().optional(),
+})
