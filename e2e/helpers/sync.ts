@@ -140,18 +140,21 @@ const ICE_PROBE_TIMEOUT_MS = 5_000
 export const probeIceGatherCapability = async (page: Page): Promise<boolean> =>
   page.evaluate(async (probeTimeoutMs) => {
     const pc = new RTCPeerConnection()
-    let candidateSeen = false
-    pc.onicecandidate = (event) => {
-      if (event.candidate) candidateSeen = true
-    }
+    const firstCandidate = new Promise<boolean>((resolve) => {
+      pc.onicecandidate = (event) => {
+        if (event.candidate) resolve(true)
+      }
+    })
     const offer = await pc.createOffer()
     await pc.setLocalDescription(offer)
-    const deadline = Date.now() + probeTimeoutMs
-    while (Date.now() < deadline && !candidateSeen) {
-      await new Promise((resolve) => setTimeout(resolve, 100))
-    }
+    const gathered = await Promise.race([
+      firstCandidate,
+      new Promise<false>((resolve) => {
+        setTimeout(() => resolve(false), probeTimeoutMs)
+      }),
+    ])
     pc.close()
-    return candidateSeen
+    return gathered
   }, ICE_PROBE_TIMEOUT_MS)
 
 /** Skip reason for tests whose assertions require a live WebRTC data channel. */
