@@ -249,6 +249,7 @@ if [ "$CHANGED_ONLY" = true ]; then
         HAS_CLI=false
         HAS_EXPORT=false
         HAS_TOOLING=false
+        HAS_SOURCES=false
 
         # Only a *determined* empty change set means there is nothing to check.
         if [ "$CHANGE_SET_UNKNOWN" = false ] && [ -z "$CHANGED_FILES" ]; then
@@ -264,6 +265,9 @@ if [ "$CHANGED_ONLY" = true ]; then
                 [[ "$file" =~ ^cli/ ]] && HAS_CLI=true
                 [[ "$file" =~ ^export/ ]] && HAS_EXPORT=true
                 [[ "$file" =~ ^scripts/ ]] || [[ "$file" =~ ^tests/ ]] || [[ "$file" =~ ^\.github/ ]] || [[ "$file" =~ ^package\.json$ ]] && HAS_TOOLING=true
+                # Source files are exactly the inputs of the 500-LOC gate; the
+                # flag exists so packages/-only changes still reach that check.
+                [[ "$file" =~ ^src/ ]] || [[ "$file" =~ ^packages/ ]] && HAS_SOURCES=true
             done <<< "$CHANGED_FILES"
         fi
     fi
@@ -413,8 +417,20 @@ if [ -f scripts/check-doc-consistency.mjs ] && [ -f package.json ]; then
     echo -e "${BLUE}Checking public documentation consistency...${NC}"
     if ! node scripts/check-doc-consistency.mjs; then
         FAILED=1
+fi
+echo ""
+
+# --- Source file sizes (500-LOC limit, AGENTS.md) ---
+# Warns from 450 lines so files drift toward the limit visibly instead of
+# failing at the wall; hard-fails past 500. Runs on source changes, including
+# packages/-only diffs, and on any scope except docs-only ones.
+if [ -f scripts/check-file-size.mjs ] && { [ "$SCOPE" == "all" ] || [ "${HAS_FRONTEND:-false}" == "true" ] || [ "${HAS_TOOLING:-false}" == "true" ] || [ "${HAS_SOURCES:-false}" == "true" ]; }; then
+    echo -e "${BLUE}Checking source file sizes...${NC}"
+    if ! node scripts/check-file-size.mjs; then
+        FAILED=1
     fi
     echo ""
+fi
 fi
 
 # --- Run language-specific checks ---

@@ -1,13 +1,6 @@
-import { z } from 'zod'
+import type { z } from 'zod'
 import type { Entity, Claim } from './types'
-import {
-  EntitySchema,
-  ClaimSchema,
-  GraphSchema,
-  MindMapSchema,
-  LinkSchema,
-  TagSchema,
-} from './schema'
+import { RecoverySnapshotSchema } from './schema'
 import type { ValidatedGraph, ValidatedMindMap, ValidatedLink, ValidatedTag } from './schema'
 import { pruneDanglingCanvasRefs } from './canvas-refs'
 import { useStudioStore } from './store'
@@ -218,34 +211,6 @@ export const persistRecoverySnapshot = (snapshot: RecoverySnapshot): RecoveryPer
   notifyAvailability()
   return { persisted: true }
 }
-
-/** Zod schema for validating persisted recovery snapshot structure. */
-const RecoverySnapshotSchema = z.object({
-  snapshot: z.object({
-    entities: z.array(EntitySchema),
-    claims: z.array(ClaimSchema),
-    entityHistory: z.array(
-      z.object({
-        entities: z.array(EntitySchema),
-        claims: z.array(ClaimSchema),
-        canvas: z
-          .object({
-            graph: GraphSchema.optional(),
-            mindMap: MindMapSchema.optional(),
-            links: z.array(LinkSchema).optional(),
-          })
-          .optional(),
-      }),
-    ),
-    historyIndex: z.number(),
-    graph: GraphSchema.optional(),
-    mindMap: MindMapSchema.optional(),
-    links: z.array(LinkSchema).optional(),
-    tags: z.array(TagSchema).optional(),
-  }),
-  timestamp: z.number(),
-  ttl: z.number().optional(),
-})
 
 /** Result type for reading a recovery snapshot from localStorage. */
 type RecoveryReadResult =
