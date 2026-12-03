@@ -4,9 +4,18 @@ Drag this to your bookmarks bar, then click it on any page to open the studio
 with the selection pre-filled. Content is treated as untrusted and never saved
 until you confirm in the capture screen.
 
+Replace `http://localhost:3000` with the studio URL you actually use (a local
+dev server or your deployment). The bookmarklet must name the studio origin
+explicitly: a relative URL would navigate the page you are sharing from
+instead of opening the studio.
+
 ```js
-javascript:(function(){const t=document.title;const s=(window.getSelection()||'').toString();const u=location.href;const q=new URLSearchParams({share:'1',title:t,text:s,url:u});location.href='/?'+q.toString()+'#/editor'})()
+javascript:(function(){const s='http://localhost:3000';const q=new URLSearchParams({share:'1',title:document.title,text:(window.getSelection()||'').toString(),url:location.href});location.href=s+'/?'+q.toString()+'#/editor'})()
 ```
+
+The studio opens `/?share=1&title=…&text=…&url=…` and shows the capture screen
+over the app. Save writes an Inbox note tagged `inbox`; Discard or Escape
+closes it and clears the query string without writing anything.
 
 Platform support:
 
