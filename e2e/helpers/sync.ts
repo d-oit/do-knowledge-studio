@@ -150,7 +150,9 @@ export const probeIceGatherCapability = async (page: Page): Promise<boolean> =>
     const gathered = await Promise.race([
       firstCandidate,
       new Promise<false>((resolve) => {
-        setTimeout(() => resolve(false), probeTimeoutMs)
+        setTimeout(() => {
+          resolve(false)
+        }, probeTimeoutMs)
       }),
     ])
     pc.close()
