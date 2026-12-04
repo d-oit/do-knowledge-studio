@@ -234,8 +234,10 @@ jobs:
     name: E2E Tests
     runs-on: ubuntu-latest
     # PR runs finish in ~3 minutes; the nightly sweep runs every project,
-    # including the two WebKit ones, so the ceiling covers both shapes.
-    timeout-minutes: 40
+    # including the two WebKit ones, and healthy sweeps take ~31 minutes
+    # (scheduled run 2026-12-03), so 40 left too little headroom: one flaky
+    # retry wave cancelled the 2026-12-04 sweep at exactly 40 minutes.
+    timeout-minutes: 55
     needs: [changes, unit-tests]
     if: >-
       (github.event_name == 'schedule' && github.ref == 'refs/heads/main') ||
