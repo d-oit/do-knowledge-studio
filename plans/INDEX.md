@@ -12,6 +12,13 @@ carried no longer exist.
 
 ## Active work
 
+### Plan 239 — DOMPurify advisory override and blocked service-worker registration (2026-12-04)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | Patch the high DOMPurify advisory (GHSA-hrxw-jjj6-2g2j) red on main's Security Scan | Done | `dompurify@<3.5.0: ^3.5.0` override; audit clean, single 3.5.1 resolution via jspdf. See [Plan 239](239-dompurify-advisory-and-sw-blocked-registration-2026-12-04.md) |
+| 2 | Stop the misleading "registration failed" errors when the browser blocks service workers | Done | `register()` resolving `undefined` is treated as a no-op; unit test proves no update call and no error log |
+
 ### Plan 238 — Mobile lock leak and onboarding dismissal race (2026-12-04)
 
 | Wave | Goal | Status | Outcome |

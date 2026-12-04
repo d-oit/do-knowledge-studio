@@ -90,6 +90,11 @@ export function ServiceWorkerRegistration() {
       })
       .then((registration) => {
         if (disposed) return;
+        // Browsers can resolve with `undefined` when registration is blocked
+        // (observed under Playwright's blocked contexts); there is nothing to
+        // update-check, and calling update() would throw into this chain's own
+        // catch and log a misleading "registration failed".
+        if (!registration) return;
         // Cache lifecycle deliberately lives in sw.js's `activate` handler,
         // which deletes every cache NOT in the current allowlist. Doing it
         // here instead was wrong on two counts: `installed` fires before
