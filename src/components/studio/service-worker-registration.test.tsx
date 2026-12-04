@@ -18,6 +18,8 @@ interface ServiceWorkerStub {
 const installServiceWorker = (
   options: {
     updateRejects?: boolean
+    /** Some browsers resolve `register()` with undefined when blocked. */
+    resolveUndefined?: boolean
     /** Supplies a worker mid-install so the update lifecycle can be driven. */
     installing?: unknown
     /** Whether a previous worker is already controlling the page. */
@@ -39,8 +41,10 @@ const installServiceWorker = (
       listeners.set(type, set)
     }),
   }
-  const ready = Promise.resolve(registration)
-  const register = vi.fn(() => Promise.resolve(registration))
+  const ready = Promise.resolve(options.resolveUndefined ? undefined : registration)
+  const register = vi.fn(() =>
+    Promise.resolve(options.resolveUndefined ? undefined : registration),
+  )
 
   Object.defineProperty(window.navigator, 'serviceWorker', {
     configurable: true,
@@ -121,6 +125,22 @@ describe('ServiceWorkerRegistration', () => {
     removeServiceWorker()
     render(<ServiceWorkerRegistration />)
     expect(register).not.toHaveBeenCalled()
+  })
+
+  it('treats a blocked registration (resolved undefined) as a no-op', async () => {
+    const sw = installServiceWorker({ resolveUndefined: true })
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    render(<ServiceWorkerRegistration />)
+
+    await act(async () => {
+      await sw.register.mock.results[0]?.value
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000)
+    })
+
+    expect(sw.update).not.toHaveBeenCalled()
+    expect(consoleError).not.toHaveBeenCalled()
   })
 
   it('checks for a new worker once the registration resolves', async () => {
