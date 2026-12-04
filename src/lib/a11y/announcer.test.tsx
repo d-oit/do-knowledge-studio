@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, act, screen } from '@testing-library/react'
-import { Announcer, useAnnouncer } from './announcer'
+import { Announcer, clearAnnouncement, useAnnouncer } from './announcer'
 
 function TestComponent() {
   const announce = useAnnouncer()
@@ -77,5 +77,34 @@ describe('useAnnouncer', () => {
     expect(() => { button.click() }).not.toThrow()
     // No live region is rendered, so nothing is announced — but nothing threw.
     expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  describe('clearAnnouncement', () => {
+    it('empties the live region immediately', () => {
+      render(
+        <Announcer>
+          <TestComponent />
+        </Announcer>,
+      )
+      const button = screen.getByRole('button', { name: /announce/i })
+      const liveRegion = screen.getByRole('status')
+
+      act(() => {
+        button.click()
+      })
+      act(() => {
+        vi.advanceTimersByTime(60)
+      })
+      expect(liveRegion.textContent).toBe('Test message')
+
+      act(() => {
+        clearAnnouncement()
+      })
+      expect(liveRegion.textContent).toBe('')
+    })
+
+    it('is a no-op without a mounted provider', () => {
+      expect(() => clearAnnouncement()).not.toThrow()
+    })
   })
 })

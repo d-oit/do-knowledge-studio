@@ -9,9 +9,27 @@ const AnnouncerContext = React.createContext<((msg: string) => void) | null>(nul
 /** No-op stand-in used when no `<Announcer />` provider is mounted. */
 const noopAnnounce = (): void => undefined
 
+// Module-level handle so non-React code (the at-rest lock flow) can empty the
+// region; React state cannot reach a lib-level lock function.
+let liveRegion: HTMLDivElement | null = null
+
+/** Empties the live region. A locked workspace must stop disclosing its last announcement (often an entity name). */
+export function clearAnnouncement(): void {
+  if (liveRegion) {
+    liveRegion.textContent = ''
+  }
+}
+
 /** Provider that exposes a screen-reader live-region for non-visual announcements. */
 export function Announcer({ children }: { children?: React.ReactNode }) {
   const ref = React.useRef<HTMLDivElement>(null)
+
+  React.useEffect(() => {
+    liveRegion = ref.current
+    return () => {
+      liveRegion = null
+    }
+  }, [])
 
   const announce = React.useCallback((msg: string) => {
     if (!ref.current) return
