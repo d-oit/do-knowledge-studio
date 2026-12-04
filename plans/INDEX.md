@@ -12,6 +12,13 @@ carried no longer exist.
 
 ## Active work
 
+### Plan 241 — Saved-searches ADR (2026-12-04)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | Audit the unwired saved-searches model and record the wiring decision | Done | ADR 060 (Proposed): canonical-envelope persistence like graphViews, no schema-version bump, `data/searches.json` backup payload, Library strip with debounced counts. See [Plan 241](241-saved-searches-adr-2026-12-04.md) |
+| 2–4 | Envelope + store actions, Library surface, backup payload + E2E | Pending approval | Implementation starts once ADR 060 is accepted |
+
 ### Plan 240 — Auto-backup wiring (2026-12-04)
 
 | Wave | Goal | Status | Outcome |
@@ -503,6 +510,7 @@ its file. Rows with a superseded or historical status keep that word.
 | 057 | MCP remains an optional adapter (2026-11-26) | Accepted | plans/ADRs/057-mcp-optional-adapter.md |
 | 058 | OPFS-backed binary persistence for the vector index (2026-11-30) | Proposed — evaluation only, deferred (#1216) | plans/ADRs/058-opfs-vector-index-evaluation.md |
 | 059 | Automatic rotating local backups via File System Access (2026-12-04) | Accepted (#1136) | plans/ADRs/059-auto-backup-fsa.md |
+| 060 | Saved searches (smart collections) persistence and surface (2026-12-04) | Proposed (#1137) | plans/ADRs/060-saved-searches.md |
 
 ADR 028 §4a makes the decision operational: a refused hydration fails closed for the
 page session across the storage writer, the quarantine record, and cross-tab/Yjs
