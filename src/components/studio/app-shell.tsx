@@ -31,6 +31,8 @@ import { RecoveryBanner } from './views/recovery-banner'
 import { OnboardingGate } from './views/onboarding-gate'
 import { QuickCaptureGate } from './views/quick-capture-panel'
 import { WorkspaceLockGate } from './views/workspace-lock-gate'
+import { AutoBackupReminder } from './views/auto-backup-reminder'
+import { useAutoBackup } from './views/use-auto-backup'
 import { useAtRestSessionStatus } from '@/lib/studio/use-at-rest-session'
 import {
   describeRecoverySnapshot,
@@ -258,6 +260,7 @@ const RecoveryAlerts = ({ refusal }: { refusal: HydrationRefusal | null }) => {
 
 /** Root application shell composing sidebar, topbar, view router, right panel, and overlays. */
 export const AppShell = () => {
+  useAutoBackup()
   const currentView = useStudioStore((s) => s.currentView)
   const editingEntityId = useStudioStore((s) => s.editingEntityId)
   const [appReady, setAppReady] = useState(false)
@@ -345,6 +348,7 @@ export const AppShell = () => {
                     the alert is on every view and scrolls with the content rather
                     than overlaying or trapping the workspace. */}
                 <RecoveryAlerts refusal={refusal} />
+                <AutoBackupReminder />
                 <ViewRouter
                   currentView={currentView}
                   editingEntityId={editingEntityId}

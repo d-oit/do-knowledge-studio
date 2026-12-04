@@ -96,6 +96,16 @@ describe('runAutoBackup', () => {
     const outcome = await runAutoBackup(dueSettings, CORPUS, {} as DirectoryHandle, deps)
     expect(outcome.ran).toBe(false)
   })
+
+  it('ignores the schedule gates for a manual run but keeps the others', async () => {
+    const deps = makeDeps()
+    const offSettings = { ...dueSettings, cadence: 'off' as const }
+    const manual = await runAutoBackup(offSettings, CORPUS, {} as DirectoryHandle, deps, {
+      ignoreSchedule: true,
+    })
+    expect(manual.ran).toBe(true)
+    expect((await runAutoBackup(offSettings, CORPUS, null, deps, { ignoreSchedule: true })).reason).toBe('no-directory')
+  })
 })
 
 describe('defaultAutoBackupDeps.listArchives', () => {

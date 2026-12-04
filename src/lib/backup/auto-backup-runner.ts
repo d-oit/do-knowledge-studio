@@ -114,10 +114,14 @@ export const runAutoBackup = async (
   corpus: AutoBackupCorpus,
   dir: DirectoryHandle | null,
   deps: AutoBackupDeps,
+  /** Manual runs bypass the schedule gates; the folder and corpus gates stay. */
+  options: { ignoreSchedule?: boolean } = {},
 ): Promise<AutoBackupOutcome> => {
   const nowDate = deps.now()
-  if (settings.cadence === 'off') return { ran: false, reason: 'off' }
-  if (!deps.isDue(settings, nowDate.getTime())) return { ran: false, reason: 'not-due' }
+  if (!options.ignoreSchedule) {
+    if (settings.cadence === 'off') return { ran: false, reason: 'off' }
+    if (!deps.isDue(settings, nowDate.getTime())) return { ran: false, reason: 'not-due' }
+  }
   if (dir === null) return { ran: false, reason: 'no-directory' }
   if ((await queryBackupPermission(dir)) !== 'granted') {
     return { ran: false, reason: 'no-permission' }
