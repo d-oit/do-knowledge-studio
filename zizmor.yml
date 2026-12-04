@@ -1,2 +1,1 @@
-# zizmor configuration — only narrowly reviewed exceptions belong here.
-# Runtime artifact caches are explicitly disabled for CI via cache-mode: none.
+rules: {}
