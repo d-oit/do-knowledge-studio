@@ -32,8 +32,6 @@ concurrency:
 permissions:
   contents: read
 
-# Explicitly disable cache writes in this non-release CI workflow.
-cache-mode: none
 
 jobs:
   changes:
@@ -241,6 +239,7 @@ jobs:
     # (scheduled run 2026-12-03), so 40 left too little headroom: one flaky
     # retry wave cancelled the 2026-12-04 sweep at exactly 40 minutes.
     timeout-minutes: 55
+    cache-mode: none
     needs: [changes, unit-tests]
     if: >-
       (github.event_name == 'schedule' && github.ref == 'refs/heads/main') ||
@@ -258,19 +257,7 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
         with:
           node-version: '22'
-          cache: 'pnpm'
-          # Explicit opt-out of the automatic package-manager cache so the
-          # cache-poisoning audit sees a deliberate caching decision. Per
-          # setup-node docs this only governs npm auto-caching; the explicit
-          # pnpm store cache above is unaffected (packageManager is pnpm).
           package-manager-cache: false
-      - name: Cache Playwright browsers
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        with:
-          path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: |
-            ${{ runner.os }}-playwright-
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Install Playwright browsers
@@ -328,6 +315,7 @@ jobs:
     name: Build
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    cache-mode: none
     needs: [changes, unit-tests]
     if: needs.changes.outputs.any_code == 'true' && github.event_name != 'schedule'
     steps:
@@ -341,31 +329,9 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
         with:
           node-version: '22'
-          cache: 'pnpm'
-          # Explicit opt-out of the automatic package-manager cache so the
-          # cache-poisoning audit sees a deliberate caching decision. Per
-          # setup-node docs this only governs npm auto-caching; the explicit
-          # pnpm store cache above is unaffected (packageManager is pnpm).
           package-manager-cache: false
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      - name: Read Next.js version
-        id: next-version
-        run: |
-          version=$(node -p "require('next/package.json').version")
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-      - name: Cache Next.js build cache
-        # Next's incremental build cache; without it a fresh runner emits the
-        # "No build cache found" warning and recompiles from scratch every run
-        # (plans/167, plans/168). Keyed by OS + lockfile + Next version, with a
-        # lockfile-scoped restore-key fallback so a Next bump still warms up.
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        with:
-          path: .next/cache
-          key: ${{ runner.os }}-nextjs-${{ hashFiles('pnpm-lock.yaml') }}-${{ steps.next-version.outputs.version }}
-          restore-keys: |
-            ${{ runner.os }}-nextjs-${{ hashFiles('pnpm-lock.yaml') }}-
-            ${{ runner.os }}-nextjs-
       - name: Run build
         run: pnpm run build
 
@@ -431,6 +397,7 @@ jobs:
     name: Coverage Report
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    cache-mode: none
     needs: [changes, unit-tests]
     if: needs.changes.outputs.any_code == 'true' && github.event_name != 'schedule'
     steps:
@@ -444,11 +411,6 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
         with:
           node-version: '22'
-          cache: 'pnpm'
-          # Explicit opt-out of the automatic package-manager cache so the
-          # cache-poisoning audit sees a deliberate caching decision. Per
-          # setup-node docs this only governs npm auto-caching; the explicit
-          # pnpm store cache above is unaffected (packageManager is pnpm).
           package-manager-cache: false
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
