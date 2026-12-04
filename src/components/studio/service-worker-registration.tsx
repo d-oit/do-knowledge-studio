@@ -70,17 +70,15 @@ export function ServiceWorkerRegistration() {
       }, UPDATE_CHECK_INTERVAL_MS);
     };
 
-    const onVisibilityChange = () => {
-      if (document.visibilityState !== "visible") return;
+    const onServiceWorkerReady = () => {
       void navigator.serviceWorker.ready.then((registration) => {
         if (!disposed) startUpdateChecks(registration);
       });
     };
 
-    const onOnline = () => {
-      void navigator.serviceWorker.ready.then((registration) => {
-        if (!disposed) startUpdateChecks(registration);
-      });
+    const onVisibilityChange = () => {
+      if (document.visibilityState !== "visible") return;
+      onServiceWorkerReady();
     };
 
     navigator.serviceWorker
@@ -89,12 +87,11 @@ export function ServiceWorkerRegistration() {
         updateViaCache: "none",
       })
       .then((registration) => {
-        if (disposed) return;
         // Browsers can resolve with `undefined` when registration is blocked
         // (observed under Playwright's blocked contexts); there is nothing to
         // update-check, and calling update() would throw into this chain's own
         // catch and log a misleading "registration failed".
-        if (!registration) return;
+        if (disposed || !registration) return;
         // Cache lifecycle deliberately lives in sw.js's `activate` handler,
         // which deletes every cache NOT in the current allowlist. Doing it
         // here instead was wrong on two counts: `installed` fires before
@@ -109,15 +106,14 @@ export function ServiceWorkerRegistration() {
       });
 
     document.addEventListener("visibilitychange", onVisibilityChange);
-    window.addEventListener("online", onOnline);
+    window.addEventListener("online", onServiceWorkerReady);
 
     return () => {
       disposed = true;
-      if (updateTimer !== undefined) {
-        clearInterval(updateTimer);
-      }
+      // clearInterval no-ops on undefined, so no guard is needed here.
+      clearInterval(updateTimer);
       document.removeEventListener("visibilitychange", onVisibilityChange);
-      window.removeEventListener("online", onOnline);
+      window.removeEventListener("online", onServiceWorkerReady);
     };
   }, []);
 
