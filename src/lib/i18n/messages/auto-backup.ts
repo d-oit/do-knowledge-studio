@@ -35,7 +35,7 @@ const messages = {
     'This browser cannot write to a chosen folder. Use the reminder to download verified backups instead.',
   'autoBackup.reminderBody':
     'It has been a while since your last verified backup. The browser profile is the only copy of this workspace.',
-  'autoBackup.reminderDownload': 'Download backup',
+  'autoBackup.reminderDownload': 'Download backup now',
   'autoBackup.reminderDismiss': 'Dismiss reminder',
   'autoBackup.reminderDone': 'Backup downloaded',
 }

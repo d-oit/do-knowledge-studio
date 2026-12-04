@@ -1,10 +1,12 @@
 import { expect, test } from '@playwright/test';
 import { navClick, waitForAppReady } from './helpers/navigation';
-import { LAST_BACKUP_AT_KEY } from '../src/lib/studio/auto-backup';
+import { LAST_BACKUP_AT_KEY, PROFILE_SINCE_KEY } from '../src/lib/studio/auto-backup';
 import { ONBOARDING_COMPLETED_KEY } from '../src/lib/onboarding/tour';
 
 /** Ten days ago, past the 7-day reminder threshold (ADR 059 §6). */
 const STALE_BACKUP_AT = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString();
+/** The profile clock must also be past the threshold for the banner to fire. */
+const STALE_PROFILE_SINCE = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString();
 
 /**
  * Automatic backups (ADR 059, issue #1136).
@@ -36,7 +38,9 @@ test.describe('Automatic backups', () => {
     await page.goto('/');
     await waitForAppReady(page);
     await navClick(page, /settings/i);
-    await expect(page.getByText(/no folder connected/i)).toBeVisible();
+    // Chromium shows the unconnected state; WebKit/mobile shows the
+    // unsupported-browser copy — both are the honest no-folder states.
+    await expect(page.getByText(/no folder connected|cannot write to a chosen folder/i)).toBeVisible();
     // The reminder banner only targets established profiles (onboarding done
     // in a previous session); waitForAppReady dismissed the tour this run.
     await expect(page.getByRole('status').filter({ hasText: /verified backup/i })).toHaveCount(0);
@@ -49,6 +53,10 @@ test.describe('Automatic backups', () => {
         window.localStorage.setItem(backupKey, staleAt);
       },
       [ONBOARDING_COMPLETED_KEY, LAST_BACKUP_AT_KEY, STALE_BACKUP_AT] as const,
+    );
+    await page.addInitScript(
+      ([key, since]) => window.localStorage.setItem(key, since),
+      [PROFILE_SINCE_KEY, STALE_PROFILE_SINCE] as const,
     );
     await page.goto('/');
     await waitForAppReady(page);

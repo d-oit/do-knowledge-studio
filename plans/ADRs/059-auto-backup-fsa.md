@@ -44,7 +44,10 @@ unwired because its plain-JSON form did not match the verified archive format.
    mobile) or no folder is connected, a reminder banner appears after
    `AUTO_BACKUP_REMINDER_DAYS` (7) without any backup — manual downloads
    included, tracked via `dks-last-backup-at` written by the manual download —
-   with a one-click verified download. Never silently do nothing.
+   with a one-click verified download. For profiles that never backed up, "N
+   days without a backup" starts at the profile's first reminder check
+   (`dks-profile-since-v1`), so a brand-new profile is never nagged in its
+   first week. Never silently do nothing.
 7. **Failure policy**: a failed auto-backup toasts once per session and is
    logged; `lastRunAt` is not advanced, so the next trigger retries. Writes
    never block or mutate the corpus.

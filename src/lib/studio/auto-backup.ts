@@ -44,6 +44,29 @@ export const AUTO_BACKUP_SETTINGS_KEY = 'dks-auto-backup-settings-v1'
 /** localStorage key for the newest successful backup of any kind (ADR 059 §6). */
 export const LAST_BACKUP_AT_KEY = 'dks-last-backup-at'
 
+/**
+ * localStorage key marking the profile's first reminder check (ADR 059 §6):
+ * "N days without a backup" needs a start-of-clock for profiles that never
+ * backed up, so the banner never nags a brand-new profile.
+ */
+export const PROFILE_SINCE_KEY = 'dks-profile-since-v1'
+
+/** Reads the profile-age marker, writing it on first sight when writable. */
+export const readProfileSince = (storage: Storage | null = null): string | null => {
+  const store = storage ?? getSafeLocalStorage()
+  if (store === null) return null
+  try {
+    const existing = store.getItem(PROFILE_SINCE_KEY)
+    if (existing !== null) return existing
+    const now = new Date().toISOString()
+    store.setItem(PROFILE_SINCE_KEY, now)
+    return now
+  } catch (error) {
+    log.warn('Profile-age marker could not be read or written', { error })
+    return null
+  }
+}
+
 /** Parse stored settings; invalid or absent values fall back to the default. */
 export const loadAutoBackupSettings = (storage: Storage | null = null): AutoBackupSettings => {
   const store = storage ?? getSafeLocalStorage()

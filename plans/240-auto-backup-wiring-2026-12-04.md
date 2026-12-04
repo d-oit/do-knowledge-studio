@@ -16,6 +16,7 @@ migration and no envelope change.
 | 3 | Settings panel (`auto-backup-panel.tsx`: folder connect/reconnect/disconnect, cadence, keepLast, status, backup-now) + i18n messages + mounted in Settings; component tests | Done |
 | 4 | App wiring (`use-auto-backup.ts`: mount + visibility-hidden triggers, failure toast once per session) and reminder banner (`auto-backup-reminder.tsx`, 7-day staleness incl. manual downloads via `dks-last-backup-at`); component tests | Done |
 | 5 | E2E: settings roundtrip persists across reload (chromium); reminder banner shows on WebKit with a stale timestamp and not on a fresh profile | Done |
+| 6 | CI gate repair: reminder needs a profile-age clock (`dks-profile-since-v1`) so never-backed-up profiles stay quiet for a week (had broken the fresh-profile durability spec via a same-named button collision); banner CTA renamed to "Download backup now"; workflows contract test updated for the #1260 ceiling | Done |
 
 ## Verification plan (falsifiable)
 

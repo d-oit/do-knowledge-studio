@@ -6,7 +6,11 @@ import { toast } from 'sonner'
 import packageJson from '../../../../package.json'
 import { buildBackupArchive } from '@/lib/backup/archive'
 import { downloadBlob, todayStamp } from './export-types'
-import { readLastBackupAt, writeLastBackupAt } from '@/lib/studio/auto-backup'
+import {
+  readLastBackupAt,
+  readProfileSince,
+  writeLastBackupAt,
+} from '@/lib/studio/auto-backup'
 import { useStudioStore } from '@/lib/studio/store'
 import { logger } from '@/lib/logging/logger'
 import { isAutoBackupSupported } from './auto-backup-panel'
@@ -40,17 +44,21 @@ export const AutoBackupReminder = () => {
           const handle = await loadBackupDirectory()
           if (handle !== null && (await queryBackupPermission(handle)) === 'granted') return
         }
-      const { entities } = useStudioStore.getState()
-      // Fresh profiles stay quiet: the tour is still pending. Established
-      // profiles without any backup on record get the reminder immediately.
-      if (
-        entities.length === 0 ||
-        (typeof localStorage !== 'undefined' && localStorage.getItem(ONBOARDING_COMPLETED_KEY) === null)
-      ) {
-        return
-      }
+        const { entities } = useStudioStore.getState()
+        // Fresh profiles stay quiet: the tour is still pending.
+        if (
+          entities.length === 0 ||
+          (typeof localStorage !== 'undefined' && localStorage.getItem(ONBOARDING_COMPLETED_KEY) === null)
+        ) {
+          return
+        }
         const last = readLastBackupAt()
         if (last !== null && Date.now() - Date.parse(last) < REMINDER_AFTER_MS) return
+        // "N days without a backup" (issue #1136) starts at the profile's
+        // first reminder check, so a never-backed-up profile stays quiet for
+        // its first week instead of being nagged in session one.
+        const since = readProfileSince()
+        if (since === null || Date.now() - Date.parse(since) < REMINDER_AFTER_MS) return
         if (!cancelled) setVisible(true)
       } catch (error) {
         // The reminder is advisory; never let it break the shell.
