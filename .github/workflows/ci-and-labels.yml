@@ -32,6 +32,9 @@ concurrency:
 permissions:
   contents: read
 
+# Explicitly disable cache writes in this non-release CI workflow.
+cache-mode: none
+
 jobs:
   changes:
     name: Detect Changes
