@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { FolderOpen, FolderSync, HardDriveDownload, Unlink } from 'lucide-react'
 import { toast } from 'sonner'
 import {
@@ -60,17 +60,23 @@ export const AutoBackupPanel = () => {
   const [folder, setFolder] = useState<FolderState>({ kind: 'none' })
   const [busy, setBusy] = useState(false)
   const supported = isAutoBackupSupported()
+  // Live flag for the async folder probe: a mutable ref survives closure
+  // re-entry without being narrowed away by control-flow analysis.
+  const probeAliveRef = useRef(false)
 
   useEffect(() => {
     if (!supported) {
       setFolder({ kind: 'unsupported' })
       return
     }
-    let cancelled = false
+    probeAliveRef.current = true
+    // Opaque read: TS 5.4 carries the `current = true` narrowing into this
+    // closure, which would make a direct `!ref.current` check look dead.
+    const isProbeAlive = (): boolean => probeAliveRef.current
     void loadBackupDirectory().then(async (handle) => {
-      if (cancelled || handle === null) return
+      if (!isProbeAlive() || handle === null) return
       const permission = await queryBackupPermission(handle)
-      if (cancelled) return
+      if (!isProbeAlive()) return
       setFolder(
         permission === 'granted'
           ? { kind: 'connected', name: handle.name }
@@ -78,7 +84,7 @@ export const AutoBackupPanel = () => {
       )
     })
     return () => {
-      cancelled = true
+      probeAliveRef.current = false
     }
   }, [supported])
 
@@ -287,9 +293,7 @@ export const AutoBackupPanel = () => {
 
       <p className="mt-3 text-caption text-ink-faint">
         {t('autoBackup.lastRun')}:{' '}
-        {settings.lastRunAt === null
-          ? t('autoBackup.never')
-          : settings.lastRunAt}
+        {settings.lastRunAt ?? t('autoBackup.never')}
       </p>
     </section>
   )

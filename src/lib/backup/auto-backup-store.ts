@@ -33,8 +33,12 @@ const openHandleDb = (): Promise<IDBDatabase> =>
         db.createObjectStore(AUTO_BACKUP_HANDLE_STORE)
       }
     }
-    request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error ?? new Error('IndexedDB open failed'))
+    request.onsuccess = () => {
+      resolve(request.result)
+    }
+    request.onerror = () => {
+      reject(request.error ?? new Error('IndexedDB open failed'))
+    }
   })
 
 /** Runs one transaction against the handle store and resolves its request. */
@@ -46,8 +50,12 @@ const withStore = async <T>(
   try {
     return await new Promise<T>((resolve, reject) => {
       const request = run(db.transaction(AUTO_BACKUP_HANDLE_STORE, mode).objectStore(AUTO_BACKUP_HANDLE_STORE))
-      request.onsuccess = () => resolve(request.result)
-      request.onerror = () => reject(request.error ?? new Error('IndexedDB request failed'))
+      request.onsuccess = () => {
+        resolve(request.result)
+      }
+      request.onerror = () => {
+        reject(request.error ?? new Error('IndexedDB request failed'))
+      }
     })
   } finally {
     db.close()
