@@ -6,6 +6,11 @@
  * in the UI layer so this module is trivially testable.
  */
 import { z } from 'zod'
+import { logger } from '@/lib/logging/logger'
+import { getSafeLocalStorage } from './canonical-storage-meta'
+
+/** Subsystem tag for auto-backup logs. */
+const log = logger.child({ area: 'backup' })
 
 /** Supported auto-backup cadences. */
 export const BACKUP_CADENCES = ['off', 'daily', 'weekly'] as const
@@ -18,6 +23,8 @@ export const AutoBackupSettingsSchema = z.object({
   cadence: z.enum(BACKUP_CADENCES),
   keepLast: z.number().int().min(1).max(30),
   lastRunAt: z.string().nullable(),
+  /** Corpus signature at the last successful run; skips rewriting an idle corpus. */
+  lastSignature: z.string().nullable(),
 })
 
 /** Auto-backup settings. */
@@ -28,6 +35,90 @@ export const DEFAULT_AUTO_BACKUP_SETTINGS: AutoBackupSettings = {
   cadence: 'weekly',
   keepLast: 4,
   lastRunAt: null,
+  lastSignature: null,
+}
+
+/** localStorage key for the schedule metadata (never corpus, ADR 059 §3). */
+export const AUTO_BACKUP_SETTINGS_KEY = 'dks-auto-backup-settings-v1'
+
+/** localStorage key for the newest successful backup of any kind (ADR 059 §6). */
+export const LAST_BACKUP_AT_KEY = 'dks-last-backup-at'
+
+/** Parse stored settings; invalid or absent values fall back to the default. */
+export const loadAutoBackupSettings = (storage: Storage | null = null): AutoBackupSettings => {
+  const store = storage ?? getSafeLocalStorage()
+  if (store === null) return { ...DEFAULT_AUTO_BACKUP_SETTINGS }
+  try {
+    const raw = store.getItem(AUTO_BACKUP_SETTINGS_KEY)
+    if (raw === null) return { ...DEFAULT_AUTO_BACKUP_SETTINGS }
+    const parsed = AutoBackupSettingsSchema.safeParse(JSON.parse(raw))
+    return parsed.success ? parsed.data : { ...DEFAULT_AUTO_BACKUP_SETTINGS }
+  } catch (error) {
+    log.warn('Auto-backup settings could not be read; using defaults', { error })
+    return { ...DEFAULT_AUTO_BACKUP_SETTINGS }
+  }
+}
+
+/** Persist settings; a blocked localStorage only logs (backups stay off next session). */
+export const saveAutoBackupSettings = (
+  settings: AutoBackupSettings,
+  storage: Storage | null = null,
+): void => {
+  const store = storage ?? getSafeLocalStorage()
+  if (store === null) {
+    log.warn('Auto-backup settings could not be saved: localStorage unavailable')
+    return
+  }
+  try {
+    store.setItem(AUTO_BACKUP_SETTINGS_KEY, JSON.stringify(settings))
+  } catch (error) {
+    log.warn('Auto-backup settings could not be saved', { error })
+  }
+}
+
+/** Reads the newest successful backup timestamp (manual or automatic), if any. */
+export const readLastBackupAt = (storage: Storage | null = null): string | null => {
+  const store = storage ?? getSafeLocalStorage()
+  if (store === null) return null
+  try {
+    return store.getItem(LAST_BACKUP_AT_KEY)
+  } catch (error) {
+    log.warn('Last-backup timestamp could not be read', { error })
+    return null
+  }
+}
+
+/** Records a successful backup (manual download included) for the reminder banner. */
+export const writeLastBackupAt = (now: Date = new Date(), storage: Storage | null = null): void => {
+  const store = storage ?? getSafeLocalStorage()
+  if (store === null) return
+  try {
+    store.setItem(LAST_BACKUP_AT_KEY, now.toISOString())
+  } catch (error) {
+    log.warn('Last-backup timestamp could not be saved', { error })
+  }
+}
+
+/**
+ * Cheap corpus-change signal for the schedule gate: record counts plus the
+ * newest `updatedAt` (ISO strings sort lexically). A save bumps `updatedAt`,
+ * so any write re-arms the gate; renames without one are invisible, which is
+ * acceptable for a schedule measured in days (ADR 059).
+ */
+export const corpusSignature = (input: {
+  entities: { updatedAt?: string }[]
+  claims: { updatedAt?: string }[]
+}): string => {
+  const newestOf = (rows: { updatedAt?: string }[]): string =>
+    rows.reduce<string>((acc, row) => {
+      const updated = row.updatedAt ?? ''
+      return updated > acc ? updated : acc
+    }, '')
+  const newest = [newestOf(input.entities), newestOf(input.claims)].reduce(
+    (acc, value) => (value > acc ? value : acc),
+    '',
+  )
+  return `${input.entities.length}:${input.claims.length}:${newest === '' ? 'none' : newest}`
 }
 
 /** Milliseconds per cadence step (weekly = 7 days). */
