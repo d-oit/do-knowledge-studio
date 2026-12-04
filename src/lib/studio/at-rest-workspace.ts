@@ -24,6 +24,7 @@ import type { StorageValue } from 'zustand/middleware'
 import type { WorkspaceEncryptionResult } from './at-rest-unlock'
 import { useStudioStore } from './store'
 import { clearWorkspaceFromMemory } from './at-rest-memory'
+import { clearAnnouncement } from '@/lib/a11y/announcer'
 import { CURRENT_SCHEMA_VERSION, STUDIO_STORAGE_KEY, partializePersistedState } from './hydration'
 import {
   canonicalStudioStorage,
@@ -399,6 +400,9 @@ export const lockWorkspace = (): void => {
   if (!isAtRestEncryptionFlagSet() || isAtRestMigrationActive()) return
   lockAtRestSession()
   clearWorkspaceFromMemory()
+  // The root-layout live region keeps the last announcement, which can name
+  // entities; locking must end that disclosure along with the rendered corpus.
+  clearAnnouncement()
   // Keep the optional vector store out of the settings bundle until needed.
   void import('@/lib/search/vector-store')
     .then((module) => module.resetSemanticCache())

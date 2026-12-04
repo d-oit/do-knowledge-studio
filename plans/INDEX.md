@@ -1,6 +1,6 @@
 # Plans Index
 
-**Updated**: 2026-12-03
+**Updated**: 2026-12-04
 **Method**: GOAP (Goal-Oriented Action Planning) with ADRs
 
 Plan records are filed as `plans/NNN-slug.md`, where `NNN` is the plan number used
@@ -11,6 +11,13 @@ merged as a squash is cited by its squash commit, because the branch commits it
 carried no longer exist.
 
 ## Active work
+
+### Plan 238 — Mobile lock leak and onboarding dismissal race (2026-12-04)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | Lock ends announcement disclosure (entity name no longer readable in the live region while locked) | Done | `clearAnnouncement()` called from `lockWorkspace`; reproduced first (mobile `toHaveCount(0)` failed with the save announcement still in the region), then fixed with unit coverage. See [Plan 238](238-mobile-lock-leak-and-onboarding-race-2026-12-04.md) |
+| 2 | `waitForAppReady` stops dismissing the onboarding gate from one racy DOM sample | Done | `dismissOnboardingGate` reads `ONBOARDING_COMPLETED_KEY` and waits for the gate to appear when the flag is absent; fixes the nightly mobile/tablet tour-interception failures |
 
 ### Plan 237 — Recommendations implementation (2026-12-03)
 

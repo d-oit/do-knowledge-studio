@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import { ONBOARDING_COMPLETED_KEY } from '../../src/lib/onboarding/tour';
 
 /**
  * Wait until the app shell has mounted and its global listeners are bound.
@@ -25,12 +26,19 @@ const ONBOARDING_DISMISS_ATTEMPTS = 5;
 /** How long each Escape press gets to close the gate before the next try. */
 const ONBOARDING_DISMISS_TIMEOUT_MS = 500;
 
+/** How long the gate gets to appear once its completion flag is absent. */
+const ONBOARDING_APPEAR_TIMEOUT_MS = 5_000;
+
 /**
  * Dismiss the first-run onboarding gate if it is showing.
  *
- * The gate appears one animation frame after mount, so the frame is awaited
- * before deciding whether it is there — checking straight after
- * `data-app-ready` races its own `requestAnimationFrame`.
+ * Whether the gate shows is decided by the completion flag, so that flag is
+ * read directly instead of sampling the DOM once: the gate decides to show one
+ * animation frame after mount but commits its dialog in a later render, and a
+ * single `isVisible` check races that commit on a loaded runner (nightly
+ * 2026-12-03: mobile/tablet specs failed with the dialog intercepting later
+ * clicks). Flag absent → the gate will appear → wait for it; flag present →
+ * there is nothing to dismiss.
  *
  * Dismissal is Escape rather than a click on "Skip tour": a click moves the
  * browser's sequential-focus starting point into the dialog that is about to
@@ -42,14 +50,13 @@ const ONBOARDING_DISMISS_TIMEOUT_MS = 500;
  * spec fails with a dead overlay rather than a silent hang.
  */
 const dismissOnboardingGate = async (page: Page): Promise<void> => {
-  await page.evaluate(() => new Promise(requestAnimationFrame));
+  const gateWillShow = await page.evaluate(
+    (key) => localStorage.getItem(key) === null,
+    ONBOARDING_COMPLETED_KEY,
+  );
+  if (!gateWillShow) return;
   const gate = page.getByRole('dialog', { name: ONBOARDING_DIALOG_NAME });
-  if (!(await gate.isVisible().catch((error: unknown) => {
-    console.warn('Onboarding gate visibility check failed; assuming closed', error);
-    return false;
-  }))) {
-    return;
-  }
+  await gate.waitFor({ state: 'visible', timeout: ONBOARDING_APPEAR_TIMEOUT_MS });
   for (let attempt = 0; attempt < ONBOARDING_DISMISS_ATTEMPTS; attempt += 1) {
     await page.keyboard.press('Escape');
     try {
