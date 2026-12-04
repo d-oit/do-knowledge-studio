@@ -12,6 +12,16 @@ carried no longer exist.
 
 ## Active work
 
+### Plan 240 — Auto-backup wiring (2026-12-04)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | ADR 059 + settings persistence + corpus signature | Done | Verified-`.dksb` archives to a user-chosen folder (FSA), metadata-only settings, default-off. See [Plan 240](240-auto-backup-wiring-2026-12-04.md) |
+| 2 | Handle store + runner with fake-IDB/fake-handle tests | Done | Due + signature gated writes, rotation, retry-without-advance on failure |
+| 3 | Settings panel + i18n + Settings mount | Done | Folder connect/reconnect/disconnect, cadence, keepLast, backup-now |
+| 4 | App wiring + reminder banner | Done | Mount + visibility-hidden triggers; 7-day staleness banner counts manual downloads |
+| 5 | E2E settings roundtrip + banner fallback | Done | chromium roundtrip; WebKit banner with stale timestamp; fresh profile banner-free |
+
 ### Plan 239 — DOMPurify advisory override and blocked service-worker registration (2026-12-04)
 
 | Wave | Goal | Status | Outcome |
@@ -492,6 +502,7 @@ its file. Rows with a superseded or historical status keep that word.
 | 056 | Shared domain services across PWA, CLI and optional MCP (2026-11-22) | Accepted | plans/ADRs/056-shared-domain-services.md |
 | 057 | MCP remains an optional adapter (2026-11-26) | Accepted | plans/ADRs/057-mcp-optional-adapter.md |
 | 058 | OPFS-backed binary persistence for the vector index (2026-11-30) | Proposed — evaluation only, deferred (#1216) | plans/ADRs/058-opfs-vector-index-evaluation.md |
+| 059 | Automatic rotating local backups via File System Access (2026-12-04) | Accepted (#1136) | plans/ADRs/059-auto-backup-fsa.md |
 
 ADR 028 §4a makes the decision operational: a refused hydration fails closed for the
 page session across the storage writer, the quarantine record, and cross-tab/Yjs

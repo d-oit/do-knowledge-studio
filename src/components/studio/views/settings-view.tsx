@@ -25,6 +25,7 @@ import {
 } from '@/lib/search/vector-store'
 import { getEmbeddingDevice } from '@/lib/search/embeddings'
 import { WorkspaceEncryptionPanel } from './workspace-encryption-panel'
+import { AutoBackupPanel } from './auto-backup-panel'
 
 /** Snapshot of the semantic index, read on demand rather than subscribed. */
 interface SemanticUsage {
@@ -189,6 +190,7 @@ export const SettingsView = () => {
         </p>
       )}
       <WorkspaceEncryptionPanel />
+      <AutoBackupPanel />
 
       <section
         aria-labelledby="settings-origin-title"

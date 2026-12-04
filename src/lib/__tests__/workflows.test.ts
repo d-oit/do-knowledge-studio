@@ -134,8 +134,9 @@ describe('GitHub Actions Workflows', () => {
       expect(jobs['quality-gate']['timeout-minutes']).toBe(15)
       expect(jobs['unit-tests']['timeout-minutes']).toBe(15)
       // The nightly sweep runs all four Playwright projects (two of them on
-      // WebKit); PR runs stay on Chromium and finish in ~3 minutes (plans/149).
-      expect(jobs['e2e-tests']['timeout-minutes']).toBe(40)
+      // WebKit) and takes ~31 minutes healthy (plans/149); #1260 raised the
+      // ceiling to 55 so one flaky retry wave cannot cancel the sweep.
+      expect(jobs['e2e-tests']['timeout-minutes']).toBe(55)
       expect(jobs['build']['timeout-minutes']).toBe(15)
       expect(jobs['coverage']['timeout-minutes']).toBe(20)
     })

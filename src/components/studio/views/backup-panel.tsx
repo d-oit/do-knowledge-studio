@@ -10,6 +10,7 @@ import type { ImportOutcome } from '@/lib/studio/store-types'
 import type { SavedGraphView } from '@/lib/studio/graph-views'
 import { Overlay } from '@/components/studio/ui/shared-primitives'
 import { downloadBlob, todayStamp } from './export-types'
+import { writeLastBackupAt } from '@/lib/studio/auto-backup'
 import { translate } from '@/lib/i18n/messages/backup'
 import type { RestoreMode, RestoreOptions, RestorePreview } from '@/lib/backup/restore'
 
@@ -64,6 +65,7 @@ export const BackupPanel = ({
         `do-knowledge-studio-backup-${todayStamp()}.dksb`,
         new Blob([raw], { type: 'application/json' }),
       )
+      writeLastBackupAt()
       setPassphrase('')
       toast.success(translate('backup.downloaded'), {
         description: translate('backup.downloadedBody', '3'),
