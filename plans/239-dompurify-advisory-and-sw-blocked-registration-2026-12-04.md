@@ -12,6 +12,7 @@ beyond the registration guard.
 | ---- | ---- | ------ |
 | 1 | Override `dompurify@<3.5.0: ^3.5.0` in `pnpm-workspace.yaml` (same pattern as the `ws` override, GHSA comment included); jspdf 4.2.1 declares `^3.3.1`, so 3.5.1 satisfies it | Done |
 | 2 | Guard `ServiceWorkerRegistration` against `register()` resolving `undefined` (browsers block service workers and still resolve): return before update-checking instead of throwing into the chain's own catch and logging a misleading registration failure; unit test added | Done |
+| 3 | Clear the Codacy gate: reproduce the cloud engine locally (`codacy-analysis analyze --tool ESLint8`, analysis-cli 0.34.0 + bundled ESLint 8.57.1), identify the new issue as `@typescript-eslint/no-unnecessary-condition` on the `!registration` guard (DOM types claim `register()` never resolves `undefined`), widen the handler parameter to `ServiceWorkerRegistration | undefined` so the guard is a real condition; also deduplicate the ready-then handlers and drop the redundant `clearInterval` guard so file complexity trends below baseline | Done |
 
 ## Verification
 
@@ -22,6 +23,20 @@ beyond the registration guard.
   no error log).
 - jsPDF-path unit tests (`use-export-handlers`, `export-helpers`,
   `export-busy-state`) → 68 passed.
+- Codacy: the complexity metric moved from +2 to −2 after the refactor; the
+  remaining new issue (`no-unnecessary-condition`) is fixed and was verified
+  gone via the local ESLint8 engine before pushing.
+
+## Pre-existing (filed, not new to this PR)
+
+- `ESLint8_@typescript-eslint_use-unknown-in-catch-callback-variable` at the
+  two `.catch((error) => …)` sites in `service-worker-registration.tsx`
+  (pre-dates this PR). Fixing means typing the callback `unknown` and adjusting
+  the log payload; filed here as a follow-up rather than expanded mid-PR.
+- `biome.json` carries an `a11y.noNoninteractiveElementInteractions` key that
+  Biome 1.9.4 (and newer) rejects on deserialize, so the Codacy Biome engine
+  cannot run that config; the ESLint engines carry the load. Moving the key to
+  its owning tool's config is a separate cleanup.
 
 ## Notes
 
