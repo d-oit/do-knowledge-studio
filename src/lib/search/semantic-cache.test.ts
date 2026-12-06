@@ -7,6 +7,7 @@ import {
   saveSemanticCache,
   SEMANTIC_CACHE_RECORD_KEY,
 } from './semantic-cache'
+import { AT_REST_ENCRYPTION_FLAG_KEY } from '@/lib/studio/at-rest-session'
 
 const snapshot = {
   docs: [{ id: 'e1', type: 'entity' as const, name: 'Entity', fullText: 'alpha text' }],
@@ -66,6 +67,19 @@ describe('semantic cache', () => {
   it('removes the record on explicit clear', async () => {
     await saveSemanticCache(metadata, snapshot)
     await clearSemanticCache()
+    expect(await loadSemanticCache(metadata)).toBeNull()
+  })
+
+  it('never reads or writes corpus text while at-rest encryption is enabled', async () => {
+    await saveSemanticCache(metadata, snapshot)
+    window.localStorage.setItem(AT_REST_ENCRYPTION_FLAG_KEY, '1')
+    try {
+      expect(await loadSemanticCache(metadata)).toBeNull()
+      await saveSemanticCache(metadata, snapshot)
+    } finally {
+      window.localStorage.removeItem(AT_REST_ENCRYPTION_FLAG_KEY)
+    }
+    // The pre-encryption record was discarded, and nothing new was written.
     expect(await loadSemanticCache(metadata)).toBeNull()
   })
 })

@@ -40,14 +40,24 @@ export const ChatView = () => {
   const [input, setInput] = useState('')
   const [showCitations, setShowCitations] = useState<string | null>(null)
   const [showClearConfirm, setShowClearConfirm] = useState(false)
-  const endRef = useRef<HTMLDivElement>(null)
+  const transcriptRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const debounceTimerRef = useRef<number | undefined>(undefined)
   const inputRevisionRef = useRef(0)
 
+  // Scroll only the transcript. `scrollIntoView` walks every scrollable
+  // ancestor, which moved the whole application shell (navigation and page
+  // heading) out of view after each answer.
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [chat, chatLoading])
+    const transcript = transcriptRef.current
+    if (transcript === null) return
+    const behavior = reducedMotion ? 'auto' : 'smooth'
+    if (typeof transcript.scrollTo === 'function') {
+      transcript.scrollTo({ top: transcript.scrollHeight, behavior })
+    } else {
+      transcript.scrollTop = transcript.scrollHeight
+    }
+  }, [chat, chatLoading, reducedMotion])
 
   useEffect(() => {
     return () => {
@@ -103,7 +113,11 @@ export const ChatView = () => {
   return (
     <div className="flex h-full flex-col">
       {/* Messages */}
-      <div tabIndex={0} className={cn('flex-1 overflow-y-auto', VIEW_CONTAINER_CLASS)}>
+      <div
+        ref={transcriptRef}
+        tabIndex={0}
+        className={cn('flex-1 overflow-y-auto', VIEW_CONTAINER_CLASS)}
+      >
         <div className="mx-auto max-w-3xl space-y-5">
           {chat.length === 0 && !chatLoading ? (
             <WelcomePanel reducedMotion={reducedMotion} onSend={handleSend} />
@@ -121,8 +135,6 @@ export const ChatView = () => {
 
           {/* Typing indicator */}
           {chatLoading && <TypingIndicator reducedMotion={reducedMotion} />}
-
-          <div ref={endRef} />
         </div>
       </div>
 

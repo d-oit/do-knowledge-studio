@@ -8,7 +8,7 @@
  */
 import { search, resetSearchCache, type SearchResult } from '@/lib/search/retrieval'
 import { searchAsync, searchSemantic } from '@/lib/search/search-worker-client'
-import type { ChatMessage } from '../types'
+import type { ChatMessage, Claim, Entity } from '../types'
 import type { StudioState } from '../store-types'
 import { generateId } from './claims-slice'
 import type { StudioSlice } from './slice-types'
@@ -22,6 +22,23 @@ export type ChatSlice = Pick<StudioState, 'chat' | 'chatLoading' | 'sendMessage'
 
 /** Maximum BM25 results requested for a local chat turn. */
 const CHAT_RESULT_LIMIT = 5
+
+/** Results quoted in a local answer; the rest stay available as citations. */
+const MAX_ANSWER_SOURCES = 3
+/** Longest excerpt quoted for one source, in characters. */
+const MAX_EXCERPT_CHARS = 220
+/** Sentences shorter than this are headings or pronoun fragments, not answers. */
+const MIN_EXCERPT_CHARS = 24
+
+/** Intent words that matching them would not make an excerpt more relevant. */
+const QUERY_STOPWORDS = new Set([
+  'a', 'about', 'an', 'and', 'are', 'as', 'at', 'be', 'by', 'can', 'could', 'did',
+  'do', 'does', 'explain', 'for', 'from', 'give', 'had', 'has', 'have', 'how', 'in',
+  'is', 'it', 'its', 'list', 'me', 'my', 'not', 'of', 'on', 'or', 'should', 'show',
+  'summarize', 'summary', 'tell', 'that', 'the', 'these', 'this', 'those', 'to',
+  'use', 'useful', 'was', 'were', 'what', 'when', 'where', 'which', 'who', 'why',
+  'with', 'would', 'you', 'your',
+])
 
 /** Abort controller for the in-flight local-chat retrieval. */
 let chatSendAbort: AbortController | null = null
@@ -49,21 +66,144 @@ export const abortChatSend = (
   if (get?.().chatLoading) set?.({ chatLoading: false })
 }
 
+/** Query terms worth matching against an excerpt, lowercased. */
+const queryTerms = (query: string): string[] =>
+  [...new Set(query.toLowerCase().split(/[^\p{L}\p{N}]+/u))]
+    .filter((term) => term.length > 1 && !QUERY_STOPWORDS.has(term))
+
+/** Removes markup so excerpts read as prose in a chat bubble. */
+const plainText = (text: string): string =>
+  text.replace(/<[^>]*>/g, ' ').replace(/[#*_`>]/g, ' ').replace(/\s+/g, ' ').trim()
+
+/** Splits prose into sentences long enough to quote. */
+const sentencesOf = (text: string): string[] =>
+  plainText(text)
+    .split(/(?<=[.!?])\s+/)
+    .map((sentence) => sentence.trim())
+    .filter((sentence) => sentence.length >= MIN_EXCERPT_CHARS)
+
+const truncateExcerpt = (text: string): string => {
+  if (text.length <= MAX_EXCERPT_CHARS) return text
+  const cut = text.slice(0, MAX_EXCERPT_CHARS)
+  const boundary = cut.lastIndexOf(' ')
+  return `${cut.slice(0, boundary > 0 ? boundary : MAX_EXCERPT_CHARS).trimEnd()}…`
+}
+
+interface AnswerExcerpt {
+  name: string
+  excerpt: string
+  /** Whether the excerpt contains at least one query term. */
+  matched: boolean
+}
+
+/** Picks the sentence that best covers the question, preferring earlier text. */
+const bestExcerpt = (
+  text: string,
+  terms: string[],
+  name: string,
+): { excerpt: string; matched: boolean } | null => {
+  // Entity text starts with its own title, which would otherwise be quoted
+  // immediately after the bolded name and repeat it.
+  const title = plainText(name).toLowerCase()
+  const sentences = sentencesOf(text).filter(
+    (sentence) => plainText(sentence).replace(/[.!?]$/, '').toLowerCase() !== title,
+  )
+  if (sentences.length === 0) return null
+  let best = sentences[0]
+  let bestScore = 0
+  for (const sentence of sentences) {
+    const lower = sentence.toLowerCase()
+    const score = terms.reduce((total, term) => (lower.includes(term) ? total + 1 : total), 0)
+    if (score > bestScore) {
+      best = sentence
+      bestScore = score
+    }
+  }
+  // The stored text often repeats the title at the start of the first
+  // sentence; the reply already bolds the name immediately before it.
+  const withoutTitle = best.toLowerCase().startsWith(title)
+    ? best.slice(title.length).replace(/^[\s\-–—:.]+/, '')
+    : best
+  return {
+    excerpt: truncateExcerpt(withoutTitle.length > 0 ? withoutTitle : best),
+    matched: bestScore > 0,
+  }
+}
+
+/** Searchable prose for a matched result, from live state rather than the snippet. */
+const resultText = (
+  result: SearchResult,
+  entitiesById: Map<string, Entity>,
+  claimsById: Map<string, Claim>,
+): string => {
+  if (result.type === 'claim') {
+    const claim = claimsById.get(result.id)
+    return claim === undefined
+      ? result.snippet
+      : [claim.statement, claim.evidence, claim.source].filter(Boolean).join(' ')
+  }
+  const entity = entitiesById.get(result.id)
+  return entity === undefined
+    ? result.snippet
+    : [entity.name, entity.description, entity.content].filter(Boolean).join(' ')
+}
+
+/** One quote per cited entity, so several claims cannot crowd out other sources. */
+const answerExcerpts = (
+  results: SearchResult[],
+  query: string,
+  entities: Entity[],
+  claims: Claim[],
+): AnswerExcerpt[] => {
+  const terms = queryTerms(query)
+  const entitiesById = new Map(entities.map((entity) => [entity.id, entity]))
+  const claimsById = new Map(claims.map((claim) => [claim.id, claim]))
+  const seen = new Set<string>()
+  const excerpts: AnswerExcerpt[] = []
+  for (const result of results) {
+    const sourceKey = result.entityId ?? result.id
+    if (seen.has(sourceKey)) continue
+    const name = result.entityName ?? result.name
+    const best = bestExcerpt(resultText(result, entitiesById, claimsById), terms, name)
+    if (best === null) continue
+    seen.add(sourceKey)
+    excerpts.push({ name, ...best })
+    if (excerpts.length === MAX_ANSWER_SOURCES) break
+  }
+  return excerpts
+}
+
 /** Builds the local assistant chat reply from BM25 results. Shared by the
  * worker-backed async path and the synchronous fallback so both render an
  * identical, deterministic answer (AGENTS.md: local-first, never hang the UI). */
-const buildLocalChatReply = (results: SearchResult[]): ChatMessage => {
+const buildLocalChatReply = (
+  results: SearchResult[],
+  query: string,
+  entities: Entity[],
+  claims: Claim[],
+): ChatMessage => {
   const cited = results.map((r) => ({
     entityId: r.entityId ?? r.id,
     entityName: r.entityName ?? r.name,
     snippet: r.snippet,
   }))
+  const excerpts = results.length === 0 ? [] : answerExcerpts(results, query, entities, claims)
+  const count = results.length === 1 ? '1 match' : `${results.length} matches`
   return {
     id: generateId(),
     role: 'assistant',
-    content: results.length
-      ? `Based on ${results.length === 1 ? '1 match' : `${results.length} matches`} in your library, here is what I found. ${results[0].snippet} You can open the cited sources for full detail, or ask me to compare them.`
-      : "I could not find a direct match in your local library. Try rephrasing with keywords that appear in your entity names or descriptions, or capture a new entity first via the Editor.",
+    content:
+      results.length === 0
+        ? "I could not find a direct match in your local library. Try rephrasing with keywords that appear in your entity names or descriptions, or capture a new entity first via the Editor."
+        : excerpts.length > 0
+          ? [
+              `Based on ${count} in your library:`,
+              ...excerpts.map((entry) => `- **${entry.name}** — ${entry.excerpt}`),
+              excerpts.some((entry) => entry.matched)
+                ? 'Open a citation to read the full source.'
+                : 'None of these directly answer the question. Open a source, or rephrase with terms from your notes.',
+            ].join('\n\n')
+          : `Based on ${count} in your library, but no passage directly answers that. Open a citation to read the full note, or ask about a specific entity.`,
     citations: cited,
     timestamp: new Date().toISOString(),
   }
@@ -104,7 +244,7 @@ export const createChatSlice: StudioSlice<ChatSlice> = (set, get) => ({
     return retrieval
       .then((results) => {
         if (controller.signal.aborted) return
-        const reply = buildLocalChatReply(results)
+        const reply = buildLocalChatReply(results, content, entities, claims)
         set((state) => ({ chat: [...state.chat, reply], chatLoading: false }))
       })
       .catch((err: unknown) => {
@@ -123,7 +263,7 @@ export const createChatSlice: StudioSlice<ChatSlice> = (set, get) => ({
         } catch (fallbackErr) {
           log.error('Local chat synchronous fallback failed', { error: fallbackErr })
         }
-        const reply = buildLocalChatReply(results)
+        const reply = buildLocalChatReply(results, content, entities, claims)
         set((state) => ({ chat: [...state.chat, reply], chatLoading: false }))
       })
   },

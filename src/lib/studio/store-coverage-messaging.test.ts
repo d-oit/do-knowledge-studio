@@ -37,6 +37,46 @@ describe('Studio Store branch coverage', () => {
       expect(useStudioStore.getState().chat[1].content).toContain('Based on 2 matches')
     })
 
+    it('quotes a query-relevant sentence from each of the top sources', async () => {
+      useStudioStore.getState().saveEntity(
+        makeEntity({
+          id: 'e-panel',
+          name: 'Solar Panel',
+          description: 'Solar panels convert sunlight into electricity.',
+        }),
+      )
+      useStudioStore.getState().saveEntity(
+        makeEntity({
+          id: 'e-inverter',
+          name: 'Solar Inverter',
+          description: 'An inverter converts direct current into alternating current.',
+        }),
+      )
+      await useStudioStore.getState().sendMessage('solar inverter')
+      const content = useStudioStore.getState().chat[1].content
+      expect(content).toContain('Solar Panel')
+      expect(content).toContain('sunlight into electricity')
+      expect(content).toContain('Solar Inverter')
+      expect(content).toContain('alternating current')
+      expect(content).not.toContain('Solar Panel** — Solar Panel.')
+      expect(content).toContain('Open a citation')
+    })
+
+    it('admits when matched items do not answer the question', async () => {
+      useStudioStore.getState().saveEntity(
+        makeEntity({
+          id: 'e-tagged',
+          name: 'Plain Note',
+          description: 'Nothing related to the sky appears in this note.',
+          tags: ['quasar'],
+        }),
+      )
+      await useStudioStore.getState().sendMessage('quasar')
+      expect(useStudioStore.getState().chat[1].content).toContain(
+        'None of these directly answer the question',
+      )
+    })
+
     it('maps entity results to citations via id/name fallbacks', async () => {
       useStudioStore.getState().saveEntity(
         makeEntity({ id: 'e-solar', name: 'Solar Panel', description: 'solar energy technology' }),

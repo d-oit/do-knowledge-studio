@@ -67,12 +67,21 @@ const RECENT_LIMIT = 6
 
 
 /** Type badge + name + description block inside a RecentItem. */
-const RecentItemBody = ({ entity, meta }: { entity: Entity; meta: EntityTypeMeta }) => (
+const RecentItemBody = ({
+  entity,
+  meta,
+  time,
+}: {
+  entity: Entity
+  meta: EntityTypeMeta
+  time: string
+}) => (
   <div className="min-w-0 flex-1">
-    <div className="flex items-center gap-2">
-      <span className="truncate text-body font-semibold text-ink group-hover:text-saffron-deep">
-        {entity.name}
-      </span>
+    <span className="line-clamp-2 break-words text-body font-semibold text-ink group-hover:text-saffron-deep">
+      {entity.name}
+    </span>
+    <p className="mt-0.5 truncate text-label-lg text-ink-mute">{entity.description}</p>
+    <div className="mt-1 flex items-center gap-2">
       <span
         className={cn(
           'shrink-0 rounded px-1.5 py-0 text-badge font-semibold uppercase tracking-wide',
@@ -82,10 +91,11 @@ const RecentItemBody = ({ entity, meta }: { entity: Entity; meta: EntityTypeMeta
       >
         {meta.label}
       </span>
+      <span className="flex shrink-0 items-center gap-1 text-label text-ink-faint">
+        <Clock className="h-3 w-3" />
+        {time}
+      </span>
     </div>
-    <p className="truncate text-label-lg text-ink-mute">
-      {entity.description}
-    </p>
   </div>
 )
 
@@ -96,22 +106,22 @@ const RecentItem = ({ entity, onOpen }: { entity: Entity; onOpen: () => void }) 
     <li>
       <button
         onClick={onOpen}
-        className="group flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-saffron-soft/30 focus-ring"
+        className="group flex w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-saffron-soft/30 focus-ring"
       >
         <span
           className={cn(
-            'flex h-8 w-8 shrink-0 items-center justify-center rounded-md',
+            'mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md',
             meta.bg,
             meta.text,
           )}
         >
           <EntityIcon type={entity.type} className="h-4 w-4" />
         </span>
-        <RecentItemBody entity={entity} meta={meta} />
-        <span className="flex shrink-0 items-center gap-1 text-label text-ink-faint">
-          <Clock className="h-3 w-3" />
-          {formatRelativeTime(entity.updatedAt)}
-        </span>
+        <RecentItemBody
+          entity={entity}
+          meta={meta}
+          time={formatRelativeTime(entity.updatedAt)}
+        />
       </button>
     </li>
   )
