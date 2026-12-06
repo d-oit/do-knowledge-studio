@@ -17,6 +17,7 @@ import {
   Search,
   CornerDownLeft,
   GraduationCap,
+  CalendarDays,
 } from 'lucide-react'
 import { useStudioStore } from '@/lib/studio/store'
 import { exportLibraryJson } from '@/components/studio/views/export-library-json'
@@ -62,6 +63,7 @@ export const CommandPalette = ({ onEntitySelect }: CommandPaletteProps) => {
   const setCommandOpen = useStudioStore((s) => s.setCommandOpen)
   const setView = useStudioStore((s) => s.setView)
   const startNew = useStudioStore((s) => s.startNew)
+  const openDailyNote = useStudioStore((s) => s.openDailyNote)
   const entities = useStudioStore((s) => s.entities)
   // The JSON export command needs the same payload the export view sends, so it
   // reads the corpus here and hands it to the shared serializer.
@@ -132,6 +134,19 @@ export const CommandPalette = ({ onEntitySelect }: CommandPaletteProps) => {
       // query to the editor is what stops the palette throwing it away
       // (ADR 017's recorded follow-up).
       startNew(query.trim())
+      close()
+    },
+    group: translate('palette.group.create'),
+  }
+
+  /** Opens (or creates) the note for today. */
+  const dailyNoteItem: CmdItem = {
+    id: 'create-daily-note',
+    label: translate('palette.dailyNote.label'),
+    hint: translate('palette.dailyNote.hint'),
+    icon: CalendarDays,
+    onSelect: () => {
+      openDailyNote()
       close()
     },
     group: translate('palette.group.create'),
@@ -208,6 +223,7 @@ export const CommandPalette = ({ onEntitySelect }: CommandPaletteProps) => {
   const allItems = [
     ...navItems.filter(matchesQuery),
     createItem,
+    dailyNoteItem,
     ...actionItems.filter(matchesQuery),
     ...libItems,
   ]

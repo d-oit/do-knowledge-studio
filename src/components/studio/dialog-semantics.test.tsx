@@ -72,6 +72,7 @@ vi.mock('lucide-react', () => {
     Search: Icon,
     CornerDownLeft: Icon,
     GraduationCap: Icon,
+    CalendarDays: Icon,
   }
 })
 
@@ -81,6 +82,7 @@ const mockState: Record<string, unknown> = {
   setCommandOpen: vi.fn(),
   setView: vi.fn(),
   startNew: vi.fn(),
+  openDailyNote: vi.fn(),
   entities: [],
   startEdit: vi.fn(),
 }

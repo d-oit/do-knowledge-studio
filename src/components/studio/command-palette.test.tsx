@@ -63,6 +63,7 @@ vi.mock('lucide-react', () => {
     Search: Icon,
     CornerDownLeft: Icon,
     GraduationCap: Icon,
+    CalendarDays: Icon,
   }
 })
 
@@ -223,7 +224,8 @@ describe('CommandPalette', () => {
     commandOpen = true
     render(<CommandPalette {...defaultProps} />)
     // 9 nav + 1 create + 3 actions (incl. replay-tour) + 2 entities = 15
-    expect(screen.getByText('15 results')).toBeDefined()
+    // 16 = 12 nav/action commands + create entity + today's note + 2 library hits.
+    expect(screen.getByText('16 results')).toBeDefined()
   })
 
   it('shows keyboard shortcut hints', () => {

@@ -58,7 +58,7 @@ describe('Studio Store branch coverage', () => {
       expect(content).toContain('sunlight into electricity')
       expect(content).toContain('Solar Inverter')
       expect(content).toContain('alternating current')
-      expect(content).not.toContain('Solar Panel** — Solar Panel.')
+      expect(content).not.toContain('**Solar Panel**\n\nSolar Panel')
       expect(content).toContain('Open a citation')
     })
 
@@ -75,6 +75,21 @@ describe('Studio Store branch coverage', () => {
       expect(useStudioStore.getState().chat[1].content).toContain(
         'None of these directly answer the question',
       )
+    })
+
+    it('does not quote a description the editor derived from the content', async () => {
+      const content = '# Derived heading\n\nDerived paragraph body.'
+      useStudioStore.getState().saveEntity(
+        makeEntity({
+          id: 'e-derived',
+          name: 'Derived Note',
+          description: 'Derived heading\n\nDerived paragraph body.',
+          content,
+        }),
+      )
+      await useStudioStore.getState().sendMessage('derived')
+      const reply = useStudioStore.getState().chat[1].content
+      expect(reply.match(/Derived paragraph body\./g)).toHaveLength(1)
     })
 
     it('maps entity results to citations via id/name fallbacks', async () => {

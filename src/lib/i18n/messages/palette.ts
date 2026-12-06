@@ -43,6 +43,10 @@ const messages = {
   'palette.create.label': 'Create new entity',
   /** Create action hint. */
   'palette.create.hint': 'Opens the Editor',
+  /** Daily-note command label. */
+  'palette.dailyNote.label': "Open today's note",
+  /** Daily-note command hint — the note is created on first use. */
+  'palette.dailyNote.hint': 'Created the first time you open it',
   /** Immediate JSON export command label. */
   'palette.export.label': 'Export library as JSON',
   /** Immediate JSON export command hint. */

@@ -30,6 +30,7 @@ vi.mock('lucide-react', () => {
     Clock: Icon,
     Sparkles: Icon,
     LayoutDashboard: Icon,
+    CalendarDays: Icon,
   }
 })
 
@@ -85,6 +86,9 @@ vi.mock('@/lib/studio/store', () => ({
       setView: mockSetView,
       startNew: mockStartNew,
       startEdit: mockStartEdit,
+      openDailyNote: vi.fn(),
+      recordClaimReview: vi.fn(),
+      claims: [],
       entities: currentEntities,
     }),
   useStats: () => currentStats,

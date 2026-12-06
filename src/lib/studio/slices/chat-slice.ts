@@ -26,9 +26,9 @@ const CHAT_RESULT_LIMIT = 5
 /** Results quoted in a local answer; the rest stay available as citations. */
 const MAX_ANSWER_SOURCES = 3
 /** Longest excerpt quoted for one source, in characters. */
-const MAX_EXCERPT_CHARS = 220
-/** Sentences shorter than this are headings or pronoun fragments, not answers. */
-const MIN_EXCERPT_CHARS = 24
+const MAX_EXCERPT_CHARS = 280
+/** Blank-line separator between Markdown blocks. */
+const MARKDOWN_BLOCK_GAP = /\n{2,}/
 
 /** Intent words that matching them would not make an excerpt more relevant. */
 const QUERY_STOPWORDS = new Set([
@@ -71,23 +71,37 @@ const queryTerms = (query: string): string[] =>
   [...new Set(query.toLowerCase().split(/[^\p{L}\p{N}]+/u))]
     .filter((term) => term.length > 1 && !QUERY_STOPWORDS.has(term))
 
-/** Removes markup so excerpts read as prose in a chat bubble. */
-const plainText = (text: string): string =>
-  text.replace(/<[^>]*>/g, ' ').replace(/[#*_`>]/g, ' ').replace(/\s+/g, ' ').trim()
+/** Markdown blocks, kept verbatim so formatting survives into the chat bubble. */
+const blocksOf = (text: string): string[] =>
+  text
+    .split(MARKDOWN_BLOCK_GAP)
+    .map((block) => block.trim())
+    .filter((block) => block.length > 0)
 
-/** Splits prose into sentences long enough to quote. */
-const sentencesOf = (text: string): string[] =>
-  plainText(text)
-    .split(/(?<=[.!?])\s+/)
-    .map((sentence) => sentence.trim())
-    .filter((sentence) => sentence.length >= MIN_EXCERPT_CHARS)
-
-const truncateExcerpt = (text: string): string => {
-  if (text.length <= MAX_EXCERPT_CHARS) return text
-  const cut = text.slice(0, MAX_EXCERPT_CHARS)
-  const boundary = cut.lastIndexOf(' ')
-  return `${cut.slice(0, boundary > 0 ? boundary : MAX_EXCERPT_CHARS).trimEnd()}…`
+/** Number of query terms a block contains. */
+const blockScore = (block: string, terms: string[]): number => {
+  const lower = block.toLowerCase()
+  return terms.reduce((total, term) => (lower.includes(term) ? total + 1 : total), 0)
 }
+
+/** Drops a first line that only repeats the source name shown above it. */
+const withoutRepeatedTitle = (text: string, name: string): string => {
+  const title = name.trim().toLowerCase()
+  if (title === '') return text
+  const [first = '', ...rest] = text.split('\n')
+  const plainFirst = first
+    .replace(/^[#>\s-]+/, '')
+    .replace(/[*_`]/g, '')
+    .trim()
+    .toLowerCase()
+  if (plainFirst !== title) return text
+  const remainder = rest.join('\n').trim()
+  return remainder.length > 0 ? remainder : text
+}
+
+/** Markup-free lowercase text, for detecting duplicated prose. */
+const normalizeProse = (text: string): string =>
+  text.replace(/[#*_`>]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase()
 
 interface AnswerExcerpt {
   name: string
@@ -96,36 +110,42 @@ interface AnswerExcerpt {
   matched: boolean
 }
 
-/** Picks the sentence that best covers the question, preferring earlier text. */
-const bestExcerpt = (
+/**
+ * A contiguous Markdown window starting at the block that best matches the
+ * question. Blocks are never flattened: headings, quotes, and lists are what
+ * make a note readable in chat, so the excerpt keeps its structure and is only
+ * bounded by length.
+ */
+const markdownExcerpt = (
   text: string,
   terms: string[],
   name: string,
 ): { excerpt: string; matched: boolean } | null => {
-  // Entity text starts with its own title, which would otherwise be quoted
-  // immediately after the bolded name and repeat it.
-  const title = plainText(name).toLowerCase()
-  const sentences = sentencesOf(text).filter(
-    (sentence) => plainText(sentence).replace(/[.!?]$/, '').toLowerCase() !== title,
-  )
-  if (sentences.length === 0) return null
-  let best = sentences[0]
+  const blocks = blocksOf(text)
+  if (blocks.length === 0) return null
+  let start = 0
   let bestScore = 0
-  for (const sentence of sentences) {
-    const lower = sentence.toLowerCase()
-    const score = terms.reduce((total, term) => (lower.includes(term) ? total + 1 : total), 0)
+  blocks.forEach((block, index) => {
+    const score = blockScore(block, terms)
     if (score > bestScore) {
-      best = sentence
       bestScore = score
+      start = index
     }
+  })
+  const chunks: string[] = []
+  let length = 0
+  for (let index = start; index < blocks.length; index += 1) {
+    const block = blocks[index] ?? ''
+    if (length > 0 && length + block.length > MAX_EXCERPT_CHARS) break
+    chunks.push(block)
+    length += block.length + 2
   }
-  // The stored text often repeats the title at the start of the first
-  // sentence; the reply already bolds the name immediately before it.
-  const withoutTitle = best.toLowerCase().startsWith(title)
-    ? best.slice(title.length).replace(/^[\s\-–—:.]+/, '')
-    : best
+  const excerpt = withoutRepeatedTitle(chunks.join('\n\n'), name)
   return {
-    excerpt: truncateExcerpt(withoutTitle.length > 0 ? withoutTitle : best),
+    excerpt:
+      excerpt.length > MAX_EXCERPT_CHARS
+        ? `${excerpt.slice(0, MAX_EXCERPT_CHARS).trimEnd()}…`
+        : excerpt,
     matched: bestScore > 0,
   }
 }
@@ -140,12 +160,17 @@ const resultText = (
     const claim = claimsById.get(result.id)
     return claim === undefined
       ? result.snippet
-      : [claim.statement, claim.evidence, claim.source].filter(Boolean).join(' ')
+      : [claim.statement, claim.evidence, claim.source].filter(Boolean).join('\n\n')
   }
   const entity = entitiesById.get(result.id)
-  return entity === undefined
-    ? result.snippet
-    : [entity.name, entity.description, entity.content].filter(Boolean).join(' ')
+  if (entity === undefined) return result.snippet
+  const description = entity.description.trim()
+  const content = entity.content.trim()
+  // The editor derives a description from the content when the author leaves
+  // it blank, so quoting both would repeat the same passage twice.
+  const descriptionIsDerived =
+    description !== '' && normalizeProse(content).includes(normalizeProse(description))
+  return [descriptionIsDerived ? '' : description, content].filter(Boolean).join('\n\n')
 }
 
 /** One quote per cited entity, so several claims cannot crowd out other sources. */
@@ -164,7 +189,7 @@ const answerExcerpts = (
     const sourceKey = result.entityId ?? result.id
     if (seen.has(sourceKey)) continue
     const name = result.entityName ?? result.name
-    const best = bestExcerpt(resultText(result, entitiesById, claimsById), terms, name)
+    const best = markdownExcerpt(resultText(result, entitiesById, claimsById), terms, name)
     if (best === null) continue
     seen.add(sourceKey)
     excerpts.push({ name, ...best })
@@ -198,7 +223,7 @@ const buildLocalChatReply = (
         : excerpts.length > 0
           ? [
               `Based on ${count} in your library:`,
-              ...excerpts.map((entry) => `- **${entry.name}** — ${entry.excerpt}`),
+              ...excerpts.map((entry) => `**${entry.name}**\n\n${entry.excerpt}`),
               excerpts.some((entry) => entry.matched)
                 ? 'Open a citation to read the full source.'
                 : 'None of these directly answer the question. Open a source, or rephrase with terms from your notes.',
