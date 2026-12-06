@@ -7,6 +7,7 @@
  * temporal dead zone whenever the slice is the entry module.
  */
 import type { Claim, Entity, ViewId, ChatMessage, AnyEntityType } from './types'
+import type { ClaimReviewOutcome } from './claim-review'
 import type { SynthesisProposal } from '@/lib/synthesis/types'
 import type { SavedGraphView } from './graph-views'
 import type { ValidatedGraph, ValidatedMindMap, ValidatedLink, ValidatedTag } from './schema'
@@ -28,6 +29,8 @@ export interface StudioState {
   // Navigation
   currentView: ViewId
   setView: (v: ViewId) => void
+  /** Opens (creating on first use) the note for the given calendar day. */
+  openDailyNote: (now?: Date) => void
   commandOpen: boolean
   setCommandOpen: (open: boolean) => void
   shortcutsOpen: boolean
@@ -75,6 +78,8 @@ export interface StudioState {
   /** Atomically add several claims under a single history snapshot. */
   addClaims: (claims: Omit<Claim, 'id'>[]) => void
   updateClaim: (id: string, updates: Partial<Omit<Claim, 'id' | 'entityId'>>) => void
+  /** Records a review decision and reschedules the claim's next review. */
+  recordClaimReview: (id: string, outcome: ClaimReviewOutcome) => void
   deleteClaim: (id: string) => void
 
   // Synthesis inbox (#1057). Proposals are reviewed records, never corpus

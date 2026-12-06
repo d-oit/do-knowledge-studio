@@ -2,6 +2,7 @@
 
 import { useMemo, useCallback, useEffect, useState } from 'react'
 import { useStudioStore, useStats } from '@/lib/studio/store'
+import { ClaimReviewPanel } from './claim-review-panel'
 import type { Entity } from '@/lib/studio/types'
 import { getEntityTypeMeta, type EntityTypeMeta } from '@/lib/studio/entity-types'
 import {
@@ -13,6 +14,7 @@ import {
   Clock,
   Sparkles,
   LayoutDashboard,
+  CalendarDays,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { EntityIcon } from '../entity-type-icon'
@@ -157,6 +159,7 @@ export const HomeView = () => {
   const setView = useStudioStore((s) => s.setView)
   const startNew = useStudioStore((s) => s.startNew)
   const startEdit = useStudioStore((s) => s.startEdit)
+  const openDailyNote = useStudioStore((s) => s.openDailyNote)
   const entities = useStudioStore((s) => s.entities)
   const stats = useStats()
 
@@ -209,6 +212,13 @@ export const HomeView = () => {
           {today}
         </p>
         <div className="flex flex-wrap gap-2">
+          <button
+            onClick={() => { openDailyNote() }}
+            className="flex min-h-touch items-center gap-1.5 rounded-md border border-border bg-background px-4 text-body-sm font-medium text-ink-soft transition-colors hover:border-saffron/40 hover:text-ink focus-ring"
+          >
+            <CalendarDays className="h-4 w-4 text-saffron" />
+            Today&rsquo;s note
+          </button>
           <button
             onClick={() => { startNew() }}
             className="flex min-h-touch items-center gap-1.5 rounded-md bg-primary px-4 text-body-sm font-semibold text-primary-foreground shadow-sm transition-all hover:opacity-90 press-scale focus-ring"
@@ -290,6 +300,9 @@ export const HomeView = () => {
           onClick={() => setView('graph')}
         />
       </section>
+
+      {/* 3. Claim review queue (renders only when something is due) */}
+      <ClaimReviewPanel />
 
       {/* 4. Type breakdown */}
       {stats.total > 0 && (

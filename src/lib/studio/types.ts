@@ -59,6 +59,10 @@ export interface Claim {
   updatedAt?: string
   version?: number
   editHistory?: { statement: string; editedAt: string }[]
+  /** When the claim was last explicitly reviewed, if ever. */
+  lastReviewedAt?: string
+  /** Consecutive successful verifications, driving the review interval. */
+  consecutiveVerifications?: number
 }
 
 /** Single message in the AI chat conversation. */

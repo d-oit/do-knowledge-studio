@@ -38,6 +38,7 @@ vi.mock('lucide-react', () => {
     Mic: Icon,
     Inbox: Icon,
     Sparkles: Icon,
+    LayoutTemplate: Icon,
     Square: Icon,
   }
 })

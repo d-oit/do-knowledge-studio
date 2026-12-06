@@ -79,6 +79,8 @@ export const ClaimSchema = z.object({
     statement: z.string(),
     editedAt: z.string(),
   })).default([]),
+  lastReviewedAt: z.string().optional(),
+  consecutiveVerifications: z.number().int().min(0).optional(),
 })
 
 /** Zod schema validating a node in the knowledge graph export. */

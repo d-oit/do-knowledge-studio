@@ -9,6 +9,12 @@ import { z } from 'zod'
 /** Interval (days) between claim reviews per consecutive verification. */
 export const REVIEW_INTERVALS_DAYS = [1, 3, 7, 14, 30] as const
 
+/** Tag applied to the note created for a calendar day. */
+export const DAILY_NOTE_TAG = 'daily'
+
+/** Section scaffold a fresh daily note starts from. */
+export const DAILY_NOTE_BODY = '## Notes\n\n## Decisions\n\n## Open questions\n'
+
 /** Claims untouched for this long become due even when verified. */
 export const REVIEW_STALE_AFTER_DAYS = 30
 

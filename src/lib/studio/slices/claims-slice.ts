@@ -9,9 +9,13 @@
 import type { Claim } from '../types'
 import type { StudioState } from '../store-types'
 import type { StudioSlice } from './slice-types'
+import { applyReviewOutcome, type ClaimReviewOutcome } from '../claim-review'
 
 /** Keys owned by the claim CRUD slice. */
-export type ClaimsSlice = Pick<StudioState, 'addClaim' | 'addClaims' | 'updateClaim' | 'deleteClaim'>
+export type ClaimsSlice = Pick<
+  StudioState,
+  'addClaim' | 'addClaims' | 'updateClaim' | 'recordClaimReview' | 'deleteClaim'
+>
 
 /** Generates a new UUID for entities, claims, and chat messages. */
 export const generateId = (): string => crypto.randomUUID()
@@ -65,6 +69,14 @@ export const createClaimsSlice: StudioSlice<ClaimsSlice> = (set, get) => ({
       claims: state.claims.map((claim) => (claim.id === id ? applyClaimUpdate(claim, updates) : claim)),
     }))
     get().pushHistory()
+  },
+
+  recordClaimReview: (id, outcome: ClaimReviewOutcome) => {
+    const claim = get().claims.find((candidate) => candidate.id === id)
+    if (claim === undefined) return
+    // Routed through updateClaim so a review is one undoable step with the
+    // same version/updatedAt bookkeeping as any other claim edit.
+    get().updateClaim(id, applyReviewOutcome(claim, outcome, new Date().toISOString()))
   },
 
   deleteClaim: (id) => {

@@ -1,7 +1,7 @@
 # Plan 242 — Product improvements and new features
 
 - **Date:** 2026-12-05
-- **Status:** Analysis complete; Wave 0 implemented and verified 2026-12-06
+- **Status:** Analysis complete; Wave 0 and Wave 1 implemented and verified 2026-12-06
 - **Goal:** Choose the next product work from observed UX gaps, unfinished capabilities, and local-first differentiation rather than add more disconnected views.
 
 ## Evidence and scope
@@ -34,18 +34,27 @@ These are the best first features because substantial domain logic already exist
 
 ### Daily notes and entity templates
 
-- `src/lib/studio/daily-notes.ts:19-67` defines templates and stable daily-note IDs/titles, but production references stop at that module.
-- Add **Today** to Home and the command palette, an atomic get-or-create store action, and a template picker in Editor.
-- Resolve same-note concurrency across tabs and preserve random IDs for ordinary entities. Add only the persisted fields the workflows need.
-- **Exit:** create/reopen today's note across reloads and two tabs, instantiate a template without overwriting edits, import/export it, and complete the flow offline at mobile width.
+| Item | Status | Implementation |
+|---|---|---|
+| Today's note | **Done** | `src/lib/studio/slices/daily-slice.ts` adds `openDailyNote`, a get-or-create path keyed on the existing `daily-YYYY-MM-DD` identity, committed through `commitEntities` so creation is undoable and revision-recorded. Entry points: a **Today's note** button on Home and an *Open today's note* command in the palette. Browser: created once with the correct title and section scaffold; a second visit reopened the same entity. |
+| Entity templates | **Done** | `src/lib/studio/entity-templates.ts` ships four presets (research note, meeting note, decision record, project brief) and `applyTemplateToDraft`, which fills only blank fields, merges tags case-insensitively, and changes the entity type only for a new draft. The picker is mounted in the editor for new entities. Browser: applying *Research note* filled description, body, and tag; typing a draft and then applying *Meeting note* kept the typed content and merged the new tag. |
 
 ### Claim review queue
 
-- `src/lib/studio/daily-notes.ts:72-85` already implements review intervals and due dates, but no view or store action consumes them; `ClaimSchema` has no review-state fields.
-- Add a Library filter and focused review queue for due, stale, unverified, and conflicting claims. Record review outcomes with additive, optional schema fields and source-linked verification.
-- **Exit:** a due-claim fixture moves through the expected intervals after verify/reject actions, survives reload/export/restore, and never silently changes trust status.
+- **Done.** `src/lib/studio/claim-review.ts` turns stored claims into review states and builds a due queue ordered disputes → unverified → verified, then by confidence. `recordClaimReview` routes through `updateClaim`, so a review is one undoable step with normal version bookkeeping.
+- Persistence stays additive and optional: `Claim.lastReviewedAt?` and `Claim.consecutiveVerifications?`, both `.optional()` in `ClaimSchema` so hydration, export, and backup round-trips are unchanged (a `.default(0)` was rejected for exactly that reason).
+- A **Review queue** section on Home lists the first three due claims with inline Verify/Dispute actions and expands to all. It renders nothing when the queue is empty.
+- Verifying advances the interval (`1 → 3 → 7 → 14 → 30` days, capped); disputing resets it so the claim returns immediately. Confidence is never rewritten by a review.
+- **Browser:** the seed library showed 5 due claims; verifying a disputed claim moved the count to 4.
 
 **Why first:** these features create repeat usage and strengthen DKS's claim/provenance model without a backend or a new greenfield subsystem.
+
+### Wave 1 verification (2026-12-06)
+
+- `pnpm run test` (unit and workspace suites) and `pnpm run typecheck`, `pnpm run lint`, `pnpm run build`, `pnpm run docs:check`, and configured Markdown lint pass.
+- Playwright, Chromium, 50 specs covering Home, editor, CRUD, chat Markdown, chat a11y, command palette, and keyboard navigation: all pass.
+- The first E2E attempt on the Wave 0 PR failed `e2e/chat-markdown.spec.ts` because flattening excerpts to plain prose removed the Markdown structure the chat renders. Excerpts are now contiguous Markdown blocks (headings, quotes, lists preserved), and a derived description that duplicates the content is no longer quoted twice.
+- Not covered: cross-tab daily-note creation is deterministic by id but not exercised in a two-tab E2E.
 
 ## Wave 2 — Retrieval that reduces manual filing
 

@@ -19,6 +19,9 @@ import { SynthesisInboxPanel } from './synthesis-inbox-panel'
 import { EntityRevisionsPanel } from './editor-revisions-panel'
 import { useRestoreEntityRevision } from './use-restore-entity-revision'
 import { EditorHeader, EditorTags } from './editor-helpers'
+import { EditorTemplatePicker } from './editor-template-picker'
+import type { EntityTemplatePreset } from '@/lib/studio/entity-templates'
+import { applyTemplateToDraft } from '@/lib/studio/entity-templates'
 import { removeDraft } from '@/lib/editor'
 import { applyMentionBacklinks, extractMentionLinks, findMentionTokens } from '@/lib/editor/mention'
 import { buildEditorEntity } from './editor-entity-builder'
@@ -320,6 +323,26 @@ export const EditorView = () => {
     setShowDiscardConfirm(false)
   }
 
+  /**
+   * Templates only fill fields this draft has left empty, so applying one
+   * after typing never replaces the user's text. The preset's type is applied
+   * only to a brand-new entity, never to an existing note.
+   */
+  const applyTemplate = useCallback(
+    (preset: EntityTemplatePreset) => {
+      const next = applyTemplateToDraft(
+        { description, content, tags, type },
+        preset,
+        { applyType: editing === null },
+      )
+      setDescription(next.description)
+      setContent(next.content)
+      setTags(next.tags)
+      setType(next.type)
+    },
+    [description, content, tags, type, editing],
+  )
+
   useEditorKeyboardShortcuts({ handleFormat, handleSave })
 
   return (
@@ -347,6 +370,8 @@ export const EditorView = () => {
         onToggleTypeMenu={() => { setShowTypeMenu(!showTypeMenu) }}
         onSelectType={(t) => { setType(t); setShowTypeMenu(false) }}
       />
+
+      {!editing && <EditorTemplatePicker onApply={applyTemplate} />}
 
       <EditorToolbar
         showAdvanced={showAdvanced}

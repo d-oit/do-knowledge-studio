@@ -37,6 +37,7 @@ import { createHistorySlice } from './slices/history-slice'
 import { createChatSlice } from './slices/chat-slice'
 import { createDataSlice } from './slices/data-slice'
 import { createGraphViewsSlice } from './slices/graph-views-slice'
+import { createDailySlice } from './slices/daily-slice'
 import { createUiSlice } from './slices/ui-slice'
 import { snapshotCorpus } from './history-snapshot'
 import { logger } from '@/lib/logging/logger'
@@ -124,6 +125,7 @@ export const useStudioStore = create<StudioState>()(
       ...createUiSlice(set, get),
       ...createEntitiesSlice(set, get),
       ...createClaimsSlice(set, get),
+      ...createDailySlice(set, get),
       ...createProposalsSlice(set, get),
       ...createHistorySlice(set, get),
       ...createChatSlice(set, get),
