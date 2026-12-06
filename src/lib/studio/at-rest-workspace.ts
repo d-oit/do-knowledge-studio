@@ -294,6 +294,13 @@ const enableWorkspaceEncryptionUnderLock = async (
       throw new Error('the browser refused to store the encryption settings')
     }
     await clearPlaintextSideSurfaces()
+    // A snapshot written before the flag was set still holds corpus text in
+    // the clear; the cache module also refuses to read or write one from now on.
+    await import('@/lib/search/semantic-cache')
+      .then((module) => module.clearSemanticCache())
+      .catch((error: unknown) =>
+        log.warn('The plaintext semantic cache could not be cleared on enable', { error }),
+      )
     return { result: { ok: true }, keepMarker: false }
   } catch (error) {
     log.error('Enabling workspace encryption failed; rolling back', { error })

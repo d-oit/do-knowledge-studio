@@ -49,6 +49,30 @@ describe('ChatView', () => {
     expect(screen.getByText('Ask your library')).toBeDefined()
   })
 
+  it('scrolls only the transcript instead of every scrollable ancestor', () => {
+    const scrollTo = vi.fn()
+    const scrollIntoView = vi.fn()
+    Object.defineProperty(HTMLElement.prototype, 'scrollTo', {
+      configurable: true,
+      value: scrollTo,
+    })
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      value: scrollIntoView,
+    })
+    try {
+      render(<ChatView />)
+      expect(scrollTo).toHaveBeenCalledWith(
+        expect.objectContaining({ top: expect.any(Number) }),
+      )
+      // scrollIntoView moved the sidebar and page heading out of view.
+      expect(scrollIntoView).not.toHaveBeenCalled()
+    } finally {
+      delete (HTMLElement.prototype as { scrollTo?: unknown }).scrollTo
+      delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView
+    }
+  })
+
   it('explains local capabilities in the empty state', () => {
     render(<ChatView />)
     expect(screen.getByText('What you can ask')).toBeDefined()

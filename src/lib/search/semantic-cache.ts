@@ -7,6 +7,7 @@
  * vector can therefore never answer a search.
  */
 import { logger } from '@/lib/logging/logger'
+import { isAtRestEncryptionEnabled } from '@/lib/studio/at-rest-session'
 
 /** Subsystem tag for semantic-cache logs. */
 const log = logger.child({ area: 'search' })
@@ -113,6 +114,13 @@ export const loadSemanticCache = async (expected: {
   modelFingerprint: string
   corpusDigest: string
 }): Promise<CachedVectorSnapshot | null> => {
+  // The snapshot carries every document's full text in the clear. While the
+  // workspace is encrypted, a persistent plaintext copy would defeat the
+  // feature, so discard one left behind by an earlier unencrypted session.
+  if (isAtRestEncryptionEnabled()) {
+    await clearSemanticCache()
+    return null
+  }
   try {
     const value = await runTransaction('readonly', (store) => store.get(SEMANTIC_CACHE_RECORD_KEY))
     if (!isCacheRecord(value)) {
@@ -140,6 +148,12 @@ export const saveSemanticCache = async (
   metadata: Omit<SemanticCacheMetadata, 'formatVersion' | 'savedAt'>,
   snapshot: CachedVectorSnapshot,
 ): Promise<void> => {
+  // Rebuild per session instead of persisting plaintext corpus text: see
+  // ADR 048's derived-cache exception.
+  if (isAtRestEncryptionEnabled()) {
+    await clearSemanticCache()
+    return
+  }
   const record: SemanticCacheRecord = {
     formatVersion: SEMANTIC_CACHE_FORMAT_VERSION,
     ...metadata,

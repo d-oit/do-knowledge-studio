@@ -1,6 +1,6 @@
 # Plans Index
 
-**Updated**: 2026-12-04
+**Updated**: 2026-12-05
 **Method**: GOAP (Goal-Oriented Action Planning) with ADRs
 
 Plan records are filed as `plans/NNN-slug.md`, where `NNN` is the plan number used
@@ -11,6 +11,14 @@ merged as a squash is cited by its squash commit, because the branch commits it
 carried no longer exist.
 
 ## Active work
+
+### Plan 242 — Product improvements and features (2026-12-05)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| Analysis | Audit live desktop/mobile workflows and unwired domain modules | Done | [Plan 242](242-product-improvements-and-features-2026-12-05.md) records observed UX defects and prioritized opportunities |
+| 0 | Contain chat scrolling, fix mobile recent-work titles, improve local answers, and stop persisting plaintext semantic caches while encrypted | Done | Transcript-only scroll and one active nav item verified in the browser; title width 41–81 px → 264 px at 390 px; answers quote up to three sources; cache refuses reads/writes under encryption. Unit suites, typecheck, and lint pass |
+| 1–3 | Daily notes/templates + claim review; aliases/related retrieval + library health; structured types or attachments | Proposed | Sequence and architecture/data-safety dependencies recorded |
 
 ### Plan 241 — Saved-searches ADR (2026-12-04)
 
