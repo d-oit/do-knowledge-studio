@@ -3,6 +3,7 @@
 import { useMemo, useCallback, useEffect, useState } from 'react'
 import { useStudioStore, useStats } from '@/lib/studio/store'
 import { ClaimReviewPanel } from './claim-review-panel'
+import { LibraryHealthPanel } from './library-health-panel'
 import type { Entity } from '@/lib/studio/types'
 import { getEntityTypeMeta, type EntityTypeMeta } from '@/lib/studio/entity-types'
 import {
@@ -304,7 +305,10 @@ export const HomeView = () => {
       {/* 3. Claim review queue (renders only when something is due) */}
       <ClaimReviewPanel />
 
-      {/* 4. Type breakdown */}
+      {/* 4. Integrity and duplicate findings (renders only when there are any) */}
+      <LibraryHealthPanel />
+
+      {/* 5. Type breakdown */}
       {stats.total > 0 && (
         <section className="mb-8">
           <h2 className="mb-3 font-serif text-lg font-semibold text-ink">By type</h2>

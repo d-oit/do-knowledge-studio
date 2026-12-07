@@ -21,6 +21,12 @@ vi.mock('lucide-react', () => {
     Sparkles: Icon,
     LayoutDashboard: Icon,
     CalendarDays: Icon,
+    ShieldAlert: Icon,
+    Merge: Icon,
+    ChevronDown: Icon,
+    ChevronUp: Icon,
+    Plus: Icon,
+    X: Icon,
   }
 })
 
@@ -56,6 +62,7 @@ vi.mock('@/lib/studio/store', () => ({
       startEdit: vi.fn(),
       openDailyNote: vi.fn(),
       recordClaimReview: vi.fn(),
+      mergeEntities: vi.fn(),
       claims: [],
       entities: mockEntities,
     }),

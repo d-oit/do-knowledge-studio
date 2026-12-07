@@ -20,8 +20,7 @@ import { EntityRevisionsPanel } from './editor-revisions-panel'
 import { useRestoreEntityRevision } from './use-restore-entity-revision'
 import { EditorHeader, EditorTags } from './editor-helpers'
 import { EditorTemplatePicker } from './editor-template-picker'
-import type { EntityTemplatePreset } from '@/lib/studio/entity-templates'
-import { applyTemplateToDraft } from '@/lib/studio/entity-templates'
+import { useEditorAliases, useTemplateApplier } from './use-editor-draft-fields'
 import { removeDraft } from '@/lib/editor'
 import { applyMentionBacklinks, extractMentionLinks, findMentionTokens } from '@/lib/editor/mention'
 import { buildEditorEntity } from './editor-entity-builder'
@@ -83,6 +82,7 @@ export const EditorView = () => {
   const [description, setDescription] = useState(editing?.description || '')
   const [sourceUrl, setSourceUrl] = useState(editing?.sourceUrl || '')
   const [tags, setTags] = useState<string[]>(editing?.tags || [])
+  const [aliases, setAliases] = useEditorAliases(editing)
   const [showAdvanced, setShowAdvanced] = useState(false)
   const [showTypeMenu, setShowTypeMenu] = useState(false)
 
@@ -94,6 +94,7 @@ export const EditorView = () => {
     setDescription,
     setSourceUrl,
     setTags,
+    setAliases,
   })
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false)
   const [renameOffer, setRenameOffer] = useState<{
@@ -113,12 +114,14 @@ export const EditorView = () => {
     type,
     sourceUrl,
     tags,
+    aliases,
     setName,
     setContent,
     setDescription,
     setType,
     setSourceUrl,
     setTags,
+    setAliases,
   })
 
   // A create command (command palette) hands its typed query over as
@@ -238,7 +241,7 @@ export const EditorView = () => {
     const entity = buildEditorEntity(
       entityId,
       editing,
-      { name, type, description, content: finalContent, sourceUrl, tags },
+      { name, type, description, content: finalContent, sourceUrl, tags, aliases },
       mentionLinks,
     )
     // Reciprocal backlinks + stale-backlink revocation, only touching
@@ -278,7 +281,7 @@ export const EditorView = () => {
       finishEditing()
       navigateToView('library')
     }
-  }, [name, type, description, content, sourceUrl, tags, editing, entities, commitEntities, finishEditing, navigateToView, draftIdRef, announce])
+  }, [name, type, description, content, sourceUrl, tags, aliases, editing, entities, commitEntities, finishEditing, navigateToView, draftIdRef, announce])
 
   const handleSave = useCallback(() => {
     if (!name.trim()) {
@@ -323,25 +326,19 @@ export const EditorView = () => {
     setShowDiscardConfirm(false)
   }
 
-  /**
-   * Templates only fill fields this draft has left empty, so applying one
-   * after typing never replaces the user's text. The preset's type is applied
-   * only to a brand-new entity, never to an existing note.
-   */
-  const applyTemplate = useCallback(
-    (preset: EntityTemplatePreset) => {
-      const next = applyTemplateToDraft(
-        { description, content, tags, type },
-        preset,
-        { applyType: editing === null },
-      )
-      setDescription(next.description)
-      setContent(next.content)
-      setTags(next.tags)
-      setType(next.type)
-    },
-    [description, content, tags, type, editing],
-  )
+  // Templates fill only blank fields, so applying one after typing never
+  // replaces the user's text.
+  const applyTemplate = useTemplateApplier({
+    description,
+    content,
+    tags,
+    type,
+    isNewEntity: editing === null,
+    setDescription,
+    setContent,
+    setTags,
+    setType,
+  })
 
   useEditorKeyboardShortcuts({ handleFormat, handleSave })
 
@@ -381,7 +378,12 @@ export const EditorView = () => {
       />
 
       {showAdvanced && (
-        <EditorAdvancedFields sourceUrl={sourceUrl} onSourceUrlChange={setSourceUrl} />
+        <EditorAdvancedFields
+          sourceUrl={sourceUrl}
+          onSourceUrlChange={setSourceUrl}
+          aliases={aliases}
+          onAliasesChange={setAliases}
+        />
       )}
 
       <EditorModeSelector editMode={editMode} onEditModeChange={setEditMode} />

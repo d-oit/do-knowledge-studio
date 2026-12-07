@@ -13,8 +13,9 @@ import {
   mergeMentionLinks,
 } from '@/lib/editor/mention'
 import { findUnlinkedMentions, linkFirstUnlinkedOccurrence } from '@/lib/editor/wikilinks'
+import { findRelatedEntities } from '@/lib/studio/related-entities'
 import type { Entity } from '@/lib/studio/types'
-import { ArrowLeft, ArrowRight, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Sparkles, type LucideIcon } from 'lucide-react'
 import { useCallback, useMemo, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { ConfirmDialog } from '@/components/studio/ui/shared-primitives'
@@ -186,6 +187,22 @@ const InspectorPanel = ({ onClose }: { onClose: () => void }) => {
   const entityIndex = useMemo(() => buildEntityIndex(entities), [entities])
   const backlinkIndex = useMemo(() => buildBacklinkIndex(entities), [entities])
   const entity = (selectedEntityId ? entityIndex.get(selectedEntityId) : undefined) || entities[0]
+  // Suggestion-only, computed from loaded data: never triggers a model load.
+  // Entities already shown under Connections or Referenced by are excluded —
+  // repeating a linked entity as a "suggestion" adds no information.
+  const related = useMemo(
+    () =>
+      entity
+        ? findRelatedEntities(entity, entities).filter(
+            (suggestion) =>
+              !entity.links.some((link) => link.targetId === suggestion.entity.id) &&
+              !backlinkIndex
+                .get(entity.id)
+                ?.some((backlink) => backlink.entity.id === suggestion.entity.id),
+          )
+        : [],
+    [entities, entity, backlinkIndex],
+  )
   const unlinked = useMemo(
     () => (entity ? findUnlinkedMentions(entities, entity.id) : []),
     [entities, entity],
@@ -312,6 +329,29 @@ const InspectorPanel = ({ onClose }: { onClose: () => void }) => {
                 }}
               />
             </div>
+          </div>
+        )}
+
+        {related.length > 0 && (
+          <div className="mt-5">
+            <h4 className="mb-2 flex items-center gap-1 text-caption font-semibold uppercase tracking-[0.14em] text-ink-faint">
+              <Sparkles className="h-3 w-3" />
+              Related
+            </h4>
+            <ul className="space-y-1">
+              {related.map(({ entity: candidate, reason }) => (
+                <EntityRow
+                  key={candidate.id}
+                  icon={Sparkles}
+                  name={candidate.name}
+                  relation={reason}
+                  onSelect={() => {
+                    selectEntity(candidate.id)
+                    announce(announceT('announce.entitySelected', candidate.name))
+                  }}
+                />
+              ))}
+            </ul>
           </div>
         )}
 

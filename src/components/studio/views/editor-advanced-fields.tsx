@@ -1,6 +1,7 @@
 'use client'
 
-import { ExternalLink } from 'lucide-react'
+import { useState } from 'react'
+import { ExternalLink, Plus, X } from 'lucide-react'
 
 /** Heading for the collapsed advanced-metadata group. */
 const ADVANCED_METADATA_TITLE = 'Metadata & source'
@@ -19,10 +20,26 @@ const ADVANCED_METADATA_DESCRIPTION =
 export const EditorAdvancedFields = ({
   sourceUrl,
   onSourceUrlChange,
+  aliases,
+  onAliasesChange,
 }: {
   sourceUrl: string
   onSourceUrlChange: (value: string) => void
-}) => (
+  aliases: string[]
+  onAliasesChange: (value: string[]) => void
+}) => {
+  const [aliasDraft, setAliasDraft] = useState('')
+
+  const addAlias = () => {
+    const next = aliasDraft.trim()
+    if (next === '') return
+    if (!aliases.some((alias) => alias.toLowerCase() === next.toLowerCase())) {
+      onAliasesChange([...aliases, next])
+    }
+    setAliasDraft('')
+  }
+
+  return (
   <div
     id="editor-advanced-fields"
     className="mb-4 space-y-3 rounded-lg border border-dashed border-border bg-muted/30 p-4"
@@ -55,5 +72,57 @@ export const EditorAdvancedFields = ({
         className="w-full rounded-md border border-border bg-background px-3 py-1.5 text-body-sm text-ink placeholder:text-ink-faint focus:border-saffron focus:outline-none focus:ring-1 focus:ring-saffron/30"
       />
     </div>
+    <div>
+      <label
+        htmlFor="entity-aliases"
+        className="mb-1 flex items-center gap-1.5 text-label font-semibold uppercase tracking-wide text-ink-faint"
+      >
+        Aliases
+      </label>
+      <p className="mb-1.5 text-caption text-ink-mute">
+        Other names this note goes by. Search finds it by any of them.
+      </p>
+      {aliases.length > 0 && (
+        <ul className="mb-2 flex flex-wrap gap-1.5">
+          {aliases.map((alias) => (
+            <li key={alias}>
+              <button
+                onClick={() => { onAliasesChange(aliases.filter((value) => value !== alias)) }}
+                aria-label={`Remove alias ${alias}`}
+                className="flex min-h-touch items-center gap-1 rounded-full bg-muted px-2.5 text-caption font-medium text-ink-mute transition-colors hover:text-ink focus-ring"
+              >
+                {alias}
+                <X className="h-3 w-3" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="flex gap-2">
+        <input
+          id="entity-aliases"
+          value={aliasDraft}
+          onChange={(e) => { setAliasDraft(e.target.value) }}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter') return
+            // The editor treats Enter as "add tag" elsewhere; keep this input
+            // from submitting the form with a half-typed alias.
+            e.preventDefault()
+            addAlias()
+          }}
+          placeholder="e.g. second brain"
+          className="min-w-0 flex-1 rounded-md border border-border bg-background px-3 py-1.5 text-body-sm text-ink placeholder:text-ink-faint focus:border-saffron focus:outline-none focus:ring-1 focus:ring-saffron/30"
+        />
+        <button
+          onClick={addAlias}
+          disabled={aliasDraft.trim() === ''}
+          className="flex min-h-touch items-center gap-1 rounded-md border border-border px-3 text-label-lg font-medium text-ink-soft transition-colors hover:border-saffron/40 hover:text-ink focus-ring disabled:opacity-50"
+        >
+          <Plus className="h-3.5 w-3.5" />
+          Add
+        </button>
+      </div>
+    </div>
   </div>
-)
+  )
+}

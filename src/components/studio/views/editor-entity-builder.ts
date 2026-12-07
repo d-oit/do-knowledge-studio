@@ -16,6 +16,8 @@ export interface EditorEntityInput {
   content: string
   sourceUrl: string
   tags: string[]
+  /** Alternate names, indexed by search and mention resolution. */
+  aliases?: string[]
 }
 
 /**
@@ -39,6 +41,9 @@ export const buildEditorEntity = (
     content: input.content,
     sourceUrl: input.sourceUrl.trim() || undefined,
     tags: input.tags,
+    ...(input.aliases !== undefined && input.aliases.length > 0
+      ? { aliases: input.aliases }
+      : {}),
     createdAt: editing?.createdAt ?? new Date().toISOString(),
     updatedAt: new Date().toISOString(),
     links: mergeMentionLinks(editing?.links ?? [], mentionLinks),

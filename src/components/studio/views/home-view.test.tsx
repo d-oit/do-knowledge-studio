@@ -31,6 +31,12 @@ vi.mock('lucide-react', () => {
     Sparkles: Icon,
     LayoutDashboard: Icon,
     CalendarDays: Icon,
+    ShieldAlert: Icon,
+    Merge: Icon,
+    ChevronDown: Icon,
+    ChevronUp: Icon,
+    Plus: Icon,
+    X: Icon,
   }
 })
 
@@ -63,7 +69,7 @@ const mockEntities = [
     description: 'A test note',
     content: '# Second',
     updatedAt: new Date(Date.now() - 3600_000).toISOString(),
-    links: ['ent-1'],
+    links: [{ targetId: 'ent-1', relation: 'relates' }],
     tags: [],
     sourceUrl: '',
   },
@@ -88,6 +94,7 @@ vi.mock('@/lib/studio/store', () => ({
       startEdit: mockStartEdit,
       openDailyNote: vi.fn(),
       recordClaimReview: vi.fn(),
+      mergeEntities: vi.fn(),
       claims: [],
       entities: currentEntities,
     }),
