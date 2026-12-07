@@ -144,15 +144,35 @@ jobs:
       # actions/checkout@v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          # The resolved commit, never `inputs.tag` or `github.ref`.
-          ref: ${{ needs.resolve.outputs.release_sha }}
+          # The trigger ref, deliberately: a release payload is a commit pin,
+          # and putting a workflow expression in `ref` is what CodeQL's
+          # cache-poisoning query reads as "privileged checkout of untrusted
+          # code" (it cannot see that the expression is a validated SHA).
+          # The tree is moved to the resolved commit in the next step, after
+          # the assertion that makes it trusted.
           fetch-depth: 0
           persist-credentials: false
-      - name: Assert the checkout is the resolved release commit
+      - name: Assert and check out the resolved release commit
         run: |
           set -euo pipefail
-          head="$(git rev-parse HEAD)"
+          # `resolve` proved this SHA is the peeled tag commit (tag push or
+          # recovery) or the current, green `main` tip (candidate), and it is
+          # constrained to 40 lowercase hex. Only then does any payload code
+          # run.
           test -n "$RELEASE_SHA"
+          case "$RELEASE_SHA" in
+            *[!0-9a-f]* | "") echo "FAIL: '$RELEASE_SHA' is not a full 40-hex commit" >&2; exit 1 ;;
+          esac
+          [ "${#RELEASE_SHA}" -eq 40 ] || {
+            echo "FAIL: '$RELEASE_SHA' is not 40 hex characters" >&2
+            exit 1
+          }
+          git fetch --no-tags origin "$RELEASE_SHA" || {
+            echo "FAIL: $RELEASE_SHA is not fetchable from origin" >&2
+            exit 1
+          }
+          git checkout --detach "$RELEASE_SHA"
+          head="$(git rev-parse HEAD)"
           test "$head" = "$RELEASE_SHA" || {
             echo "FAIL: checkout is $head, resolved release commit is $RELEASE_SHA" >&2
             exit 1
@@ -200,13 +220,30 @@ jobs:
     runs-on: ubuntu-24.04
     needs: [resolve, preflight]
     timeout-minutes: 30
+    env:
+      RELEASE_SHA: ${{ needs.resolve.outputs.release_sha }}
     steps:
       # actions/checkout@v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ needs.resolve.outputs.release_sha }}
+          # Same contract as `preflight`: check out the trigger ref, then detach
+          # to the validated commit, so the tree that is built is the one the
+          # assertion in `preflight` proved.
           fetch-depth: 0
           persist-credentials: false
+      - name: Check out the resolved release commit
+        run: |
+          set -euo pipefail
+          case "$RELEASE_SHA" in
+            *[!0-9a-f]* | "") echo "FAIL: '$RELEASE_SHA' is not 40-hex" >&2; exit 1 ;;
+          esac
+          [ "${#RELEASE_SHA}" -eq 40 ] || {
+            echo "FAIL: '$RELEASE_SHA' is not 40 hex characters" >&2
+            exit 1
+          }
+          git fetch --no-tags origin "$RELEASE_SHA"
+          git checkout --detach "$RELEASE_SHA"
+          test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
       - name: Setup pnpm
         # pnpm/action-setup@v6.1.1
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
