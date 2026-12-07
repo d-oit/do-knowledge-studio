@@ -86,6 +86,17 @@ const openSettings = async (page: Page): Promise<void> => {
 const lockGate = (page: Page) =>
   page.getByRole('dialog', { name: /this workspace is locked/i });
 
+/**
+ * Marker text rendered as workspace content.
+ *
+ * Scoped to `#main-content` so the global screen-reader live region
+ * (`Announcer`, `role="status"`, which retains `Created <name>` until the
+ * next navigation announcement) is never counted as a rendered note.
+ * A bare `page.getByText` matches that live region and fails spuriously on
+ * slower WebKit viewports (nightly 46421204242, plan 238).
+ */
+const markerInContent = (page: Page) => page.locator('#main-content').getByText(MARKER_NAME);
+
 /** Enables encryption from Settings and waits for the unlocked status line. */
 const enableEncryption = async (page: Page): Promise<void> => {
   await expect(
@@ -318,7 +329,7 @@ test.describe('At-rest workspace encryption', () => {
     await expectPassphrasesNeverLogged(logs);
     await lockWorkspace(page);
     // Lock removes both the rendered workspace and its live Zustand corpus.
-    await expect(page.getByText(MARKER_NAME)).toHaveCount(0);
+    await expect(markerInContent(page)).toHaveCount(0);
 
 
     // The locked workspace holds no corpus: the gate is the only way in.
@@ -326,7 +337,7 @@ test.describe('At-rest workspace encryption', () => {
     await waitForAppReady(page);
     await expect(lockGate(page)).toBeVisible();
     // Not an empty workspace behind it — the library is genuinely not loaded.
-    await expect(page.getByText(MARKER_NAME)).toHaveCount(0);
+    await expect(markerInContent(page)).toHaveCount(0);
     expect(await page.evaluate((key) => localStorage.getItem(key), AT_REST_ENCRYPTION_FLAG_KEY)).toBe(
       '1',
     );
@@ -423,7 +434,7 @@ test.describe('At-rest workspace encryption', () => {
 
     await expect(lockGate(page).getByRole('alert')).toContainText(/does not open this workspace/i);
     await expect(lockGate(page)).toBeVisible();
-    await expect(page.getByText(MARKER_NAME)).toHaveCount(0);
+    await expect(markerInContent(page)).toHaveCount(0);
     // Fail closed: the ciphertext was neither decrypted nor overwritten.
     expect(JSON.stringify(await readCanonicalDatabase(page))).toBe(before);
     // A refused passphrase must not reach the console either.
