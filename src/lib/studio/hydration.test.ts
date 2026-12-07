@@ -51,6 +51,7 @@ const createValidPersistedSlice = () => ({
   links: null,
   tags: null,
   graphViews: [],
+  customEntityTypes: [],
   proposals: [],
 })
 

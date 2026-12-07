@@ -8,6 +8,7 @@
  */
 import type { Claim, Entity, ViewId, ChatMessage, AnyEntityType } from './types'
 import type { ClaimReviewOutcome } from './claim-review'
+import type { CustomTypeDef, CustomTypeTone } from './custom-types'
 import type { SynthesisProposal } from '@/lib/synthesis/types'
 import type { SavedGraphView } from './graph-views'
 import type { ValidatedGraph, ValidatedMindMap, ValidatedLink, ValidatedTag } from './schema'
@@ -31,6 +32,12 @@ export interface StudioState {
   setView: (v: ViewId) => void
   /** Opens (creating on first use) the note for the given calendar day. */
   openDailyNote: (now?: Date) => void
+  /** User-defined entity types, persisted with the corpus. */
+  customEntityTypes: CustomTypeDef[]
+  /** Adds a type and returns its id, or null when the list is full or invalid. */
+  addCustomEntityType: (label: string, tone?: CustomTypeTone) => string | null
+  /** Removes an unused type; false when it does not exist or is still in use. */
+  removeCustomEntityType: (id: string) => boolean
   commandOpen: boolean
   setCommandOpen: (open: boolean) => void
   shortcutsOpen: boolean
