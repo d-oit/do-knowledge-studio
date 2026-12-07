@@ -37,11 +37,16 @@ pnpm run propagate:version
 
 ## Release Workflow
 
-GitHub releases are created **manually** after CI passes:
+Releases follow the `release.yml` / `auto-release.yml` pipeline documented in
+`docs/releasing.md` (Plan 243, ADR 061): `auto-release.yml` proposes the
+version bump, the maintainer merges, and `release.yml` tags, publishes the
+immutable GitHub Release, and posts the completion receipt. The only
+`gh release create` in CI lives in `release.yml`'s `publish` job; agents
+remain forbidden from cutting releases.
 
 ```bash
-# After all checks pass on main
-gh release create vX.Y.Z --title "Release vX.Y.Z" --notes "Release notes here"
+# Recovery for an existing tag (explicit human instruction required)
+gh workflow run release.yml -f tag=vX.Y.Z
 ```
 
 ## Historical Note
