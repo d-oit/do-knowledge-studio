@@ -83,7 +83,6 @@ export const buildLibraryHealth = (
   for (const group of byName.values()) {
     if (group.length < 2) continue
     const [first] = group
-    if (first === undefined) continue
     issues.push({
       id: `duplicate-name:${first.id}`,
       kind: 'duplicate-name',

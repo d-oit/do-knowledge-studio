@@ -84,7 +84,9 @@ export const LibraryHealthPanel = () => {
   if (issues.length === 0) return null
   const visible = expanded ? issues : issues.slice(0, PREVIEW_LIMIT)
   const remaining = issues.length - visible.length
-  const mergePair = pendingMerge?.entityIds ?? []
+  const [survivorId, loserId] = pendingMerge?.entityIds ?? []
+  const survivorName = survivorId ? (names.get(survivorId) ?? '') : ''
+  const loserName = loserId ? (names.get(loserId) ?? '') : ''
 
   return (
     <section className="mb-8">
@@ -129,13 +131,12 @@ export const LibraryHealthPanel = () => {
       <ConfirmDialog
         open={pendingMerge !== null}
         onConfirm={() => {
-          const [survivor, loser] = mergePair
-          if (survivor !== undefined && loser !== undefined) mergeEntities(survivor, loser)
+          if (survivorId && loserId) mergeEntities(survivorId, loserId)
           setPendingMerge(null)
         }}
         onCancel={() => { setPendingMerge(null) }}
         title="Merge these entities?"
-        body={`“${mergePair[1] !== undefined ? (names.get(mergePair[1]) ?? '') : ''}” is folded into “${mergePair[0] !== undefined ? (names.get(mergePair[0]) ?? '') : ''}”. Its claims, links, and tags move across. Undo restores both.`}
+        body={`“${loserName}” is folded into “${survivorName}”. Its claims, links, and tags move across. Undo restores both.`}
         confirmLabel="Merge"
       />
     </section>
