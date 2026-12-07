@@ -14,6 +14,16 @@ import { ConfirmDialog } from '../ui/shared-primitives'
 /** Findings shown before the list is expanded. */
 const PREVIEW_LIMIT = 3
 
+/** Display name for an entity id, or an empty string when it is unknown. */
+const nameOf = (names: ReadonlyMap<string, string>, id: string | undefined): string => {
+  if (id === undefined) return ''
+  return names.get(id) ?? ''
+}
+
+/** Confirmation copy naming both records involved in a merge. */
+const mergeBody = (survivor: string, loser: string): string =>
+  `“${loser}” is folded into “${survivor}”. Its claims, links, and tags move across. Undo restores both.`
+
 /** One finding row with its available fix. */
 const HealthRow = ({
   issue,
@@ -76,7 +86,10 @@ export const LibraryHealthPanel = () => {
 
   const issues = useMemo(() => buildLibraryHealth(entities, claims), [entities, claims])
   const names = useMemo(
-    () => new Map(entities.map((entity) => [entity.id, entity.name])),
+    () =>
+      new Map<string, string>(
+        entities.map((entity): [string, string] => [entity.id, entity.name]),
+      ),
     [entities],
   )
   const summary = summarizeHealth(issues)
@@ -85,8 +98,8 @@ export const LibraryHealthPanel = () => {
   const visible = expanded ? issues : issues.slice(0, PREVIEW_LIMIT)
   const remaining = issues.length - visible.length
   const [survivorId, loserId] = pendingMerge?.entityIds ?? []
-  const survivorName = survivorId ? (names.get(survivorId) ?? '') : ''
-  const loserName = loserId ? (names.get(loserId) ?? '') : ''
+  const survivorName = nameOf(names, survivorId)
+  const loserName = nameOf(names, loserId)
 
   return (
     <section className="mb-8">
@@ -136,7 +149,7 @@ export const LibraryHealthPanel = () => {
         }}
         onCancel={() => { setPendingMerge(null) }}
         title="Merge these entities?"
-        body={`“${loserName}” is folded into “${survivorName}”. Its claims, links, and tags move across. Undo restores both.`}
+        body={mergeBody(survivorName, loserName)}
         confirmLabel="Merge"
       />
     </section>
