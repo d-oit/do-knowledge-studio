@@ -520,6 +520,7 @@ its file. Rows with a superseded or historical status keep that word.
 | 058 | OPFS-backed binary persistence for the vector index (2026-11-30) | Proposed — evaluation only, deferred (#1216) | plans/ADRs/058-opfs-vector-index-evaluation.md |
 | 059 | Automatic rotating local backups via File System Access (2026-12-04) | Accepted (#1136) | plans/ADRs/059-auto-backup-fsa.md |
 | 060 | Saved searches (smart collections) persistence and surface (2026-12-04) | Proposed (#1137) | plans/ADRs/060-saved-searches.md |
+| 061 | do-harness-style release automation, adapted (2026-12-07) | Proposed (Plan 243) | plans/ADRs/061-release-automation.md |
 
 ADR 028 §4a makes the decision operational: a refused hydration fails closed for the
 page session across the storage writer, the quarantine record, and cross-tab/Yjs

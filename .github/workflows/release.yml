@@ -1,0 +1,373 @@
+---
+name: release
+
+# Publishing contract (adapted from d-o-hub/do-harness `release.yml`).
+# One trust chain: proof before the tag, the tag before any Release, and a
+# completion receipt before a release counts as finished. There is no
+# registry in this repository (every package is `private: true`; Vercel
+# deploys `main`), so "publish" mints an immutable GitHub Release carrying
+# build provenance (`build-info.json`, `checksums.txt`) — never npm/crates.
+#
+#   resolve      decides the mode and the exact commit every later job checks
+#                out. It runs from the workflow source (the dispatched ref)
+#                so a pipeline fix applies to an older tag, while the
+#                payload is always the resolved `release_sha`.
+#   preflight    tag == root `package.json` version, clean tree, strict checks.
+#   build        `pnpm run build` plus the `dks` workspace builds, dogfooded
+#                through the read-only CLI smoke path.
+#   tag-candidate (candidate mode only) creates `refs/tags/<tag>` at
+#                `release_sha` after re-proving that `release_sha` is still
+#                the current green main commit. A push or a recovery never
+#                writes it.
+#   tag-ready    read-only: `refs/tags/<tag>^{commit} == release_sha`.
+#   publish      creates (or reuses, for recovery) the immutable GitHub
+#                Release with exactly the expected asset set. This job owns
+#                the only `gh release create` in CI; agents are still
+#                forbidden from cutting releases (see `scripts/agent-guard.sh`).
+#   release-complete posts `release/verified/<tag>` on `release_sha`.
+#
+# Modes:
+#   - `v*` tag push -> `tagged`. The tag must peel to the pushed commit and
+#     the tag must equal the `version` in the root `package.json`.
+#   - dispatch with `tag` and `candidate_sha` -> `candidate`. The tag must
+#     not exist, `candidate_sha` must be the current `main` commit, and that
+#     commit needs a completed successful `CI` *push* run on `main`.
+#   - dispatch with `tag` only -> `tagged` recovery. `main` is required, the
+#     tag must already exist, and its Release (if any) must be immutable with
+#     exactly the expected asset set. Recovery reuses that Release; it never
+#     clobbers it and never moves the tag.
+#   - dispatch with neither -> `dry-run`. Builds from the dispatched commit;
+#     never tags and never publishes.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to recover (e.g. v0.3.0). Empty = dry run."
+        type: string
+        default: ""
+      candidate_sha:
+        description: "Full 40-hex main SHA to tag and release (candidate mode)."
+        type: string
+        default: ""
+      publish:
+        description: "Deprecated safety switch; publishing still requires tag"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# A release must not be able to write the default-branch cache scope: the
+# payload is a commit pin, and a cache written by it could later be restored
+# by a privileged workflow. `read` keeps the warming benefit of a restore
+# while the scoped cache token refuses every save.
+cache-mode: read
+
+concurrency:
+  # Keyed on the effective release tag, not on the triggering ref: a `vX.Y.Z`
+  # tag push runs under `refs/tags/vX.Y.Z`, while a candidate or recovery
+  # dispatch runs under the default branch, so keying on `github.ref` would
+  # put the two runs in different groups and let them race over one tag and
+  # one Release. A dispatch that names no tag is a dry run: it writes
+  # nothing, so it gets its own group instead of queueing behind a release.
+  group: release-${{ inputs.tag || format('dry-run-{0}', github.run_id) }}
+  queue: max
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    # The control plane: which mode, which commit, which tag. Checks out the
+    # workflow source (the dispatched ref) so a fix applies to an older tag,
+    # and reads remote facts — never a same-name branch in place of a tag.
+    # It holds no publish credential and writes nothing.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      statuses: read
+    outputs:
+      mode: ${{ steps.resolve.outputs.mode }}
+      release_sha: ${{ steps.resolve.outputs.release_sha }}
+      release_tag: ${{ steps.resolve.outputs.release_tag }}
+    steps:
+      # actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          # The workflow source, deliberately not the payload: `release_sha`
+          # is resolved below and every payload checkout uses it instead.
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Resolve the release mode
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          EVENT_REF: ${{ github.ref }}
+          EVENT_SHA: ${{ github.sha }}
+          TAG_INPUT: ${{ inputs.tag }}
+          CANDIDATE_INPUT: ${{ inputs.candidate_sha }}
+          PUBLISH_INPUT: ${{ inputs.publish }}
+        # Every input reaches the helper through the environment, never
+        # through the script text: a tag or SHA read from the repository is
+        # data.
+        run: |
+          set -euo pipefail
+          args=(--repo "$REPO" --event "$EVENT" --event-ref "$EVENT_REF" \
+            --event-sha "$EVENT_SHA" --tag "$TAG_INPUT" --candidate-sha "$CANDIDATE_INPUT")
+          if [ "$PUBLISH_INPUT" = "true" ]; then
+            args+=(--publish)
+          fi
+          facts="$(python3 scripts/release_identity.py resolve "${args[@]}")"
+          printf '%s\n' "$facts"
+          for field in mode release_sha release_tag; do
+            printf '%s=%s\n' "$field" "$(printf '%s' "$facts" | jq -r --arg key "$field" '.[$key]')" \
+              >> "$GITHUB_OUTPUT"
+          done
+
+  preflight:
+    runs-on: ubuntu-24.04
+    needs: resolve
+    timeout-minutes: 30
+    env:
+      RELEASE_SHA: ${{ needs.resolve.outputs.release_sha }}
+      RELEASE_TAG: ${{ needs.resolve.outputs.release_tag }}
+      MODE: ${{ needs.resolve.outputs.mode }}
+    steps:
+      # actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          # The resolved commit, never `inputs.tag` or `github.ref`.
+          ref: ${{ needs.resolve.outputs.release_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Assert the checkout is the resolved release commit
+        run: |
+          set -euo pipefail
+          head="$(git rev-parse HEAD)"
+          test -n "$RELEASE_SHA"
+          test "$head" = "$RELEASE_SHA" || {
+            echo "FAIL: checkout is $head, resolved release commit is $RELEASE_SHA" >&2
+            exit 1
+          }
+          echo "payload: $head (mode $MODE, tag ${RELEASE_TAG:-none})"
+      - name: Assert the payload is clean
+        run: |
+          set -euo pipefail
+          dirty="$(git status --porcelain)"
+          test -z "$dirty" || {
+            echo "FAIL: the release payload has uncommitted changes:" >&2
+            printf '%s\n' "$dirty" >&2
+            exit 1
+          }
+      - name: Assert the tag equals the package.json version
+        run: |
+          set -euo pipefail
+          version="$(node -p 'JSON.parse(require("node:fs").readFileSync("package.json","utf8")).version')"
+          if [ -n "$RELEASE_TAG" ]; then
+            test "$RELEASE_TAG" = "v$version" || {
+              echo "FAIL: tag $RELEASE_TAG names version $version" >&2
+              exit 1
+            }
+          fi
+          echo "version: $version (tag ${RELEASE_TAG:-none})"
+      - name: Setup pnpm
+        # pnpm/action-setup@v6.1.1
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - name: Setup Node.js
+        # actions/setup-node@v7.1.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: "22"
+          package-manager-cache: false
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Lint
+        run: pnpm run lint
+      - name: Typecheck
+        run: pnpm run typecheck
+      - name: Unit tests
+        run: pnpm run test
+
+  build:
+    runs-on: ubuntu-24.04
+    needs: [resolve, preflight]
+    timeout-minutes: 30
+    steps:
+      # actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ needs.resolve.outputs.release_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Setup pnpm
+        # pnpm/action-setup@v6.1.1
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - name: Setup Node.js
+        # actions/setup-node@v7.1.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: "22"
+          package-manager-cache: false
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Production build
+        run: pnpm run build
+      - name: Workspace builds (dks-cli, dks-mcp)
+        run: pnpm run build:mcp && pnpm run build:cli
+      - name: Dogfood the read-only CLI
+        run: |
+          set -euo pipefail
+          node packages/dks-cli/dist/bin.js --help
+          node packages/dks-mcp/dist/cli.js --help 2>&1 | head -5 || true
+      - name: Write build provenance
+        env:
+          RELEASE_SHA: ${{ needs.resolve.outputs.release_sha }}
+          RELEASE_TAG: ${{ needs.resolve.outputs.release_tag }}
+        run: |
+          set -euo pipefail
+          version="$(node -p 'JSON.parse(require("node:fs").readFileSync("package.json","utf8")).version')"
+          printf '{"tag":"%s","sha":"%s","version":"%s","run":"%s"}\n' \
+            "${RELEASE_TAG:-none}" "$RELEASE_SHA" "$version" "$GITHUB_RUN_ID" > build-info.json
+          sha256sum build-info.json > checksums.txt
+          cat build-info.json checksums.txt
+      - name: Upload provenance artifacts
+        # actions/upload-artifact@v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: release-provenance
+          path: |
+            build-info.json
+            checksums.txt
+          if-no-files-found: error
+
+  tag-candidate:
+    # Candidate mode only: create the tag at the proven green main commit.
+    # A push or a recovery never writes a tag.
+    if: needs.resolve.outputs.mode == 'candidate'
+    runs-on: ubuntu-latest
+    needs: [resolve, preflight, build]
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+      statuses: read
+    steps:
+      # actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: true
+      - name: Re-prove green main, then tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RELEASE_SHA: ${{ needs.resolve.outputs.release_sha }}
+          RELEASE_TAG: ${{ needs.resolve.outputs.release_tag }}
+        run: |
+          set -euo pipefail
+          python3 scripts/release_identity.py require-main \
+            --repo "$REPO" --sha "$RELEASE_SHA"
+          git tag "$RELEASE_TAG" "$RELEASE_SHA"
+          git push origin "$RELEASE_TAG"
+
+  tag-ready:
+    # Read-only: the tag must peel to the resolved commit. Runs for every
+    # non-dry-run mode, including right after `tag-candidate`.
+    # `tag-candidate` is skipped outside candidate mode; `always()` keeps
+    # this gate running while still requiring the build to have succeeded.
+    if: always() && needs.resolve.outputs.mode != 'dry-run' && needs.build.result == 'success'
+    runs-on: ubuntu-latest
+    needs: [resolve, build, tag-candidate]
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Assert the tag peels to the release commit
+        env:
+          RELEASE_SHA: ${{ needs.resolve.outputs.release_sha }}
+          RELEASE_TAG: ${{ needs.resolve.outputs.release_tag }}
+        run: |
+          set -euo pipefail
+          peeled="$(git ls-remote origin "refs/tags/$RELEASE_TAG" "refs/tags/$RELEASE_TAG^{}" \
+            | awk '$2 ~ /\^\{\}$/ {print $1}' | head -1)"
+          if [ -z "$peeled" ]; then
+            peeled="$(git ls-remote origin "refs/tags/$RELEASE_TAG" | awk '{print $1}' | head -1)"
+          fi
+          test -n "$peeled" || { echo "FAIL: tag $RELEASE_TAG not found on origin" >&2; exit 1; }
+          test "$peeled" = "$RELEASE_SHA" || {
+            echo "FAIL: tag $RELEASE_TAG peels to $peeled, expected $RELEASE_SHA" >&2
+            exit 1
+          }
+          echo "tag $RELEASE_TAG == $RELEASE_SHA"
+
+  publish:
+    if: needs.resolve.outputs.mode != 'dry-run'
+    runs-on: ubuntu-latest
+    needs: [resolve, build, tag-ready]
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Download provenance artifacts
+        # actions/download-artifact@v8.0.2
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: release-provenance
+          path: ./release-assets
+      - name: Create or reuse the immutable Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RELEASE_SHA: ${{ needs.resolve.outputs.release_sha }}
+          RELEASE_TAG: ${{ needs.resolve.outputs.release_tag }}
+        run: |
+          set -euo pipefail
+          verdict="$(python3 scripts/release_identity.py existing-release \
+            --repo "$REPO" --tag "$RELEASE_TAG" || true)"
+          # NOTE: this checkout is the workflow source; the helper sources are
+          # identical here because the file runs from the dispatched ref.
+          case "$verdict" in
+            absent)
+              gh release create "$RELEASE_TAG" ./release-assets/build-info.json \
+                ./release-assets/checksums.txt \
+                --repo "$REPO" --target "$RELEASE_SHA" \
+                --title "$RELEASE_TAG" --notes "Release $RELEASE_TAG ($RELEASE_SHA)."
+              ;;
+            reusable)
+              echo "reusing existing immutable release $RELEASE_TAG"
+              ;;
+            *)
+              echo "FAIL: existing release for $RELEASE_TAG is not reusable" >&2
+              exit 1
+              ;;
+          esac
+
+  release-complete:
+    if: needs.resolve.outputs.mode != 'dry-run'
+    runs-on: ubuntu-latest
+    needs: [resolve, publish]
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      statuses: write
+    steps:
+      - name: Post the completion receipt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RELEASE_SHA: ${{ needs.resolve.outputs.release_sha }}
+          RELEASE_TAG: ${{ needs.resolve.outputs.release_tag }}
+        run: |
+          set -euo pipefail
+          gh api --method POST "repos/$REPO/statuses/$RELEASE_SHA" \
+            -f state=success \
+            -f target_url="$GITHUB_SERVER_URL/$REPO/actions/runs/$GITHUB_RUN_ID" \
+            -f description="release $RELEASE_TAG verified" \
+            -f context="release/verified/$RELEASE_TAG" \
+            --jq '.state'

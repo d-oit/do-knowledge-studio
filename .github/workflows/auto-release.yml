@@ -1,0 +1,392 @@
+---
+name: auto-release
+
+# Automated release preparation and tagging (adapted from
+# d-o-hub/do-harness `auto-release.yml`), so a `fix:`/`feat:` merge does not
+# wait on someone remembering to bump and tag.
+#
+#   green main gate -> prepare: after the exact main commit passes the `CI`
+#                   workflow, derive the bump from the conventional commits
+#                   since the last release tag and open (or refresh) a release
+#                   pull request once the batch threshold is reached.
+#                -> ship:    once that version is on main with no tag and the
+#                   previous release has a completion receipt, dispatch
+#                   `release.yml` as a candidate; the tag is created by
+#                   `release.yml` after preflight and a successful build.
+#
+# A derivation can change while a proposal is open: a feature can turn a
+# patch proposal into a minor one. The proposed version is in the branch name,
+# so a proposal the derivation no longer produces is closed as superseded
+# instead of being left beside the live one — at most one automation-owned
+# proposal is open.
+#
+# Why a pull request and not a push: `main` requires pull requests, so CI
+# cannot commit the bump itself. And because a pull request opened with
+# GITHUB_TOKEN starts its checks in an "approval required" state, the release
+# pull request is merged by a maintainer instead of auto-merged. Everything
+# after that merge is automatic: `ship` needs no extra credential, because
+# `workflow_dispatch` is the one event that always creates a run when sent
+# with GITHUB_TOKEN.
+#
+# A manual `workflow_dispatch` of this workflow runs only `ship`: the useful
+# hand lever for "this version is on main and untagged, cut it". Dispatch it
+# against `main`, which is the ref `ship` asserts before it dispatches
+# anything. When a `release.yml` fix has to be validated for a tag that
+# already exists, dispatch `release.yml` itself with `tag` — the workflow
+# file then comes from the dispatched ref while the tree comes from the
+# tagged commit. See `docs/releasing.md` ("Cutting a release").
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Release the derived version before the normal commit batch threshold"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  # One non-canceling run per verified commit: a manual dispatch for the same
+  # SHA joins its workflow_run, while a newer SHA can fail fast on the current
+  # main-tip assertion instead of queueing behind an obsolete derivation.
+  group: auto-release-${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # A release is considered only after the exact main commit completed the
+    # full `CI` workflow successfully. Manual dispatch uses the same
+    # exact-SHA check in the first step below; it cannot bypass CI.
+    if: >-
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'main') ||
+      github.event_name == 'workflow_dispatch'
+    permissions:
+      # `contents` is the release branch (push, force-push, delete on retire);
+      # `pull-requests` is the proposal (open, edit its body, close the
+      # superseded ones — closing needs write, which listing does not). No
+      # registry scope exists: publishing happens in `release.yml`, behind
+      # its own job and receipt.
+      contents: write
+      pull-requests: write
+      # Evidence reads: `receipt` re-reads the previous release's completion
+      # status and the `release.yml` run that status names.
+      actions: read
+      statuses: read
+    steps:
+      # actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          # Full history and tags: the derivation counts the commits since
+          # the last release tag.
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+      - name: Assert the verified main commit is still current
+        env:
+          EXPECTED_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          actual="$(git ls-remote origin refs/heads/main | awk '{print $1}')"
+          test -n "$actual"
+          test "$actual" = "$EXPECTED_SHA" || {
+            echo "main advanced after the gate; the newer commit will trigger its own gate" >&2
+            exit 1
+          }
+          if [ "${{ github.event_name }}" = workflow_dispatch ]; then
+            green="$(gh run list --workflow ci-and-labels.yml --commit "$EXPECTED_SHA" --limit 20 \
+              --json event,conclusion --jq 'any(.[]; .event == "push" and .conclusion == "success")')"
+            test "$green" = true || {
+              echo "no successful CI push run exists for $EXPECTED_SHA" >&2
+              exit 1
+            }
+          fi
+      - name: Derive the next version
+        id: derive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCE_RELEASE: ${{ inputs.force || 'false' }}
+        run: |
+          set -euo pipefail
+          # A tag is not a finished release, and a Release is not a finished
+          # release either: the completion receipt (`release/verified/<tag>`,
+          # posted by `release-complete`) is. The basis is derived from tags
+          # first, then `receipt` says whether *that* basis is finished.
+          base="$(bash scripts/release-manager.sh next --format json)"
+          basis="$(printf '%s' "$base" | jq -r '.basis')"
+          if [ -n "$basis" ] && [ "$basis" != "none" ]; then
+            status=0
+            settled="$(python3 scripts/release_identity.py receipt \
+              --repo "$GITHUB_REPOSITORY" --tag "$basis")" || status=$?
+            case "$status" in
+              0) : ;;
+              *)
+                echo "FAIL: the completion receipt of $basis is unreadable (exit $status); refusing to derive" >&2
+                exit 1
+                ;;
+            esac
+            if [ -z "$settled" ]; then
+              echo "$basis has no completion receipt yet: its release is unfinished, so no version is proposed on top of it"
+              printf 'eligible=false\n' >> "$GITHUB_OUTPUT"
+              for field in bump next current basis commits release_worthy breaking feature fix; do
+                printf '%s=%s\n' "$field" "$(printf '%s' "$base" | jq -r --arg key "$field" '.[$key]')" \
+                  >> "$GITHUB_OUTPUT"
+              done
+              exit 0
+            fi
+          fi
+          report="$(bash scripts/release-manager.sh next --format json)"
+          printf '%s\n' "$report"
+          for field in bump next current basis commits release_worthy breaking feature fix; do
+            printf '%s=%s\n' "$field" "$(printf '%s' "$report" | jq -r --arg key "$field" '.[$key]')" \
+              >> "$GITHUB_OUTPUT"
+          done
+          bump="$(printf '%s' "$report" | jq -r '.bump')"
+          worthy="$(printf '%s' "$report" | jq -r '.release_worthy')"
+          eligible=false
+          case "$bump" in
+            major | minor | patch)
+              args=("$worthy" "$bump")
+              if [ "$FORCE_RELEASE" = true ]; then
+                args+=(--force)
+              fi
+              eligible="$(bash scripts/release-manager.sh eligible "${args[@]}")"
+              ;;
+            pending | none)
+              ;;
+            *)
+              echo "unknown release-manager bump: $bump" >&2
+              exit 1
+              ;;
+          esac
+          printf 'eligible=%s\n' "$eligible" >> "$GITHUB_OUTPUT"
+      - name: Prepare the version bump
+        # Only a derivation with a version to propose reaches this step:
+        # `none` has nothing releasable and `pending` is already a version
+        # waiting for its tag (that is `ship`'s work, below). Written as an
+        # allowlist so a derivation outcome added later cannot start
+        # proposing a version by accident.
+        if: steps.derive.outputs.eligible == 'true'
+        run: |
+          set -euo pipefail
+          bash scripts/release-manager.sh prepare "${{ steps.derive.outputs.next }}"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add --all
+          git commit -m "chore(release): ${{ steps.derive.outputs.next }}"
+      - name: Open or refresh the release pull request
+        # Allowlist, like the step above: only an eligible derivation owns a
+        # proposal. Retiring the losers is the next step's job.
+        if: steps.derive.outputs.eligible == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASIS: ${{ steps.derive.outputs.basis }}
+          BREAKING: ${{ steps.derive.outputs.breaking }}
+        run: |
+          set -euo pipefail
+          version="${{ steps.derive.outputs.next }}"
+          branch="release/v${version}"
+          # Refresh the branch when one is already open for this version: the
+          # bump is a pure function of the tagged history, so the new content
+          # supersedes the old. Creating a branch needs no lease.
+          git fetch origin "$branch" 2>/dev/null || true
+          git push --force-with-lease origin "HEAD:refs/heads/${branch}"
+          body="$(mktemp)"
+          {
+            printf "Automated release preparation for \`v%s\` (bump: **%s**).\n\n" \
+              "$version" "${{ steps.derive.outputs.bump }}"
+            printf "Derived from %s release-worthy commits (%s total) since the last release tag \`%s\`, per " \
+              "${{ steps.derive.outputs.release_worthy }}" "${{ steps.derive.outputs.commits }}" "$BASIS"
+            printf "[the version-derivation policy](docs/releasing.md#cutting-a-release).\n\n"
+            if [ "$BREAKING" = true ]; then
+              printf 'The commit range declares breaking changes. Record migration steps in the release notes.\n\n'
+            fi
+            printf "The version is derived, not hand-picked: edit the version in this pull "
+            printf "request to override it, because \`ship\` tags whatever version is on \`main\`.\n"
+            printf "Merging hands off to the \`ship\` job, which tags \`v%s\` and starts the release.\n" \
+              "$version"
+          } >"$body"
+          number="$(gh pr list --head "$branch" --state open \
+            --json number --jq '.[0].number // empty')"
+          if [ -z "$number" ]; then
+            gh pr create --base main --head "$branch" \
+              --title "chore(release): v${version}" \
+              --body-file "$body"
+            printf 'opened the release pull request for %s\n' "$branch"
+          else
+            # The branch was force-pushed above, so the open pull request's
+            # body is now the only stale part of it: always rewrite it, never
+            # report "already open" and move on.
+            gh pr edit "$number" --body-file "$body"
+            printf 'refreshed release pull request #%s for %s\n' "$number" "$branch"
+          fi
+          rm -f "$body"
+      - name: Retire superseded release pull requests
+        # Runs on every derivation, including the `none` and `pending` ones
+        # that skip the steps above: then no version is proposed, so every
+        # open proposal is stale and this step is the whole reconciliation.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASIS: ${{ steps.derive.outputs.basis }}
+        run: |
+          set -euo pipefail
+          bump="${{ steps.derive.outputs.bump }}"
+          next="${{ steps.derive.outputs.next }}"
+          current="${{ steps.derive.outputs.current }}"
+          # The proposal for the current derivation wins. The branch name is
+          # the proposed version, so the branch name is the whole identity
+          # of a proposal: a PR for another version cannot be the live one.
+          winner_branch=""
+          if [ "${{ steps.derive.outputs.eligible }}" = true ]; then
+            case "$bump" in
+              major | minor | patch) winner_branch="release/v${next}" ;;
+              *) winner_branch="" ;;
+            esac
+          fi
+          winner_number=""
+          if [ -n "$winner_branch" ]; then
+            winner_number="$(gh pr list --head "$winner_branch" --state open \
+              --json number --jq '.[0].number // empty')"
+          fi
+          if [ -n "$winner_branch" ] && [ -n "$winner_number" ]; then
+            survivor="superseded by #${winner_number}, which proposes \`v${next}\` for the commits now on \`main\`"
+          elif [ -n "$winner_branch" ]; then
+            survivor="superseded by the proposal for \`${winner_branch}\`, which carries the commits now on \`main\`"
+          elif [ "$bump" = "pending" ]; then
+            survivor="superseded by \`v${current}\`, which is already on \`main\` and is what the \`ship\` job tags"
+          else
+            survivor="stale: no release is derivable from the commits now on \`main\`"
+          fi
+          # Only branches this workflow could have pushed are touched. The
+          # pattern is tightened from `release/v*` to the shape
+          # `release-manager.sh next` produces (`release/v<major>.<minor>.<patch>`),
+          # so a human branch such as `release/v2-docs` is never closed here.
+          owned="$(gh pr list --state open --limit 100 --json number,headRefName \
+            --jq '.[] | select(.headRefName | test("^release/v[0-9]+[.][0-9]+[.][0-9]+$")) | "\(.number) \(.headRefName)"')"
+          while read -r number head; do
+            [ -n "$number" ] || continue
+            if [ -n "$winner_branch" ] && [ "$head" = "$winner_branch" ]; then
+              printf 'kept release pull request #%s (%s)\n' "$number" "$head"
+              continue
+            fi
+            printf 'closing release pull request #%s (%s): %s\n' "$number" "$head" "$survivor"
+            comment="This proposal is ${survivor}. The branch \`${head}\` is deleted:"
+            comment="${comment} this workflow owns that branch and recreates it when the version derives again."
+            gh pr close "$number" --comment "$comment"
+            if git ls-remote --exit-code --heads origin "refs/heads/${head}" >/dev/null 2>&1; then
+              git push origin --delete "refs/heads/${head}"
+            fi
+          done <<<"$owned"
+
+  ship:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # A successful main gate is the release decision; a manual dispatch is
+    # the same decision made on purpose after the exact-SHA assertion below.
+    if: >-
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'main') ||
+      github.event_name == 'workflow_dispatch'
+    permissions:
+      # Read-only repository access: this job never writes a tag. The release
+      # tag is created by `release.yml`'s `tag-candidate` *after* preflight
+      # and a successful build — tagging first would retry an unbuildable
+      # tag on every recovery.
+      contents: read
+      # `gh workflow run` is the only write this job performs.
+      actions: write
+      # `receipt` reads the previous release's completion status.
+      statuses: read
+    steps:
+      # actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      # A `workflow_dispatch` can be sent against any branch or tag, and the
+      # candidate SHA handed to `release.yml` becomes a release tag, so the
+      # ref is asserted before anything is dispatched: without this, a
+      # dispatch against a side branch would release a commit the required
+      # `CI` check never gated on main.
+      - name: Assert the ship ref is main
+        env:
+          EXPECTED_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          actual="$(git ls-remote origin refs/heads/main | awk '{print $1}')"
+          if [ "$actual" != "$EXPECTED_SHA" ]; then
+            printf 'auto-release: main advanced after the green gate (%s -> %s); waiting for the newer gate.\n' \
+              "$EXPECTED_SHA" "$actual" >&2
+            exit 1
+          fi
+          if [ "${{ github.event_name }}" = workflow_dispatch ]; then
+            green="$(gh run list --workflow ci-and-labels.yml --commit "$EXPECTED_SHA" --limit 20 \
+              --json event,conclusion --jq 'any(.[]; .event == "push" and .conclusion == "success")')"
+            test "$green" = true || {
+              echo "auto-release: no successful CI push run exists for $EXPECTED_SHA" >&2
+              exit 1
+            }
+          fi
+      - name: Dispatch the release for an untagged, receipted version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+        # This job decides *whether* to release; `release.yml` decides *what*
+        # is released and creates the tag after proving it. Every state that
+        # is not a shippable `pending` version prints the exact operator
+        # action instead of dispatching again: retrying an old tag only
+        # re-runs a pipeline whose deterministic failure cannot change.
+        run: |
+          set -euo pipefail
+          report_base="$(bash scripts/release-manager.sh next --format json)"
+          basis="$(printf '%s' "$report_base" | jq -r '.basis')"
+          if [ -n "$basis" ] && [ "$basis" != "none" ]; then
+            status=0
+            settled="$(python3 scripts/release_identity.py receipt \
+              --repo "$GITHUB_REPOSITORY" --tag "$basis")" || status=$?
+            if [ "$status" -ne 0 ]; then
+              echo "FAIL: the completion receipt of $basis is unreadable (exit $status)" >&2
+              exit 1
+            fi
+            if [ -z "$settled" ]; then
+              echo "held: $basis is tagged but has no completion receipt; holding the ship until its release finishes"
+              echo "operator recovery (needs authorization): gh workflow run release.yml -f tag=$basis"
+              exit 0
+            fi
+          fi
+          report="$(bash scripts/release-manager.sh next --format json)"
+          bump="$(printf '%s' "$report" | jq -r '.bump')"
+          version="$(printf '%s' "$report" | jq -r '.current')"
+          case "$bump" in
+            pending)
+              ;;
+            *)
+              echo "no pending release candidate (bump=$bump); nothing to ship"
+              exit 0
+              ;;
+          esac
+          test -n "$version"
+          test "$EXPECTED_SHA" = "$(git rev-parse HEAD)"
+          tag="v$version"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
+            echo "held: $tag already exists, so a candidate release cannot create it."
+            echo "operator recovery for an existing tag (needs authorization): gh workflow run release.yml -f tag=$tag"
+            exit 0
+          fi
+          # The candidate is the workflow-run head SHA, not GITHUB_SHA:
+          # workflow_run events use the default branch's SHA for GITHUB_SHA.
+          # The exact head was asserted above and is still the current tip.
+          gh workflow run release.yml -f "tag=$tag" -f "candidate_sha=$EXPECTED_SHA"
+          echo "dispatched candidate release for $tag at $EXPECTED_SHA"
