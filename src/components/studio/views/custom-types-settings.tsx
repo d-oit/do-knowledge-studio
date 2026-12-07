@@ -11,13 +11,16 @@ import {
 } from '@/lib/studio/custom-types'
 import { getEntityTypeMeta } from '@/lib/studio/entity-types'
 
-/** Human labels for the tone picker. */
-const TONE_LABELS: Record<CustomTypeTone, string> = {
-  saffron: 'Saffron',
-  sky: 'Sky',
-  clay: 'Clay',
-  sage: 'Sage',
-}
+/**
+ * Human labels for the tone picker. A Map, not an object: the value is used as
+ * a key, and an object lookup by variable is a prototype-injection sink.
+ */
+const TONE_LABELS = new Map<CustomTypeTone, string>([
+  ['saffron', 'Saffron'],
+  ['sky', 'Sky'],
+  ['clay', 'Clay'],
+  ['sage', 'Sage'],
+])
 
 /**
  * Lets the user define extra entity types. A type in use cannot be removed:
@@ -142,7 +145,7 @@ export const CustomTypesSettings = () => {
             className="min-h-touch rounded-md border border-border bg-background px-2 text-body-sm text-ink focus:border-saffron focus:outline-none focus:ring-1 focus:ring-saffron/30"
           >
             {CUSTOM_TYPE_TONES.map((option) => (
-              <option key={option} value={option}>{TONE_LABELS[option]}</option>
+              <option key={option} value={option}>{TONE_LABELS.get(option) ?? option}</option>
             ))}
           </select>
         </div>
