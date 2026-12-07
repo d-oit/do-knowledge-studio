@@ -99,8 +99,11 @@ jobs:
           EXPECTED_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
+          # This job has no checkout, so `gh` cannot infer a base repository
+          # from a working tree; every run query must name it explicitly.
+          repo=(-R "$GITHUB_REPOSITORY")
           runs() {
-            gh run list --workflow ci-and-labels.yml --commit "$EXPECTED_SHA" \
+            gh run list "${repo[@]}" --workflow ci-and-labels.yml --commit "$EXPECTED_SHA" \
               --event push --limit 20 --json databaseId,status,conclusion "$@"
           }
           run_id="$(runs --jq '[.[] | select(.status == "completed")][0].databaseId // empty')"
@@ -114,10 +117,10 @@ jobs:
               exit 1
             }
             echo "waiting for CI run $run_id"
-            gh run watch "$run_id" --interval 30 --exit-status \
+            gh run watch "${repo[@]}" "$run_id" --interval 30 --exit-status \
               || { echo "CI run $run_id did not succeed" >&2; exit 1; }
           fi
-          conclusion="$(gh run view "$run_id" --json conclusion --jq '.conclusion')"
+          conclusion="$(gh run view "${repo[@]}" "$run_id" --json conclusion --jq '.conclusion')"
           test "$conclusion" = "success" || {
             echo "CI run $run_id concluded $conclusion; refusing to release" >&2
             exit 1
