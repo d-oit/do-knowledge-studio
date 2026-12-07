@@ -75,7 +75,13 @@ concurrency:
   # put the two runs in different groups and let them race over one tag and
   # one Release. A dispatch that names no tag is a dry run: it writes
   # nothing, so it gets its own group instead of queueing behind a release.
-  group: release-${{ inputs.tag || format('dry-run-{0}', github.run_id) }}
+  # `inputs.tag` is empty on a tag push, so the pushed tag name joins the key:
+  # otherwise a `vX.Y.Z` push would sit in its own dry-run group while a
+  # candidate or recovery dispatch for the same tag ran in another, and the two
+  # could race over one Release.
+  group: >-
+    release-${{ inputs.tag || (github.event_name == 'push' && github.ref_name)
+    || format('dry-run-{0}', github.run_id) }}
   queue: max
   cancel-in-progress: false
 

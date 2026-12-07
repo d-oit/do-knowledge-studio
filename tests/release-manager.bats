@@ -98,11 +98,15 @@ derive() {
 }
 
 @test "the newest tag is chosen by version order, not string order" {
+  # Both tags exist so the two orderings disagree: descending version order
+  # puts v0.10.0 first, while a plain descending string sort puts v0.9.0 first
+  # ("9" > "1"). The assertion therefore fails if `-v:refname` is dropped.
   git -C "$WORK" tag v0.9.0
-  seed_version 0.10.0
-  commit "chore(release): 0.10.0"
+  git -C "$WORK" tag v0.10.0
+  seed_version 0.11.0
+  commit "chore(release): 0.11.0"
   run derive
-  [ "$(jq -r '.basis' <<<"$output")" = "v0.9.0" ]
+  [ "$(jq -r '.basis' <<<"$output")" = "v0.10.0" ]
   [ "$(jq -r '.bump' <<<"$output")" = "pending" ]
 }
 
