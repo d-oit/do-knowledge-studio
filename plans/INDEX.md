@@ -12,6 +12,12 @@ carried no longer exist.
 
 ## Active work
 
+### Plan 243 — Auto-release gate repository context (2026-12-07)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | Stop `auto-release` failing on every main push | Done | `gate` has no checkout, so its `gh run` calls now pass `-R "$GITHUB_REPOSITORY"`. See [Plan 243](243-auto-release-gate-repo-context-2026-12-07.md) |
+
 ### Plan 242 — Product improvements and features (2026-12-05)
 
 | Wave | Goal | Status | Outcome |
