@@ -186,7 +186,9 @@ const InspectorPanel = ({ onClose }: { onClose: () => void }) => {
   const announce = useAnnouncer()
   const entityIndex = useMemo(() => buildEntityIndex(entities), [entities])
   const backlinkIndex = useMemo(() => buildBacklinkIndex(entities), [entities])
-  const entity = (selectedEntityId ? entityIndex.get(selectedEntityId) : undefined) || entities[0]
+  // `.at(0)` rather than `[0]`: it returns `Entity | undefined`, so the empty
+  // corpus is visible to the type checker and the guards below stay meaningful.
+  const entity = (selectedEntityId ? entityIndex.get(selectedEntityId) : undefined) ?? entities.at(0)
   // Suggestion-only, computed from loaded data: never triggers a model load.
   // Entities already shown under Connections or Referenced by are excluded —
   // repeating a linked entity as a "suggestion" adds no information.
