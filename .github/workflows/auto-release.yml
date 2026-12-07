@@ -106,16 +106,27 @@ jobs:
             gh run list "${repo[@]}" --workflow ci-and-labels.yml --commit "$EXPECTED_SHA" \
               --event push --limit 20 --json databaseId,status,conclusion "$@"
           }
-          run_id="$(runs --jq '[.[] | select(.status == "completed")][0].databaseId // empty')"
-          if [ -z "$run_id" ]; then
+          # This workflow starts in the same instant as CI, so a run for the
+          # commit may not exist yet. Poll for a bounded time instead of
+          # declaring "nothing is proven" before GitHub has scheduled it.
+          attempt=0
+          while [ "$attempt" -lt 30 ]; do
+            run_id="$(runs --jq '[.[] | select(.status != null)][0].databaseId // empty')"
+            # `if`, not `[ ... ] && break`: a false test as the last command of
+            # an AND-list returns 1, which `set -e` treats as fatal.
+            if [ -n "$run_id" ]; then break; fi
+            attempt=$((attempt + 1))
+            sleep 10
+          done
+          test -n "${run_id:-}" || {
+            echo "no CI run appeared for $EXPECTED_SHA within 5 minutes; nothing is proven" >&2
+            exit 1
+          }
+          status="$(gh run view "${repo[@]}" "$run_id" --json status --jq '.status')"
+          if [ "$status" != "completed" ]; then
             # CI is still queued or running for this commit: wait for it rather
             # than deciding on a partial result. A timeout fails this job, and
             # the release simply does not happen.
-            run_id="$(runs --jq '[.[] | select(.status != "completed")][0].databaseId // empty')"
-            test -n "$run_id" || {
-              echo "no CI run exists for $EXPECTED_SHA; nothing is proven" >&2
-              exit 1
-            }
             echo "waiting for CI run $run_id"
             gh run watch "${repo[@]}" "$run_id" --interval 30 --exit-status \
               || { echo "CI run $run_id did not succeed" >&2; exit 1; }
