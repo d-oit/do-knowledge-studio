@@ -19,6 +19,8 @@ export interface PwaEntityLike {
   description: string
   content: string
   tags: readonly string[]
+  /** Alternate names ("Bob" for "Robert"). Indexed so an alias-only query matches. */
+  aliases?: readonly string[]
 }
 
 /** Minimal structural shape of a claim document (PWA `Claim` satisfies it). */
@@ -199,7 +201,9 @@ function buildIndex(
   const liveIds = new Set<string>()
 
   for (const e of entities) {
-    const text = `${e.name} ${e.description} ${e.content} ${e.tags.join(' ')}`
+    // Aliases sit right after the name: an alias is a name, so it should rank
+    // with the title rather than as incidental body text.
+    const text = `${e.name} ${(e.aliases ?? []).join(' ')} ${e.description} ${e.content} ${e.tags.join(' ')}`
     liveIds.add(e.id)
     entries.push({
       id: e.id,

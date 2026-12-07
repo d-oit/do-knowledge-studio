@@ -30,6 +30,14 @@ describe('pwa-retrieval search', () => {
     expect(results.some((r) => r.type === 'claim' && r.entityId === 'e1')).toBe(true)
   })
 
+  it('finds an entity by an alias that appears nowhere else', () => {
+    const corpus: PwaEntityLike[] = [
+      { id: 'p1', name: 'Robert Smith', type: 'person', description: '', content: '', tags: [], aliases: ['Bob'] },
+      { id: 'p2', name: 'Someone Else', type: 'person', description: '', content: '', tags: [] },
+    ]
+    expect(search(corpus, [], 'bob', 10).map((r) => r.id)).toEqual(['p1'])
+  })
+
   it('is stop-word aware', () => {
     expect(search(entities, claims, 'the', 10)).toHaveLength(0)
   })

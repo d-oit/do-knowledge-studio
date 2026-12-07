@@ -25,7 +25,7 @@ export const makeSnippet = (text: string): string => {
 
 /** The text embedded for an entity — the same fields BM25 indexes. */
 export const entityDocText = (entity: Entity): string =>
-  `${entity.name} ${entity.description} ${entity.content} ${entity.tags.join(' ')}`
+  `${entity.name} ${(entity.aliases ?? []).join(' ')} ${entity.description} ${entity.content} ${entity.tags.join(' ')}`
 
 /** The text embedded for a claim. */
 export const claimDocText = (claim: Claim): string =>

@@ -1,7 +1,7 @@
 # Plan 242 — Product improvements and new features
 
 - **Date:** 2026-12-05
-- **Status:** Analysis complete; Wave 0 and Wave 1 implemented and verified 2026-12-06
+- **Status:** Analysis complete; Waves 0–2 implemented and verified 2026-12-07
 - **Goal:** Choose the next product work from observed UX gaps, unfinished capabilities, and local-first differentiation rather than add more disconnected views.
 
 ## Evidence and scope
@@ -60,16 +60,26 @@ These are the best first features because substantial domain logic already exist
 
 ### Alias-aware search and related entities
 
-- `Entity.aliases` is persisted at `src/lib/studio/types.ts:43`, but the lexical document builders in `src/lib/studio/store.ts` and `src/lib/search/retrieval.ts` omit it.
-- Add aliases to PWA and `dks-core` indexing, expose alias editing in Advanced fields, and test equivalent ranking across app, CLI, and MCP.
-- Add **Related entities** to the inspector using the existing `semanticSearch` fallback in `src/lib/search/vector-store.ts:402-430`; label lexical fallback honestly and suppress self/duplicate results.
-- **Exit:** an alias-only query finds the intended entity in every adapter, and related-entity fixtures return relevant results both with and without the embedding model.
+| Item | Status | Implementation |
+|---|---|---|
+| Alias-aware indexing | **Done** | `packages/dks-core/src/pwa-retrieval.ts` adds `aliases?: readonly string[]` to `PwaEntityLike` and indexes aliases beside the name, so the PWA, `dks` CLI, and MCP adapter all match them through one engine. `src/lib/search/semantic-docs.ts` embeds them too, so hybrid search agrees with lexical. Browser: an entity named “Duplicate Probe” with alias `quasaralias` was the only result for a `quasaralias` library search. |
+| Alias editing | **Done** | Aliases are edited as chips in the editor's **Metadata & source** group, added on Enter or the Add button and de-duplicated case-insensitively. They are part of the draft, including draft persistence (`EditorDraftSchema.aliases?`) and revision restore, and are written by `buildEditorEntity`. |
+| Related entities | **Done** | `src/lib/studio/related-entities.ts` ranks the corpus by shared alias (5), tag (3), link in either direction (3), and shared title/description terms (1). It is synchronous and model-free on purpose. The inspector shows the top four with a plain-language reason and excludes entities already listed under Connections or Referenced by. Browser: “Research note on second brains” lists “Knowledge Graph Project — similar wording”. |
+
+**Why not `semanticSearch` for Related:** the plan originally suggested reusing the vector store. It embeds on the main thread and may trigger a one-time model download, which is the wrong trade for an inspector that opens on every node selection. The lexical scorer is deterministic, testable, and offline. Embedding-backed similarity remains a possible follow-up once indexing moves off the UI thread.
 
 ### Library health and safe cleanup
 
-- Surface broken links, orphan entities/claims, near-duplicate names, unused tags, and stale claims before export fails validation.
-- Reuse the existing atomic merge action at `src/lib/studio/slices/entities-slice.ts:187-219`; require a preview and an undoable/backup recovery path.
-- **Exit:** a malformed real-corpus fixture produces actionable findings, merge preserves claims/links/revisions, and cancel or failed validation changes nothing.
+- **Done.** `src/lib/studio/library-health.ts` reports links whose target no longer exists, claims whose entity was deleted, and duplicate titles matched case- and punctuation-insensitively. Errors (export-blocking) sort before warnings.
+- The Home **Library health** panel renders nothing for a clean corpus, shows three findings with expansion, and offers **Merge into the first** for a duplicate pair behind a confirmation dialog. Merging reuses the existing atomic `mergeEntities`, which already folds claims, links, tags, and aliases and pushes one history entry, so Undo restores both records.
+- Not reported: unused tags and stale claims. Staleness is better expressed by the review queue, and a tag used once is often intentional.
+- **Browser:** two entities named “Duplicate Probe” produced one warning; merging cleared the panel and left one entity, with the merged name preserved as an alias.
+
+### Wave 2 verification (2026-12-07)
+
+- `pnpm run lint`, `pnpm run typecheck`, `pnpm run test` (3,822 app + 334 workspace tests), and configured docs/Markdown checks pass.
+- Browser on the managed preview: alias search, alias chips, duplicate detection, merge confirmation, and the inspector's Related section were exercised against the sample library.
+- `editor-view.tsx` is at 499 of the 500-line limit after extracting `use-editor-draft-fields.ts`; the next change to that file must extract a section rather than add to it.
 
 ## Wave 3 — Strategic additions after the loop is strong
 

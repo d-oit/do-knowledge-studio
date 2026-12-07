@@ -1,6 +1,6 @@
 # Plans Index
 
-**Updated**: 2026-12-05
+**Updated**: 2026-12-07
 **Method**: GOAP (Goal-Oriented Action Planning) with ADRs
 
 Plan records are filed as `plans/NNN-slug.md`, where `NNN` is the plan number used
@@ -19,7 +19,8 @@ carried no longer exist.
 | Analysis | Audit live desktop/mobile workflows and unwired domain modules | Done | [Plan 242](242-product-improvements-and-features-2026-12-05.md) records observed UX defects and prioritized opportunities |
 | 0 | Contain chat scrolling, fix mobile recent-work titles, improve local answers, and stop persisting plaintext semantic caches while encrypted | Done | Transcript-only scroll and one active nav item verified in the browser; title width 41–81 px → 264 px at 390 px; answers quote up to three sources; cache refuses reads/writes under encryption. Unit suites, typecheck, and lint pass |
 | 1 | Daily notes/templates + claim review | Done | Today's note (get-or-create, Home + palette), four entity template presets that only fill blank fields, and a Home review queue with verify/dispute backed by optional `lastReviewedAt`/`consecutiveVerifications`. Unit, workspace, build, and 50 Playwright specs pass |
-| 2–3 | Aliases/related retrieval + library health; structured types or attachments | Proposed | Sequence and architecture/data-safety dependencies recorded |
+| 2 | Alias-aware search, alias editing, inspector Related, library health with duplicate merge | Done | Aliases indexed in the shared engine and semantic docs; Related is a model-free lexical scorer excluding linked entities; health panel reports broken links, orphan claims, and duplicate titles with an undoable merge. Unit/workspace suites and browser checks pass |
+| 3 | Structured types or attachments | Proposed | Sequence and architecture/data-safety dependencies recorded |
 
 ### Plan 241 — Saved-searches ADR (2026-12-04)
 
