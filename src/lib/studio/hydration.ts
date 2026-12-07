@@ -21,6 +21,7 @@ import { CURRENT_SCHEMA_VERSION, runMigrations } from './migrations'
 import { pruneDanglingCanvasRefs } from './canvas-refs'
 import { snapshotCorpus, type HistorySnapshot } from './history-snapshot'
 import type { SavedGraphView } from './graph-views'
+import type { CustomTypeDef } from './custom-types'
 import type { SynthesisProposal } from '@/lib/synthesis/types'
 
 /** localStorage key holding the studio persistence envelope. */
@@ -45,6 +46,7 @@ export const PERSISTED_KEYS = [
   'links',
   'tags',
   'graphViews',
+  'customEntityTypes',
   'proposals',
 ] as const
 
@@ -67,6 +69,7 @@ interface PersistedSlice {
   links?: ValidatedLink[] | null
   tags?: ValidatedTag[] | null
   graphViews: SavedGraphView[]
+  customEntityTypes: CustomTypeDef[]
   proposals: SynthesisProposal[]
 }
 
@@ -185,6 +188,7 @@ export const partializePersistedState = (state: PersistedSlice): Partial<Persist
   links: state.links ?? null,
   tags: state.tags ?? null,
   graphViews: state.graphViews,
+  customEntityTypes: state.customEntityTypes,
   proposals: state.proposals,
 })
 

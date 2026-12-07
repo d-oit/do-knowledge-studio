@@ -33,6 +33,9 @@ export const resetStore = (overrides: Partial<StudioState> = {}): void => {
     showAll: false,
     mobileDrawerOpen: false,
     mobilePanelView: 'nav',
+    // Persisted user-defined types are part of the corpus shape; a reset that
+    // kept them would leak one test's definitions into the next.
+    customEntityTypes: [],
     entityHistory: [
       snapshotCorpus(seed.entities, seed.claims, {
         graph: seed.graph,

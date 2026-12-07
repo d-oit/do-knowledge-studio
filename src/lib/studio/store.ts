@@ -38,9 +38,12 @@ import { createChatSlice } from './slices/chat-slice'
 import { createDataSlice } from './slices/data-slice'
 import { createGraphViewsSlice } from './slices/graph-views-slice'
 import { createDailySlice } from './slices/daily-slice'
+import { createCustomTypesSlice } from './slices/custom-types-slice'
 import { createUiSlice } from './slices/ui-slice'
 import { snapshotCorpus } from './history-snapshot'
 import { logger } from '@/lib/logging/logger'
+import { syncCustomEntityTypes } from './entity-types'
+import { toEntityTypeDef } from './custom-types'
 
 /** Subsystem tag for studio store and persistence logs. */
 const log = logger.child({ area: 'store' })
@@ -126,6 +129,7 @@ export const useStudioStore = create<StudioState>()(
       ...createEntitiesSlice(set, get),
       ...createClaimsSlice(set, get),
       ...createDailySlice(set, get),
+      ...createCustomTypesSlice(set, get),
       ...createProposalsSlice(set, get),
       ...createHistorySlice(set, get),
       ...createChatSlice(set, get),
@@ -244,6 +248,9 @@ export const useStudioStore = create<StudioState>()(
       // made a stronger claim (it preserved bytes), and downgrading it here
       // would hide a copy that does exist.
       onRehydrateStorage: () => (_state, error) => {
+        // Register persisted custom types before any view renders a badge, so
+        // a reload keeps the labels and colours the user defined.
+        syncCustomEntityTypes(useStudioStore.getState().customEntityTypes.map(toEntityTypeDef))
         if (!error) return
         log.warn('Studio hydration failed', { error })
         if (getHydrationRefusal() !== null) return

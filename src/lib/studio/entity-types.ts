@@ -157,3 +157,24 @@ export const getEntityTypeMeta = (type: string): EntityTypeMeta => {
 export const resetCustomEntityTypes = (): void => {
   customTypeDefs.clear()
 }
+
+/** Ids this module last registered from the persisted list. */
+const persistedTypeIds = new Set<string>()
+
+/**
+ * Reconciles the runtime registry with the persisted custom types: registers
+ * each stored definition and unregisters ids that are no longer stored, so a
+ * deleted type stops appearing in the picker. Plugin registrations made through
+ * {@link registerEntityType} are left alone.
+ */
+export const syncCustomEntityTypes = (defs: readonly EntityTypeDef[]): void => {
+  const nextIds = new Set(defs.map((def) => def.id))
+  for (const id of persistedTypeIds) {
+    if (!nextIds.has(id)) customTypeDefs.delete(id)
+  }
+  persistedTypeIds.clear()
+  for (const def of defs) {
+    registerEntityType(def)
+    persistedTypeIds.add(def.id)
+  }
+}

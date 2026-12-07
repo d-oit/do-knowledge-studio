@@ -26,6 +26,7 @@ import {
 import { getEmbeddingDevice } from '@/lib/search/embeddings'
 import { WorkspaceEncryptionPanel } from './workspace-encryption-panel'
 import { AutoBackupPanel } from './auto-backup-panel'
+import { CustomTypesSettings } from './custom-types-settings'
 
 /** Snapshot of the semantic index, read on demand rather than subscribed. */
 interface SemanticUsage {
@@ -191,6 +192,7 @@ export const SettingsView = () => {
       )}
       <WorkspaceEncryptionPanel />
       <AutoBackupPanel />
+      <CustomTypesSettings />
 
       <section
         aria-labelledby="settings-origin-title"

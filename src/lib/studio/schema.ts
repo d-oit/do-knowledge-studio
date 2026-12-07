@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { sanitizeUrl } from '../security'
 import { validateOllamaUrl } from '../ai/url-guard'
 import { SavedGraphViewsSchema } from './graph-views'
+import { CustomTypeDefSchema } from './custom-types'
 import { SynthesisProposalSchema } from '../synthesis/schema'
 import { VIEW_IDS } from './types'
 
@@ -211,6 +212,9 @@ export const PersistedEnvelopeSchema = z.object({
   // Named graph canvas views (#1058). Defaulted so an envelope written before
   // saved views existed hydrates to an empty list rather than undefined.
   graphViews: SavedGraphViewsSchema.optional().default([]),
+  // User-defined entity types (Plan 242 Wave 3). Defaulted so an envelope
+  // written before they existed hydrates to an empty list.
+  customEntityTypes: z.array(CustomTypeDefSchema).optional().default([]),
   // Review inbox (#1057). Defaulted for the same reason: an envelope written
   // before the inbox existed hydrates to an empty inbox.
   proposals: z.array(SynthesisProposalSchema).optional().default([]),
