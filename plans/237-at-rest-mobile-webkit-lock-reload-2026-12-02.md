@@ -73,3 +73,11 @@ Docs + triage only. No app change. Depth: evaluate (nightly evidence first).
   plan with the nightly trace attached. Suspect order per plan: (a) gate
   re-appearing after reload, (b) PBKDF2 timeout on WebKit, (c) dialog/viewport
   geometry — plus (d) IndexedDB quota on WebKit (new signal above).
+
+## Promotion (2026-12-07)
+
+- Promoted to Plan 238 (`plans/238-at-rest-webkit-lock-live-region-locator-2026-12-07.md`).
+- Nightly `46421204242` artifacts show the failure is at line 321 (pre-reload) with
+  `status: Created At-rest marker note 1162` — the global Announcer live region —
+  as the single match. No `QuotaExceededError` in any at-rest error-context from
+  that run; quota treated as collateral, not cause.
