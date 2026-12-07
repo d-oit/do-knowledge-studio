@@ -59,11 +59,14 @@ on:
 permissions:
   contents: read
 
-# A release must not be able to write the default-branch cache scope: the
-# payload is a commit pin, and a cache written by it could later be restored
-# by a privileged workflow. `read` keeps the warming benefit of a restore
-# while the scoped cache token refuses every save.
-cache-mode: read
+# No runtime cache at all. This workflow holds `contents: write` in its later
+# jobs and installs dependencies earlier, and CodeQL's cache-poisoning query
+# (actions/cache-poisoning/poisonable-step) treats that combination as a
+# poisoning surface no matter which job restores the cache: a cache written by
+# a less trusted run could be restored here and executed with write scope.
+# `none` matches ci-and-labels.yml; releases are infrequent and lose only the
+# warming benefit of a restore.
+cache-mode: none
 
 concurrency:
   # Keyed on the effective release tag, not on the triggering ref: a `vX.Y.Z`
@@ -290,16 +293,25 @@ jobs:
     steps:
       - name: Assert the tag peels to the release commit
         env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
           RELEASE_SHA: ${{ needs.resolve.outputs.release_sha }}
           RELEASE_TAG: ${{ needs.resolve.outputs.release_tag }}
+        # Fully qualified ref, one peel: an annotated tag names a tag object,
+        # so the commit is read from that object. A lightweight tag already
+        # names the commit. No checkout is needed, and none is trusted here.
         run: |
           set -euo pipefail
-          peeled="$(git ls-remote origin "refs/tags/$RELEASE_TAG" "refs/tags/$RELEASE_TAG^{}" \
-            | awk '$2 ~ /\^\{\}$/ {print $1}' | head -1)"
-          if [ -z "$peeled" ]; then
-            peeled="$(git ls-remote origin "refs/tags/$RELEASE_TAG" | awk '{print $1}' | head -1)"
+          ref="$(gh api "repos/$REPO/git/ref/tags/$RELEASE_TAG")"
+          peeled="$(printf '%s' "$ref" | jq -r '.object.sha')"
+          object_type="$(printf '%s' "$ref" | jq -r '.object.type')"
+          if [ "$object_type" = "tag" ]; then
+            peeled="$(gh api "repos/$REPO/git/tags/$peeled" --jq '.object.sha')"
           fi
-          test -n "$peeled" || { echo "FAIL: tag $RELEASE_TAG not found on origin" >&2; exit 1; }
+          test -n "$peeled" || {
+            echo "FAIL: tag $RELEASE_TAG does not resolve" >&2
+            exit 1
+          }
           test "$peeled" = "$RELEASE_SHA" || {
             echo "FAIL: tag $RELEASE_TAG peels to $peeled, expected $RELEASE_SHA" >&2
             exit 1
@@ -314,6 +326,13 @@ jobs:
     permissions:
       contents: write
     steps:
+      # actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          # The workflow source (the dispatched ref), which provides the
+          # `release_identity.py` this job calls. The payload is not built here.
+          fetch-depth: 1
+          persist-credentials: false
       - name: Download provenance artifacts
         # actions/download-artifact@v8.0.2
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
