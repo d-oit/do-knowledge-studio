@@ -264,12 +264,36 @@ jobs:
       - name: Production build
         run: pnpm run build
       - name: Workspace builds (dks-cli, dks-mcp)
-        run: pnpm run build:mcp && pnpm run build:cli
+        # Historical payloads predate these scripts (e.g. v0.2.0): a recovery
+        # checks out the tagged tree, so a missing script must read as
+        # "nothing to build" rather than failing a deterministic rebuild.
+        # Same trust chain as d-o-hub/do-harness `release.yml`: the payload
+        # stays the resolved commit; only the build surface tolerates history.
+        run: |
+          set -euo pipefail
+          if pnpm run | grep -q 'build:mcp'; then
+            pnpm run build:mcp
+          else
+            echo "no build:mcp in payload; skipping"
+          fi
+          if pnpm run | grep -q 'build:cli'; then
+            pnpm run build:cli
+          else
+            echo "no build:cli in payload; skipping"
+          fi
       - name: Dogfood the read-only CLI
         run: |
           set -euo pipefail
-          node packages/dks-cli/dist/bin.js --help
-          node packages/dks-mcp/dist/cli.js --help 2>&1 | head -5 || true
+          if [ -f packages/dks-cli/dist/bin.js ]; then
+            node packages/dks-cli/dist/bin.js --help
+          else
+            echo "no dks-cli bundle in payload; skipping"
+          fi
+          if [ -f packages/dks-mcp/dist/cli.js ]; then
+            node packages/dks-mcp/dist/cli.js --help 2>&1 | head -5 || true
+          else
+            echo "no dks-mcp bundle in payload; skipping"
+          fi
       - name: Write build provenance
         env:
           RELEASE_SHA: ${{ needs.resolve.outputs.release_sha }}
