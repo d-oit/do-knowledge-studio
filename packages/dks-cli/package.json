@@ -16,7 +16,7 @@
     "dks-core": "workspace:*"
   },
   "devDependencies": {
-    "@types/node": "^26.6.6",
+    "@types/node": "^22.20.7",
     "typescript": "^7",
     "vitest": "5.1.1"
   },
