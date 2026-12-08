@@ -271,13 +271,29 @@ jobs:
         # stays the resolved commit; only the build surface tolerates history.
         run: |
           set -euo pipefail
-          if pnpm run | grep -q 'build:mcp'; then pnpm run build:mcp; else echo "no build:mcp in payload; skipping"; fi
-          if pnpm run | grep -q 'build:cli'; then pnpm run build:cli; else echo "no build:cli in payload; skipping"; fi
+          if pnpm run | grep -q 'build:mcp'; then
+            pnpm run build:mcp
+          else
+            echo "no build:mcp in payload; skipping"
+          fi
+          if pnpm run | grep -q 'build:cli'; then
+            pnpm run build:cli
+          else
+            echo "no build:cli in payload; skipping"
+          fi
       - name: Dogfood the read-only CLI
         run: |
           set -euo pipefail
-          if [ -f packages/dks-cli/dist/bin.js ]; then node packages/dks-cli/dist/bin.js --help; else echo "no dks-cli bundle in payload; skipping"; fi
-          if [ -f packages/dks-mcp/dist/cli.js ]; then node packages/dks-mcp/dist/cli.js --help 2>&1 | head -5 || true; else echo "no dks-mcp bundle in payload; skipping"; fi
+          if [ -f packages/dks-cli/dist/bin.js ]; then
+            node packages/dks-cli/dist/bin.js --help
+          else
+            echo "no dks-cli bundle in payload; skipping"
+          fi
+          if [ -f packages/dks-mcp/dist/cli.js ]; then
+            node packages/dks-mcp/dist/cli.js --help 2>&1 | head -5 || true
+          else
+            echo "no dks-mcp bundle in payload; skipping"
+          fi
       - name: Write build provenance
         env:
           RELEASE_SHA: ${{ needs.resolve.outputs.release_sha }}
