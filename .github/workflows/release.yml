@@ -430,9 +430,15 @@ jobs:
           # identical here because the file runs from the dispatched ref.
           case "$verdict" in
             absent)
+              # No `--target`: the tag already exists (proven by `tag-ready`)
+              # and the endpoint documents `target_commitish` as unused then.
+              # Passing a months-old SHA also trips GitHub's workflow-file
+              # permission guard for the built-in token (observed 403 on the
+              # v0.2.0 recovery); same shape as d-o-hub/do-harness, which
+              # passes no `--target` and verifies the tag instead.
               gh release create "$RELEASE_TAG" ./release-assets/build-info.json \
                 ./release-assets/checksums.txt \
-                --repo "$REPO" --target "$RELEASE_SHA" \
+                --repo "$REPO" --verify-tag \
                 --title "$RELEASE_TAG" --notes "Release $RELEASE_TAG ($RELEASE_SHA)."
               ;;
             reusable)
