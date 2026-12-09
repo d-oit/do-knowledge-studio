@@ -27,6 +27,7 @@ const makeEntity = (overrides: Partial<Entity> = {}): Entity => ({
   content: 'Some content',
   tags: ['tag1'],
   aliases: [],
+  properties: {},
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-02T00:00:00Z',
   links: [],

@@ -3,6 +3,7 @@
  */
 import { z } from 'zod'
 import type { Entity, Claim } from '@/lib/studio/types'
+import type { CustomTypeDef } from '@/lib/studio/custom-types'
 import type { SavedGraphView } from '@/lib/studio/graph-views'
 import type {
   ValidatedGraph,
@@ -103,6 +104,8 @@ export interface BackupCanvas {
   tags?: ValidatedTag[] | null
   /** Named graph views (#1058); absent in archives written before they existed. */
   graphViews?: SavedGraphView[] | null
+  /** Custom entity types (Plan 244); absent in archives written before Slice 2. */
+  customEntityTypes?: CustomTypeDef[] | null
 }
 
 /** Inputs accepted by the archive builder. */

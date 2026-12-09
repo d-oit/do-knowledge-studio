@@ -6,6 +6,7 @@
  * something already typed into the editor. Presets live in code rather than
  * the persisted envelope, so adding or renaming one needs no migration.
  */
+import type { CustomTypeDef } from './custom-types'
 import type { AnyEntityType } from './types'
 
 /** A selectable starting point for a new entity. */
@@ -80,6 +81,25 @@ const mergeTags = (current: string[], additions: string[]): string[] => {
     if (!merged.some((existing) => existing.toLowerCase() === tag.toLowerCase())) merged.push(tag)
   }
   return merged
+}
+
+/**
+ * Builds a starter template scaffolded from a custom type's fields: one
+ * `## <label>` section per field, so a new entity of that type opens with
+ * its structured slots visible in the body. Returns null when the type
+ * defines no fields — there is nothing to scaffold.
+ */
+export const buildCustomTypeTemplate = (def: CustomTypeDef): EntityTemplatePreset | null => {
+  if (def.fields.length === 0) return null
+  return {
+    id: `custom-${def.id}`,
+    label: def.label,
+    hint: `Scaffolded from the ${def.label} fields`,
+    description: `New ${def.label}`,
+    body: def.fields.map((field) => `## ${field.label}\n`).join('\n'),
+    tags: [],
+    type: def.id,
+  }
 }
 
 /** Fills only empty draft fields; existing content always wins. */

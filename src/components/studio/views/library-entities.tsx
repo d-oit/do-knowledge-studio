@@ -16,7 +16,7 @@ import { matchSignalLabel } from './library-semantic-search'
 export type MatchSignals = ReadonlyMap<string, readonly RankSignal[]>
 
 /** Text badge naming the retrievers that ranked a hybrid result. */
-const MatchSignalBadge = ({ signals }: { signals: readonly RankSignal[] }) => {
+export const MatchSignalBadge = ({ signals }: { signals: readonly RankSignal[] }) => {
   const label = matchSignalLabel(signals)
   if (label === null) return null
   return (
@@ -26,16 +26,16 @@ const MatchSignalBadge = ({ signals }: { signals: readonly RankSignal[] }) => {
   )
 }
 
-/** Module-scope date formatter for library timestamps (shared by grid and list). */
+/** Shared date formatter/row plumbing for the library tables (grid, list, per-type). */
 const dateFormatter = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' })
 
 /** Formats an ISO timestamp as a short date (e.g. "Jun 15"). */
-const formatDate = (iso: string): string => dateFormatter.format(new Date(iso))
+export const formatDate = (iso: string): string => dateFormatter.format(new Date(iso))
 
 /** Above this entity count the list/grid switches to windowed rendering (plans/122). */
 const VIRTUALIZE_THRESHOLD = 64
 /** Estimated table row height (px) before measurement. */
-const TABLE_ROW_ESTIMATE_PX = 56
+export const TABLE_ROW_ESTIMATE_PX = 56
 /** Estimated grid row height (px) before measurement. */
 const GRID_ROW_ESTIMATE_PX = 150
 /** Rows rendered above and below the visible window. */
@@ -54,7 +54,7 @@ export const shouldVirtualize = (hasMeasurableHeight: boolean, count: number): b
   hasMeasurableHeight && count > VIRTUALIZE_THRESHOLD
 
 /** Tracks whether the scroll container reports a real (non-zero) height. */
-const useMeasurableHeight = (ref: RefObject<HTMLElement | null>): boolean => {
+export const useMeasurableHeight = (ref: RefObject<HTMLElement | null>): boolean => {
   const [hasHeight, setHasHeight] = useState(false)
   useLayoutEffect(() => {
     const el = ref.current
@@ -111,7 +111,7 @@ const useColumnCount = (): number => {
  * hook (the virtualizer returns un-memoizable functions by design) and the
  * calling components stay compiler-friendly.
  */
-const useEntityListVirtualizer = (count: number, getScrollElement: () => HTMLDivElement | null, estimateSize: () => number) => {
+export const useEntityListVirtualizer = (count: number, getScrollElement: () => HTMLDivElement | null, estimateSize: () => number) => {
   // tanstack/react-virtual returns un-memoizable functions by design, so React
   // Compiler skips this hook; isolating the call here keeps the consuming
   // components compiler-friendly (see plans/123).
@@ -136,7 +136,7 @@ const chunkBy = <T,>(items: T[], size: number): T[][] => {
 }
 
 /** Scroll container shared by grid and list when windowed rendering is active. */
-const SCROLL_CONTAINER_CLASS = 'max-h-[65vh] overflow-auto'
+export const SCROLL_CONTAINER_CLASS = 'max-h-[65vh] overflow-auto'
 
 
 /** Single entity card with an optional CSS entrance animation. */
@@ -324,7 +324,7 @@ const EntityTableHeader = () => (
 )
 
 /** Name cell for an entity table row (icon + truncated name/description). */
-const EntityNameCell = ({
+export const EntityNameCell = ({
   entity,
   onOpen,
   signals,

@@ -11,6 +11,7 @@ import type { Entity, Claim } from '@/lib/studio/types'
 import type { ValidatedGraph, ValidatedLink, ValidatedMindMap, ValidatedTag } from '@/lib/studio/schema'
 import { CURRENT_SCHEMA_VERSION } from '@/lib/studio/migrations'
 import type { SavedGraphView } from '@/lib/studio/graph-views'
+import type { CustomTypeDef } from '@/lib/studio/custom-types'
 import type { VerifiedBackup } from './archive'
 
 /** How an archive is applied to the current corpus. */
@@ -33,6 +34,7 @@ export interface RestoreTarget {
   links?: ValidatedLink[]
   tags?: ValidatedTag[]
   graphViews?: SavedGraphView[]
+  customEntityTypes?: CustomTypeDef[]
 }
 
 /** Side-effect-free description of a pending restore. */
@@ -45,6 +47,7 @@ export interface RestorePreview {
   links?: ValidatedLink[]
   tags?: ValidatedTag[]
   graphViews?: SavedGraphView[]
+  customEntityTypes?: CustomTypeDef[]
   duplicateEntityIds: string[]
   duplicateClaimIds: string[]
   warnings: string[]
@@ -59,6 +62,7 @@ export interface ComposedRestore {
   links?: ValidatedLink[]
   tags?: ValidatedTag[]
   graphViews?: SavedGraphView[]
+  customEntityTypes?: CustomTypeDef[]
   warnings: string[]
 }
 
@@ -96,6 +100,7 @@ export const buildRestorePreview = (
     links: backup.links ?? undefined,
     tags: backup.tags ?? undefined,
     graphViews: backup.graphViews ?? undefined,
+    customEntityTypes: backup.customEntityTypes ?? undefined,
     duplicateEntityIds,
     duplicateClaimIds,
     warnings,
@@ -178,6 +183,7 @@ export const composeRestore = (
       links: preview.backup.links ?? undefined,
       tags: preview.backup.tags ?? undefined,
       graphViews: preview.backup.graphViews ?? undefined,
+      customEntityTypes: preview.backup.customEntityTypes ?? undefined,
       warnings,
     }
   }
@@ -198,6 +204,11 @@ export const composeRestore = (
     graphViews: mergeOptionalRecords(
       current.graphViews,
       preview.backup.graphViews ?? undefined,
+      options.duplicatePolicy,
+    ),
+    customEntityTypes: mergeOptionalRecords(
+      current.customEntityTypes,
+      preview.backup.customEntityTypes ?? undefined,
       options.duplicatePolicy,
     ),
     warnings,

@@ -66,7 +66,7 @@ const makeRevision = (): EntityRevision => {
     createdAt: '2026-11-24T10:00:00.000Z',
     reason: 'save',
     bytes: JSON.stringify(entity).length,
-    entity: { ...entity, aliases: entity.aliases ?? [] },
+    entity: { ...entity, aliases: entity.aliases ?? [], properties: entity.properties ?? {} },
   }
 }
 

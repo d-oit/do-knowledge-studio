@@ -40,6 +40,7 @@ export function useAutoBackup(): void {
         links: state.links,
         tags: state.tags,
         graphViews: state.graphViews,
+        customEntityTypes: state.customEntityTypes,
       }
       const handle = await loadBackupDirectory()
       const outcome = await runAutoBackup(settings, corpus, handle, defaultAutoBackupDeps())
