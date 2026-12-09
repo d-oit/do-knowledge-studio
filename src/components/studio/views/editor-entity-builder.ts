@@ -18,6 +18,8 @@ export interface EditorEntityInput {
   tags: string[]
   /** Alternate names, indexed by search and mention resolution. */
   aliases?: string[]
+  /** Structured values keyed by custom-type field id. */
+  properties?: Record<string, string>
 }
 
 /**
@@ -43,6 +45,9 @@ export const buildEditorEntity = (
     tags: input.tags,
     ...(input.aliases !== undefined && input.aliases.length > 0
       ? { aliases: input.aliases }
+      : {}),
+    ...(input.properties !== undefined && Object.keys(input.properties).length > 0
+      ? { properties: input.properties }
       : {}),
     createdAt: editing?.createdAt ?? new Date().toISOString(),
     updatedAt: new Date().toISOString(),

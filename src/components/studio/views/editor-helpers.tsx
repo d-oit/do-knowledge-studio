@@ -6,6 +6,12 @@ import { cn } from '@/lib/utils'
 import type { AnyEntityType } from '@/lib/studio/types'
 import { getEntityTypeMeta } from '@/lib/studio/entity-types'
 import { TypeSelector } from './type-selector'
+import type { CSSProperties } from 'react'
+
+/** Serif body style shared by the editor content surfaces. */
+export const SERIF_FONT_STYLE: CSSProperties = {
+  fontFamily: 'var(--font-newsreader), Georgia, serif',
+} as const
 
 /** Entity editor header with type badge, name input, and description. */
 export const EditorHeader = ({

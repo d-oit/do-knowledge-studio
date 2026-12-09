@@ -54,6 +54,7 @@ interface UseEditorDraftParams {
   sourceUrl: string
   tags: string[]
   aliases: string[]
+  properties: Record<string, string>
   setName: (name: string) => void
   setContent: (content: string) => void
   setDescription: (desc: string) => void
@@ -61,6 +62,7 @@ interface UseEditorDraftParams {
   setSourceUrl: (url: string) => void
   setTags: (tags: string[]) => void
   setAliases: (aliases: string[]) => void
+  setProperties: (properties: Record<string, string>) => void
 }
 
 interface UseEditorKeyboardShortcutsParams {
@@ -97,6 +99,7 @@ const buildDraft = (
   sourceUrl: string,
   tags: string[],
   aliases: string[],
+  properties: Record<string, string>,
 ): EditorDraft => ({
   id: draftId,
   entityId: editing?.id || null,
@@ -107,6 +110,7 @@ const buildDraft = (
   sourceUrl,
   tags,
   aliases,
+  properties,
   createdAt: editing?.createdAt || new Date().toISOString(),
   updatedAt: new Date().toISOString(),
   version: 1,
@@ -122,6 +126,7 @@ export const useEditorDraft = ({
   sourceUrl,
   tags,
   aliases,
+  properties,
   setName,
   setContent,
   setDescription,
@@ -129,6 +134,7 @@ export const useEditorDraft = ({
   setSourceUrl,
   setTags,
   setAliases,
+  setProperties,
 }: UseEditorDraftParams) => {
   const draftIdRef = useRef('')
   const [draftStatus, setDraftStatus] = useState<DraftStatus>(null)
@@ -146,17 +152,18 @@ export const useEditorDraft = ({
         setSourceUrl(existing.sourceUrl)
         setTags(existing.tags)
         setAliases(existing.aliases ?? [])
+        setProperties(existing.properties ?? {})
       }
     } else {
       draftIdRef.current = generateDraftId()
     }
-  }, [editing?.id, setName, setContent, setDescription, setType, setSourceUrl, setTags, setAliases])
+      }, [editing?.id, setName, setContent, setDescription, setType, setSourceUrl, setTags, setAliases, setProperties])
 
   // Debounced draft persistence
   useEffect(() => {
     if (!draftIdRef.current) return
     const timer = setTimeout(() => {
-      const draft = buildDraft(draftIdRef.current, editing, name, content, description, type, sourceUrl, tags, aliases)
+      const draft = buildDraft(draftIdRef.current, editing, name, content, description, type, sourceUrl, tags, aliases, properties)
       try {
         saveDraft(draft)
         setDraftStatus('saved')
@@ -166,18 +173,18 @@ export const useEditorDraft = ({
       }
     }, DRAFT_DEBOUNCE_MS)
     return () => { clearTimeout(timer) }
-  }, [name, content, description, type, sourceUrl, tags, aliases, editing])
+  }, [name, content, description, type, sourceUrl, tags, aliases, properties, editing])
 
   // Flush draft on unmount
   const flushDraft = useCallback(() => {
     if (!draftIdRef.current) return
-    const draft = buildDraft(draftIdRef.current, editing, name, content, description, type, sourceUrl, tags, aliases)
+    const draft = buildDraft(draftIdRef.current, editing, name, content, description, type, sourceUrl, tags, aliases, properties)
     try {
       saveDraft(draft)
     } catch (error) {
       log.error('Failed to flush draft on unmount', { error })
     }
-  }, [name, content, description, type, sourceUrl, tags, aliases, editing])
+  }, [name, content, description, type, sourceUrl, tags, aliases, properties, editing])
 
   useEffect(() => {
     return () => { flushDraft() }

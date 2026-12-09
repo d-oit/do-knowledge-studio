@@ -12,6 +12,7 @@ export const makePropertyEntity = (overrides: Partial<Entity> = {}): Entity => (
   content: '',
   tags: [],
   aliases: [],
+  properties: {},
   createdAt: PROPERTY_FIXTURE_TIMESTAMP,
   updatedAt: PROPERTY_FIXTURE_TIMESTAMP,
   links: [],

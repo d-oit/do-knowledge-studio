@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { ExternalLink, Plus, X } from 'lucide-react'
+import { EntityPropertiesFields } from './entity-properties-fields'
 
 /** Heading for the collapsed advanced-metadata group. */
 const ADVANCED_METADATA_TITLE = 'Metadata & source'
@@ -22,11 +23,17 @@ export const EditorAdvancedFields = ({
   onSourceUrlChange,
   aliases,
   onAliasesChange,
+  entityType,
+  properties,
+  onPropertiesChange,
 }: {
   sourceUrl: string
   onSourceUrlChange: (value: string) => void
   aliases: string[]
   onAliasesChange: (value: string[]) => void
+  entityType: string
+  properties: Record<string, string>
+  onPropertiesChange: (next: Record<string, string>) => void
 }) => {
   const [aliasDraft, setAliasDraft] = useState('')
 
@@ -98,6 +105,11 @@ export const EditorAdvancedFields = ({
           ))}
         </ul>
       )}
+      <EntityPropertiesFields
+        entityType={entityType}
+        properties={properties}
+        onPropertiesChange={onPropertiesChange}
+      />
       <div className="flex gap-2">
         <input
           id="entity-aliases"

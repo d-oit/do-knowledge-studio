@@ -101,6 +101,31 @@ export function mergeEntities(
   return { merged: Array.from(mergedMap.values()), conflicts }
 }
 
+/** Merges structured property maps key-by-key with last-writer-wins per key. */
+function mergePropertiesField(
+  entityId: string,
+  localProps: Record<string, string>,
+  remoteProps: Record<string, string>,
+  localUpdatedAt: string,
+  remoteUpdatedAt: string,
+  conflicts: FieldConflict[],
+): Record<string, string> {
+  const merged: Record<string, string> = {}
+  for (const key of new Set([...Object.keys(localProps), ...Object.keys(remoteProps)])) {
+    merged[key] = mergeField(
+      entityId,
+      'entity',
+      `properties.${key}`,
+      localProps[key] as string,
+      remoteProps[key] as string,
+      localUpdatedAt,
+      remoteUpdatedAt,
+      conflicts,
+    )
+  }
+  return merged
+}
+
 function mergeSingleEntity(
   local: Entity,
   remote: Entity,
@@ -116,6 +141,7 @@ function mergeSingleEntity(
     sourceUrl: mergeField(local.id, 'entity', 'sourceUrl', local.sourceUrl, remote.sourceUrl, local.updatedAt, remote.updatedAt, conflicts),
     tags: mergeArrayField(local.id, 'entity', 'tags', local.tags, remote.tags, local.updatedAt, remote.updatedAt, conflicts),
     aliases: mergeArrayField(local.id, 'entity', 'aliases', local.aliases ?? [], remote.aliases ?? [], local.updatedAt, remote.updatedAt, conflicts),
+    properties: mergePropertiesField(local.id, local.properties ?? {}, remote.properties ?? {}, local.updatedAt, remote.updatedAt, conflicts),
     createdAt: earlierTimestamp(local.createdAt, remote.createdAt),
     updatedAt: laterTimestamp(local.updatedAt, remote.updatedAt),
     links: mergeLinks(local.id, local.links, remote.links, local.updatedAt, remote.updatedAt, conflicts),
