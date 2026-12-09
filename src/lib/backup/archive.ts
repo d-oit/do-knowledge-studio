@@ -15,6 +15,7 @@ import {
   type ValidationError,
 } from '@/lib/studio/schema'
 import { SavedGraphViewsSchema } from '@/lib/studio/graph-views'
+import { sanitizeCustomTypes } from '@/lib/studio/custom-types'
 import {
   BACKUP_FILE_PATHS,
   BACKUP_FORMAT,
@@ -74,6 +75,7 @@ const buildPayloadFiles = (source: BackupSource): Record<string, string> => ({
     links: source.links ?? null,
     tags: source.tags ?? null,
     graphViews: source.graphViews ?? null,
+    customEntityTypes: source.customEntityTypes ?? null,
   }),
 })
 
@@ -182,6 +184,9 @@ const validatePayload = (
       graphViews.error.issues.map((issue) => `graphViews.${issue.path.join('.')}: ${issue.message}`),
     )
   }
+  const customEntityTypes = sanitizeCustomTypes(
+    (canvasFile as { customEntityTypes?: unknown }).customEntityTypes ?? [],
+  )
   const validated = ExportPayloadSchema.safeParse({
     version: manifest.schemaVersion,
     exportedAt: manifest.exportedAt,
@@ -258,6 +263,7 @@ const validatePayload = (
       links: validated.data.links,
       tags: validated.data.tags,
       graphViews: graphViews.data,
+      customEntityTypes,
     },
   }
 }
@@ -386,6 +392,7 @@ export const verifyBackupArchive = async (
       links: payload.canvas.links,
       tags: payload.canvas.tags,
       graphViews: payload.canvas.graphViews ?? [],
+      customEntityTypes: payload.canvas.customEntityTypes ?? [],
     },
   }
 }

@@ -8,9 +8,12 @@ import { TimelineView } from './timeline-view'
 const mockStartEdit = vi.fn()
 const mockSetView = vi.fn()
 const mockStartNew = vi.fn()
+const mockSetTypeFilter = vi.fn()
 
 let mockEntities: Entity[] = []
 let mockClaims: Claim[] = []
+let mockTypeFilter: string = 'all'
+let mockCustomTypes: { id: string; label: string }[] = []
 
 vi.mock('@/lib/studio/store', () => ({
   useStudioStore: (selector: (state: Record<string, unknown>) => unknown) =>
@@ -20,6 +23,9 @@ vi.mock('@/lib/studio/store', () => ({
       startEdit: mockStartEdit,
       setView: mockSetView,
       startNew: mockStartNew,
+      typeFilter: mockTypeFilter,
+      setTypeFilter: mockSetTypeFilter,
+      customEntityTypes: mockCustomTypes,
     }),
 }))
 
@@ -130,6 +136,8 @@ describe('TimelineView', () => {
     vi.clearAllMocks()
     mockEntities = []
     mockClaims = []
+    mockTypeFilter = 'all'
+    mockCustomTypes = []
   })
 
   it('renders the view title and subtitle', () => {
@@ -183,6 +191,26 @@ describe('TimelineView', () => {
     render(<TimelineView />)
     fireEvent.click(screen.getByRole('button', { name: 'Open A testable claim in editor' }))
     expect(mockStartEdit).toHaveBeenCalledWith('e1')
+  })
+
+  it('scopes markers to the active type filter, claims following their entity', () => {
+    mockEntities = [
+      makeEntity({ id: 'e1', name: 'Alpha Note', type: 'note', createdAt: '2026-09-08T12:00:00' }),
+      makeEntity({ id: 'e2', name: 'Source One', type: 'source', createdAt: '2026-09-08T12:00:00' }),
+    ]
+    mockClaims = [makeClaim({ id: 'c1', entityId: 'e2', statement: 'Sourced claim' })]
+    mockTypeFilter = 'source'
+    render(<TimelineView />)
+    expect(screen.queryByText('Alpha Note')).toBeNull()
+    expect(screen.getByText('Source One')).toBeDefined()
+    expect(screen.getByText('Sourced claim')).toBeDefined()
+  })
+
+  it('lists custom types in the shared type filter', () => {
+    mockCustomTypes = [{ id: 'source', label: 'Source' }]
+    render(<TimelineView />)
+    fireEvent.click(screen.getByRole('button', { name: 'Source' }))
+    expect(mockSetTypeFilter).toHaveBeenCalledWith('source')
   })
 
   it('exposes semantic list structure for markers', () => {

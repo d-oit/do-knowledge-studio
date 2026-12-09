@@ -69,6 +69,20 @@ trustworthy pointer to exactly which commit shipped which version.
   tag that has not published anything yet; once an immutable Release exists,
   a published version cannot be replaced, only followed by a new one.
 
+## Pipeline lessons (v0.2.0 recovery)
+
+- **`tag-candidate` always runs.** The job has no `if:` gate; the step
+  early-returns unless the run is a release candidate. A conditional job
+  skip transitively skips `tag-ready` → `publish` → `release-complete`, so
+  a recovery run publishes nothing. Always-run with an in-step early
+  return keeps the downstream chain intact.
+- **Create the Release without `--target`, with `--verify-tag`.** The tag
+  already peels to the proven commit (asserted before publish), so no
+  `--target` is needed — and passing one fails dispatched recoveries on
+  older SHAs with `403 Resource not accessible by integration`. `gh
+  release create <tag> --verify-tag` matches upstream and avoids the
+  `GITHUB_TOKEN` workflow-file guard.
+
 ## Verifying a download
 
 With release immutability on, GitHub mints a release attestation

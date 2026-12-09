@@ -131,7 +131,7 @@ const renderBackup = (data: BackupVerifyData): string[] => [
   `format: ${data.summary.formatVersion} (schema ${data.summary.schemaVersion}, app ${data.summary.appVersion})`,
   `exported: ${data.summary.exportedAt}`,
   `encryption: ${data.summary.encrypted ? 'AES-256-GCM' : 'none'}`,
-  `records: entities=${data.summary.entityCount} claims=${data.summary.claimCount} graphEdges=${data.summary.graphEdgeCount} mindMapEdges=${data.summary.mindMapEdgeCount} links=${data.summary.linkCount} tags=${data.summary.tagCount} graphViews=${data.summary.graphViewCount}`,
+  `records: entities=${data.summary.entityCount} claims=${data.summary.claimCount} graphEdges=${data.summary.graphEdgeCount} mindMapEdges=${data.summary.mindMapEdgeCount} links=${data.summary.linkCount} tags=${data.summary.tagCount} graphViews=${data.summary.graphViewCount} customTypes=${data.summary.customEntityTypeCount}`,
 ]
 
 const renderExport = (data: ExportData): string[] =>

@@ -41,6 +41,8 @@ export interface Entity {
   sourceUrl?: string
   tags: string[]
   aliases?: string[]
+  /** Structured values keyed by custom-type field id (Plan 244 Slice 2). */
+  properties?: Record<string, string>
   createdAt: string
   updatedAt: string
   links: { targetId: string; relation: string }[]

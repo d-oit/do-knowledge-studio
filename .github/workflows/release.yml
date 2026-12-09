@@ -264,12 +264,36 @@ jobs:
       - name: Production build
         run: pnpm run build
       - name: Workspace builds (dks-cli, dks-mcp)
-        run: pnpm run build:mcp && pnpm run build:cli
+        # Historical payloads predate these scripts (e.g. v0.2.0): a recovery
+        # checks out the tagged tree, so a missing script must read as
+        # "nothing to build" rather than failing a deterministic rebuild.
+        # Same trust chain as d-o-hub/do-harness `release.yml`: the payload
+        # stays the resolved commit; only the build surface tolerates history.
+        run: |
+          set -euo pipefail
+          if pnpm run | grep -q 'build:mcp'; then
+            pnpm run build:mcp
+          else
+            echo "no build:mcp in payload; skipping"
+          fi
+          if pnpm run | grep -q 'build:cli'; then
+            pnpm run build:cli
+          else
+            echo "no build:cli in payload; skipping"
+          fi
       - name: Dogfood the read-only CLI
         run: |
           set -euo pipefail
-          node packages/dks-cli/dist/bin.js --help
-          node packages/dks-mcp/dist/cli.js --help 2>&1 | head -5 || true
+          if [ -f packages/dks-cli/dist/bin.js ]; then
+            node packages/dks-cli/dist/bin.js --help
+          else
+            echo "no dks-cli bundle in payload; skipping"
+          fi
+          if [ -f packages/dks-mcp/dist/cli.js ]; then
+            node packages/dks-mcp/dist/cli.js --help 2>&1 | head -5 || true
+          else
+            echo "no dks-mcp bundle in payload; skipping"
+          fi
       - name: Write build provenance
         env:
           RELEASE_SHA: ${{ needs.resolve.outputs.release_sha }}
@@ -292,9 +316,14 @@ jobs:
           if-no-files-found: error
 
   tag-candidate:
-    # Candidate mode only: create the tag at the proven green main commit.
-    # A push or a recovery never writes a tag.
-    if: needs.resolve.outputs.mode == 'candidate'
+    # The only job that creates a release tag, and only for a candidate.
+    # This job carries no `if`, deliberately: a job-level condition that is
+    # false marks the job *skipped*, and a skip disqualifies every job below
+    # it exactly like a failure does. Gated here, a push or a recovery
+    # skipped this job and dragged `publish` (and with it `release-complete`)
+    # down with it, so no receipt could ever be posted (observed on recovery
+    # run 48033845258). It runs in every mode; its only writing step returns
+    # before the first API call unless it is a candidate.
     runs-on: ubuntu-latest
     needs: [resolve, preflight, build]
     timeout-minutes: 10
@@ -312,11 +341,16 @@ jobs:
       - name: Re-prove green main, then tag
         env:
           GH_TOKEN: ${{ github.token }}
+          MODE: ${{ needs.resolve.outputs.mode }}
           REPO: ${{ github.repository }}
           RELEASE_SHA: ${{ needs.resolve.outputs.release_sha }}
           RELEASE_TAG: ${{ needs.resolve.outputs.release_tag }}
         run: |
           set -euo pipefail
+          if [ "$MODE" != 'candidate' ]; then
+            echo "mode is $MODE: a tag is created only for a candidate"
+            exit 0
+          fi
           python3 scripts/release_identity.py require-main \
             --repo "$REPO" --sha "$RELEASE_SHA"
           git tag "$RELEASE_TAG" "$RELEASE_SHA"
@@ -396,9 +430,15 @@ jobs:
           # identical here because the file runs from the dispatched ref.
           case "$verdict" in
             absent)
+              # No `--target`: the tag already exists (proven by `tag-ready`)
+              # and the endpoint documents `target_commitish` as unused then.
+              # Passing a months-old SHA also trips GitHub's workflow-file
+              # permission guard for the built-in token (observed 403 on the
+              # v0.2.0 recovery); same shape as d-o-hub/do-harness, which
+              # passes no `--target` and verifies the tag instead.
               gh release create "$RELEASE_TAG" ./release-assets/build-info.json \
                 ./release-assets/checksums.txt \
-                --repo "$REPO" --target "$RELEASE_SHA" \
+                --repo "$REPO" --verify-tag \
                 --title "$RELEASE_TAG" --notes "Release $RELEASE_TAG ($RELEASE_SHA)."
               ;;
             reusable)

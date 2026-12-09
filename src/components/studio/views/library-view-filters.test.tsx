@@ -57,6 +57,44 @@ describe('LibraryView filters', () => {
     expect(mockSetHasDescriptionOnly).toHaveBeenCalledWith(false)
   })
 
+  it('lists custom types in the type filter and selects them', () => {
+    libraryViewState.currentCustomTypes = [
+      { id: 'source', label: 'Source', tone: 'sky', fields: [{ id: 'status', label: 'Status', kind: 'text' }] },
+    ]
+    render(<LibraryView />)
+    fireEvent.click(screen.getByRole('button', { name: 'Source' }))
+    expect(mockSetTypeFilter).toHaveBeenCalledWith('source')
+  })
+
+  it('renders the property table when filtered to a fielded custom type', () => {
+    libraryViewState.currentCustomTypes = [
+      { id: 'source', label: 'Source', tone: 'sky', fields: [{ id: 'status', label: 'Status', kind: 'text' }] },
+    ]
+    libraryViewState.currentTypeFilter = 'source'
+    libraryViewState.currentViewMode = 'list'
+    libraryViewState.filteredEntities = [
+      {
+        ...mockEntities[0],
+        id: 'ent-3',
+        name: 'Source One',
+        type: 'source',
+        properties: { status: 'verified' },
+      },
+    ]
+    render(<LibraryView />)
+    expect(screen.getByText('Status')).toBeDefined()
+    expect(screen.getByText('verified')).toBeDefined()
+    expect(screen.queryByText('Tags')).toBeNull()
+  })
+
+  it('falls back to the generic table for a custom type without fields', () => {
+    libraryViewState.currentCustomTypes = [{ id: 'tag', label: 'Tag', tone: 'sage', fields: [] }]
+    libraryViewState.currentTypeFilter = 'tag'
+    libraryViewState.currentViewMode = 'list'
+    render(<LibraryView />)
+    expect(screen.getByText('Tags')).toBeDefined()
+  })
+
   it('changes type, sort, and sort direction controls', () => {
     render(<LibraryView />)
     fireEvent.click(screen.getByRole('button', { name: 'Notes' }))
