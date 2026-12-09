@@ -8,7 +8,7 @@
  */
 import type { Claim, Entity, ViewId, ChatMessage, AnyEntityType } from './types'
 import type { ClaimReviewOutcome } from './claim-review'
-import type { CustomTypeDef, CustomTypeTone } from './custom-types'
+import type { CustomFieldKind, CustomTypeDef, CustomTypeTone } from './custom-types'
 import type { SynthesisProposal } from '@/lib/synthesis/types'
 import type { SavedGraphView } from './graph-views'
 import type { ValidatedGraph, ValidatedMindMap, ValidatedLink, ValidatedTag } from './schema'
@@ -23,6 +23,8 @@ export interface ImportOptions {
   tags?: ValidatedTag[]
   /** Saved graph views restored from a backup; omitted imports keep the current list. */
   graphViews?: SavedGraphView[]
+  /** Custom entity types restored from a backup; omitted imports keep the current list. */
+  customEntityTypes?: CustomTypeDef[]
 }
 
 /** Full shape of the Zustand store state and actions. */
@@ -38,6 +40,10 @@ export interface StudioState {
   addCustomEntityType: (label: string, tone?: CustomTypeTone) => string | null
   /** Removes an unused type; false when it does not exist or is still in use. */
   removeCustomEntityType: (id: string) => boolean
+  /** Adds a field to a custom type; null when unknown, full, or invalid. */
+  addCustomTypeField: (typeId: string, label: string, kind?: CustomFieldKind) => string | null
+  /** Removes a field from a custom type; false when unknown. */
+  removeCustomTypeField: (typeId: string, fieldId: string) => boolean
   commandOpen: boolean
   setCommandOpen: (open: boolean) => void
   shortcutsOpen: boolean

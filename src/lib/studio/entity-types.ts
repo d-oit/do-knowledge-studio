@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react'
 import { z } from 'zod'
-import { ENTITY_TYPE_META, type EntityType } from './types'
+import { ENTITY_TYPE_META, type AnyEntityType, type EntityType } from './types'
 import { logger } from '@/lib/logging/logger'
 
 /** Subsystem tag for entity-type registry logs. */
@@ -160,6 +160,29 @@ export const resetCustomEntityTypes = (): void => {
 
 /** Ids this module last registered from the persisted list. */
 const persistedTypeIds = new Set<string>()
+
+/** Type-filter option for the library and timeline views. */
+export interface TypeFilterOption {
+  id: AnyEntityType | 'all'
+  label: string
+}
+
+/**
+ * Filter options for the library and timeline views: "All", the four
+ * built-ins with their plural labels, then custom types in definition order
+ * (singular labels — no naive pluralization). Both views share this list so
+ * a filter set in one view still applies in the other.
+ */
+export const listTypeFilterOptions = (
+  custom: readonly { id: string; label: string }[],
+): TypeFilterOption[] => [
+  { id: 'all', label: 'All' },
+  { id: 'note', label: 'Notes' },
+  { id: 'concept', label: 'Concepts' },
+  { id: 'person', label: 'People' },
+  { id: 'project', label: 'Projects' },
+  ...custom.map((def) => ({ id: def.id, label: def.label })),
+]
 
 /**
  * Reconciles the runtime registry with the persisted custom types: registers

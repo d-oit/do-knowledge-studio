@@ -2,8 +2,10 @@ import { describe, it, expect } from 'vitest'
 import {
   ENTITY_TEMPLATE_PRESETS,
   applyTemplateToDraft,
+  buildCustomTypeTemplate,
   type TemplateDraft,
 } from './entity-templates'
+import type { CustomTypeDef } from './custom-types'
 
 const research = ENTITY_TEMPLATE_PRESETS.find((preset) => preset.id === 'research-note')
 if (research === undefined) throw new Error('research-note preset missing')
@@ -44,6 +46,32 @@ describe('entity templates', () => {
     const draft: TemplateDraft = { ...blankDraft, type: 'concept' }
     expect(applyTemplateToDraft(draft, research).type).toBe('concept')
     expect(applyTemplateToDraft(draft, research, { applyType: true }).type).toBe('note')
+  })
+
+  it('scaffolds a starter template from a custom type\'s fields', () => {
+    const def: CustomTypeDef = {
+      id: 'source',
+      label: 'Source',
+      tone: 'sky',
+      fields: [
+        { id: 'status', label: 'Status', kind: 'text' },
+        { id: 'rating', label: 'Rating', kind: 'number' },
+      ],
+    }
+    const preset = buildCustomTypeTemplate(def)
+    expect(preset).not.toBeNull()
+    if (preset === null) return
+    expect(preset.id).toBe('custom-source')
+    expect(preset.type).toBe('source')
+    expect(preset.body).toBe('## Status\n\n## Rating\n')
+    const next = applyTemplateToDraft({ ...blankDraft, type: 'source' }, preset, { applyType: true })
+    expect(next.type).toBe('source')
+    expect(next.content).toBe('## Status\n\n## Rating\n')
+  })
+
+  it('returns no scaffold for a custom type without fields', () => {
+    const def: CustomTypeDef = { id: 'tag', label: 'Tag', tone: 'sage', fields: [] }
+    expect(buildCustomTypeTemplate(def)).toBeNull()
   })
 
   it('exposes a project preset that switches a new draft to project type', () => {

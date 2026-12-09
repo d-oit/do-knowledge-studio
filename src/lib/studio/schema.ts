@@ -54,6 +54,8 @@ export const EntitySchema = z.object({
     .optional(),
   tags: z.array(z.string()),
   aliases: z.array(z.string()).default([]),
+  /** Structured values keyed by custom-type field id (Slice 2); defaulted so older records hydrate. */
+  properties: z.record(z.string(), z.string()).optional().default({}),
   createdAt: z.string(),
   updatedAt: z.string(),
   links: z.array(

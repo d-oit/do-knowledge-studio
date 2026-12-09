@@ -44,7 +44,8 @@ export const AutoBackupReminder = () => {
           const handle = await loadBackupDirectory()
           if (handle !== null && (await queryBackupPermission(handle)) === 'granted') return
         }
-        const { entities } = useStudioStore.getState()
+        // Partial store shapes (tests, early hydration) carry no corpus yet.
+        const entities = useStudioStore.getState().entities ?? []
         // Fresh profiles stay quiet: the tour is still pending.
         if (
           entities.length === 0 ||
@@ -83,6 +84,7 @@ export const AutoBackupReminder = () => {
           links: state.links,
           tags: state.tags,
           graphViews: state.graphViews,
+          customEntityTypes: state.customEntityTypes,
           appVersion: packageJson.version,
         },
         undefined,

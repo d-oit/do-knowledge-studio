@@ -11,6 +11,7 @@ import { translate } from '@/lib/i18n/messages/timeline'
 import { EntityIcon } from '../entity-type-icon'
 import { ViewEmptyState, ViewHeader, VIEW_CONTAINER_CLASS } from '../ui/shared-primitives'
 import { buildTimelineGroups, type TimelineGroup, type TimelineItem } from './timeline-helpers'
+import { TypeFilterButtons } from './type-filter-buttons'
 
 /** Total number of markers inside a month band, used for the count badge. */
 const monthItemCount = (group: TimelineGroup): number =>
@@ -96,8 +97,23 @@ export const TimelineView = () => {
   const claims = useStudioStore((s) => s.claims)
   const startEdit = useStudioStore((s) => s.startEdit)
   const startNew = useStudioStore((s) => s.startNew)
+  // Shared with the library: one persisted type filter across both views.
+  const typeFilter = useStudioStore((s) => s.typeFilter) ?? 'all'
+  const setTypeFilter = useStudioStore((s) => s.setTypeFilter)
+  const customEntityTypes = useStudioStore((s) => s.customEntityTypes) ?? []
 
-  const groups = useMemo(() => buildTimelineGroups(entities, claims), [entities, claims])
+  const entityById = useMemo(() => new Map(entities.map((entity) => [entity.id, entity])), [entities])
+  // Claims carry no type of their own: they follow their owning entity.
+  const visibleEntities = typeFilter === 'all' ? entities : entities.filter((entity) => entity.type === typeFilter)
+  const visibleClaims =
+    typeFilter === 'all'
+      ? claims
+      : claims.filter((claim) => entityById.get(claim.entityId)?.type === typeFilter)
+
+  const groups = useMemo(
+    () => buildTimelineGroups(visibleEntities, visibleClaims),
+    [visibleEntities, visibleClaims],
+  )
 
   const handleOpen = useCallback(
     (item: TimelineItem) => {
@@ -119,6 +135,11 @@ export const TimelineView = () => {
         title={translate('timeline.title')}
         subtitle={translate('timeline.subtitle')}
       />
+
+      {/* Type filter — shared with the library view */}
+      <div className="mb-5">
+        <TypeFilterButtons value={typeFilter} onChange={setTypeFilter} customTypes={customEntityTypes} />
+      </div>
 
       {groups.length === 0 ? (
         <ViewEmptyState

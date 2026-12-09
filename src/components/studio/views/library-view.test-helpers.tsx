@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import type * as SharedPrimitives from '../ui/shared-primitives'
+import type { AnyEntityType, Entity } from '@/lib/studio/types'
 import { vi } from 'vitest'
 
 vi.mock('framer-motion', () => ({
@@ -23,6 +24,7 @@ vi.mock('lucide-react', () => {
     Lightbulb: Icon,
     User: Icon,
     FolderKanban: Icon,
+    Shapes: Icon,
     LayoutGrid: Icon,
     List: Icon,
     ArrowUpDown: Icon,
@@ -113,7 +115,8 @@ export const mockEntities = [
 ]
 
 export const libraryViewState = {
-  currentTypeFilter: 'all',
+  currentTypeFilter: 'all' as AnyEntityType | 'all',
+  currentCustomTypes: [] as { id: string; label: string; tone: string; fields: { id: string; label: string; kind: string }[] }[],
   currentSortBy: 'updated',
   currentSortDir: 'asc',
   currentSearchQuery: '',
@@ -123,8 +126,8 @@ export const libraryViewState = {
   currentHasDescriptionOnly: false,
   currentViewMode: 'grid',
   currentShowAll: false,
-  currentEntities: mockEntities,
-  filteredEntities: mockEntities,
+  currentEntities: mockEntities as Entity[],
+  filteredEntities: mockEntities as Entity[],
 }
 
 vi.mock('@/lib/studio/store', () => ({
@@ -133,6 +136,7 @@ vi.mock('@/lib/studio/store', () => ({
       entities: libraryViewState.currentEntities,
       typeFilter: libraryViewState.currentTypeFilter,
       setTypeFilter: mockSetTypeFilter,
+      customEntityTypes: libraryViewState.currentCustomTypes,
       sortBy: libraryViewState.currentSortBy,
       setSortBy: mockSetSortBy,
       sortDir: libraryViewState.currentSortDir,
@@ -179,6 +183,7 @@ export const resetLibraryViewMocks = () => {
   libraryViewState.currentEntities = mockEntities
   libraryViewState.filteredEntities = mockEntities
   libraryViewState.currentTypeFilter = 'all'
+  libraryViewState.currentCustomTypes = []
   libraryViewState.currentSortBy = 'updated'
   libraryViewState.currentSortDir = 'asc'
   libraryViewState.currentSearchQuery = ''
