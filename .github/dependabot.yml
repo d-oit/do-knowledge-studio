@@ -1,6 +1,9 @@
 ---
 version: 2
 updates:
+  # This repository is a pnpm workspace with one shared root pnpm-lock.yaml.
+  # Keep npm updates rooted here so manifest and lockfile changes land together.
+  # Per-package directory entries leave the shared lockfile stale in CI.
   - package-ecosystem: "npm"
     directory: "/"
     schedule:
@@ -24,42 +27,6 @@ updates:
       - dependency-name: "@types/node"
         update-types:
           - "version-update:semver-major"
-  - package-ecosystem: "npm"
-    directory: "/packages/dks-core"
-    schedule:
-      interval: "weekly"
-    cooldown:
-      default-days: 7
-    groups:
-      dev-minor-and-patch:
-        dependency-type: "development"
-        update-types:
-          - "patch"
-          - "minor"
-  - package-ecosystem: "npm"
-    directory: "/packages/dks-cli"
-    schedule:
-      interval: "weekly"
-    cooldown:
-      default-days: 7
-    groups:
-      dev-minor-and-patch:
-        dependency-type: "development"
-        update-types:
-          - "patch"
-          - "minor"
-  - package-ecosystem: "npm"
-    directory: "/packages/dks-mcp"
-    schedule:
-      interval: "weekly"
-    cooldown:
-      default-days: 7
-    groups:
-      dev-minor-and-patch:
-        dependency-type: "development"
-        update-types:
-          - "patch"
-          - "minor"
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
