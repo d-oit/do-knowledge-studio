@@ -11750,7 +11750,7 @@ snapshots:
     optionalDependencies:
       '@types/node': 22.20.7
       '@vitest/coverage-v8': 4.1.12(vitest@4.1.12)
-      jsdom: 30.1.2
+      jsdom: 31.0.1
     transitivePeerDependencies:
       - msw
 
