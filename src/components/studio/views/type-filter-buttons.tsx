@@ -24,7 +24,7 @@ export const TypeFilterButtons = ({
     {listTypeFilterOptions(customTypes).map((option) => (
       <button
         key={option.id}
-        onClick={() => onChange(option.id)}
+        onClick={() => { onChange(option.id) }}
         aria-pressed={value === option.id}
         className={cn(
           'rounded min-h-touch min-w-touch px-2.5 text-label-lg font-medium transition-colors focus-ring',

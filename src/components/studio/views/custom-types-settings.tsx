@@ -11,6 +11,7 @@ import {
   MAX_CUSTOM_TYPE_LABEL,
   MAX_CUSTOM_TYPES,
   type CustomFieldKind,
+  type CustomTypeDef,
   type CustomTypeTone,
 } from '@/lib/studio/custom-types'
 import { getEntityTypeMeta } from '@/lib/studio/entity-types'
@@ -32,7 +33,9 @@ const TONE_LABELS = new Map<CustomTypeTone, string>([
  * data loss even though nothing was deleted.
  */
 export const CustomTypesSettings = () => {
-  const customEntityTypes = useStudioStore((s) => s.customEntityTypes) ?? []
+  // Partial store mocks in tests may omit the list; the cast makes the
+  // fallback visible to the type checker so the `?? []` is not flagged.
+  const customEntityTypes = useStudioStore((s) => s.customEntityTypes as CustomTypeDef[] | undefined) ?? []
   const entities = useStudioStore((s) => s.entities)
   const addCustomEntityType = useStudioStore((s) => s.addCustomEntityType)
   const removeCustomEntityType = useStudioStore((s) => s.removeCustomEntityType)
@@ -85,8 +88,8 @@ export const CustomTypesSettings = () => {
           {customEntityTypes.map((def) => {
             const meta = getEntityTypeMeta(def.id)
             const used = usageCount(def.id)
-            const fieldLabel = fieldLabels[def.id] ?? ''
-            const fieldKind = fieldKinds[def.id] ?? 'text'
+            const fieldLabel = (fieldLabels[def.id] as string | undefined) ?? ''
+            const fieldKind = (fieldKinds[def.id] as CustomFieldKind | undefined) ?? 'text'
             const handleAddField = () => {
               const created = addCustomTypeField(def.id, fieldLabel, fieldKind)
               if (created === null) {
