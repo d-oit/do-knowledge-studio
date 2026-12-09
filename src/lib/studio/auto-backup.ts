@@ -162,16 +162,18 @@ export const corpusSignature = (input: {
     '',
   )
   const typeFingerprint = fingerprintString(JSON.stringify(input.customEntityTypes ?? []))
+  // Entries serialize as JSON, not `key=value` joined by commas: raw joining
+  // lets `{ a: 'x,b=y' }` and `{ a: 'x', b: 'y' }` share a fingerprint, so a
+  // property change could pass as an unchanged corpus and skip its backup.
   const propertyFingerprint = fingerprintString(
-    input.entities
-      .map((entity) => {
+    JSON.stringify(
+      input.entities.map((entity) => {
         const props = entity.properties ?? {}
-        return Object.entries(props)
-          .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
-          .map(([key, value]) => `${key}=${value}`)
-          .join(',')
-      })
-      .join('|'),
+        return Object.keys(props)
+          .sort()
+          .map((key) => [key, props[key]])
+      }),
+    ),
   )
   return `${input.entities.length}:${input.claims.length}:${newest === '' ? 'none' : newest}:${typeFingerprint}:${propertyFingerprint}`
 }

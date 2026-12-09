@@ -19,6 +19,14 @@ export type CustomTypeTone = (typeof CUSTOM_TYPE_TONES)[number]
 /** Most custom types one library may define. */
 export const MAX_CUSTOM_TYPES = 12
 
+/**
+ * Derived type/field ids must start with a lowercase letter: `customTypeId`
+ * keeps digits (so `2024` becomes `2024`), but the persisted schemas reject
+ * ids that do not match. Creators validate against this before storing, so a
+ * label can never produce a type that the next reload drops.
+ */
+export const CUSTOM_TYPE_ID_PATTERN = /^[a-z][a-z0-9-]*$/
+
 /** Longest accepted type label. */
 export const MAX_CUSTOM_TYPE_LABEL = 40
 

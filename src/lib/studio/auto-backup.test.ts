@@ -131,4 +131,11 @@ describe('corpusSignature', () => {
       }),
     ).not.toBe(base)
   })
+
+  it('distinguishes property maps that naive joining would conflate', () => {
+    // `a=x,b=y` joined from `{ a: 'x,b=y' }` collides with `{ a: 'x', b: 'y' }`.
+    const left = corpusSignature({ entities: [{ properties: { a: 'x,b=y' } }], claims: [] })
+    const right = corpusSignature({ entities: [{ properties: { a: 'x', b: 'y' } }], claims: [] })
+    expect(left).not.toBe(right)
+  })
 })

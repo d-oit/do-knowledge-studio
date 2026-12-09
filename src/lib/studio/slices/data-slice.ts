@@ -107,6 +107,10 @@ export const createDataSlice: StudioSlice<DataSlice> = (set, get) => ({
           mindMap: snapshot.mindMap,
           links: snapshot.links,
           tags: snapshot.tags,
+          // The import above may have replaced the persisted type list (and
+          // synced the registry to it) before failing: restore both, or the
+          // runtime registry holds definitions the corpus no longer has.
+          customEntityTypes: preImport.customEntityTypes,
           // A failed import cleared the view and selection; restoring only the
           // corpus left the user staring at an empty Library with nothing
           // selected. Put them back where they were.
@@ -114,6 +118,7 @@ export const createDataSlice: StudioSlice<DataSlice> = (set, get) => ({
           selectedEntityId: preImport.selectedEntityId,
           editingEntityId: preImport.editingEntityId,
         })
+        syncCustomEntityTypes(preImport.customEntityTypes.map(toEntityTypeDef))
       } catch {
         // The last-ditch reset can itself throw when the underlying storage is
         // still failing. Swallow it rather than let it escape `importWithRollback`,

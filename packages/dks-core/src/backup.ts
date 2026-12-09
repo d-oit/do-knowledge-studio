@@ -240,6 +240,7 @@ const checkCustomEntityTypes = (value: unknown): BackupFailure | { ok: true; cou
     ids.add(rec.id)
     const fields = rec.fields ?? []
     if (!Array.isArray(fields)) return failure('payload', ['canvas customEntityTypes entry fields are invalid'])
+    const fieldIds = new Set<string>()
     for (const field of fields) {
       const frec = (field ?? {}) as Record<string, unknown>
       if (
@@ -249,6 +250,8 @@ const checkCustomEntityTypes = (value: unknown): BackupFailure | { ok: true; cou
       ) {
         return failure('payload', ['canvas customEntityTypes entry fields are invalid'])
       }
+      if (fieldIds.has(frec.id)) return failure('references', [`duplicate custom field id: ${frec.id}`])
+      fieldIds.add(frec.id)
     }
   }
   return { ok: true, count: value.length }

@@ -5,6 +5,7 @@
  * and library filters reflect the change immediately and after a reload.
  */
 import {
+  CUSTOM_TYPE_ID_PATTERN,
   MAX_CUSTOM_TYPES,
   MAX_CUSTOM_TYPE_FIELDS,
   customTypeFieldId,
@@ -42,7 +43,7 @@ export const createCustomTypesSlice: StudioSlice<CustomTypesSlice> = (set, get) 
     const current = get().customEntityTypes
     if (trimmed === '' || current.length >= MAX_CUSTOM_TYPES) return null
     const base = customTypeId(trimmed)
-    if (base === '') return null
+    if (base === '' || !CUSTOM_TYPE_ID_PATTERN.test(base)) return null
     const taken = new Set(current.map((def) => def.id))
     let id = base
     let suffix = 2
@@ -79,7 +80,7 @@ export const createCustomTypesSlice: StudioSlice<CustomTypesSlice> = (set, get) 
     const existingFields = def.fields ?? []
     if (existingFields.length >= MAX_CUSTOM_TYPE_FIELDS) return null
     const base = customTypeFieldId(trimmed)
-    if (base === '') return null
+    if (base === '' || !CUSTOM_TYPE_ID_PATTERN.test(base)) return null
     const taken = new Set(existingFields.map((field) => field.id))
     let id = base
     let suffix = 2

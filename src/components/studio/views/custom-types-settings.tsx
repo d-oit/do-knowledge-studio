@@ -56,7 +56,7 @@ export const CustomTypesSettings = () => {
       setError(
         customEntityTypes.length >= MAX_CUSTOM_TYPES
           ? `You can define at most ${MAX_CUSTOM_TYPES} custom types.`
-          : 'Enter a label that contains at least one letter or digit.',
+          : 'Enter a label that starts with a letter.',
       )
       return
     }
@@ -96,7 +96,7 @@ export const CustomTypesSettings = () => {
                 setError(
                   def.fields.length >= MAX_CUSTOM_TYPE_FIELDS
                     ? `Each type holds at most ${MAX_CUSTOM_TYPE_FIELDS} fields.`
-                    : 'Enter a field label with at least one letter or digit.',
+                    : 'Enter a field label that starts with a letter.',
                 )
                 return
               }

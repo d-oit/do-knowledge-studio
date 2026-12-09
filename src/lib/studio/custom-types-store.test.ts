@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest'
 import { useStudioStore } from './store'
 import { installStoreCoverageHooks } from './store-coverage-support'
 import { resetCustomEntityTypes, getEntityTypeDefs, getEntityTypeMeta } from './entity-types'
+import type { Entity } from './types'
+import type { ValidatedGraph } from './schema'
 import { MAX_CUSTOM_TYPES } from './custom-types'
 
 installStoreCoverageHooks()
@@ -82,6 +84,45 @@ describe('custom entity types', () => {
     expect(useStudioStore.getState().removeCustomTypeField(id as string, 'missing')).toBe(false)
   })
 
+  it('rejects labels whose derived id cannot start with a letter', () => {
+    // `customTypeId('123')` is `'123'`, which `CustomTypeFieldSchema` rejects:
+    // storing it would drop the type on the next reload and orphan its values.
+    expect(useStudioStore.getState().addCustomEntityType('123')).toBeNull()
+    const id = useStudioStore.getState().addCustomEntityType('Source', 'sky')
+    expect(useStudioStore.getState().addCustomTypeField(id as string, '2024')).toBeNull()
+    expect(useStudioStore.getState().customEntityTypes[0].fields).toEqual([])
+  })
+
+  it('restores custom types and the registry when an import fails', () => {
+    const id = useStudioStore.getState().addCustomEntityType('Source', 'sky')
+    const entity: Entity = {
+      id: 'e-rollback',
+      name: 'Rollback',
+      type: 'note',
+      description: '',
+      content: '',
+      tags: [],
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      links: [],
+    }
+    // A throwing getter makes `corpusPatch` fail after the registry already
+    // synced the imported types, exercising the rollback path.
+    const poisonedGraph = {}
+    Object.defineProperty(poisonedGraph, 'edges', {
+      get(): never {
+        throw new Error('boom')
+      },
+    })
+    const result = useStudioStore.getState().importWithRollback([entity], [], {
+      graph: poisonedGraph as unknown as ValidatedGraph,
+      customEntityTypes: [{ id: 'intruder', label: 'Intruder', tone: 'clay', fields: [] }],
+    })
+    expect(result.success).toBe(false)
+    expect(useStudioStore.getState().customEntityTypes.map((def) => def.id)).toEqual([id])
+    expect(getEntityTypeDefs().some((def) => def.id === 'intruder')).toBe(false)
+    expect(getEntityTypeDefs().some((def) => def.id === id)).toBe(true)
+  })
   it('clears the registry between tests through the shared hook', () => {
     resetCustomEntityTypes()
     expect(getEntityTypeDefs().some((def) => def.id === 'source')).toBe(false)

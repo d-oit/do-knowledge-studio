@@ -280,9 +280,30 @@ describe('verifyBackupArchive (plain)', () => {
     if (r.ok) return
     expect(r.code).toBe('references')
   })
+  it('fails on duplicate custom field ids', async () => {
+    const archive = await makeArchiveWithCanvas({
+      graph: null,
+      mindMap: null,
+      links: null,
+      tags: [],
+      customEntityTypes: [
+        {
+          id: 'source',
+          label: 'Source',
+          tone: 'sky',
+          fields: [
+            { id: 'status', label: 'Status', kind: 'text' },
+            { id: 'status', label: 'State', kind: 'text' },
+          ],
+        },
+      ],
+    })
+    const r = await verifyBackupArchive(archive)
+    expect(r.ok).toBe(false)
+    if (r.ok) return
+    expect(r.code).toBe('references')
+  })
 })
-
-/** Minimal encryptor mirroring the studio archive crypto parameters. */
 const encryptFixture = async (plaintext: string, passphrase: string): Promise<{ salt: string; iv: string; ciphertext: string; ciphertextSha256: string }> => {
   const subtle = globalThis.crypto.subtle
   const salt = globalThis.crypto.getRandomValues(new Uint8Array(16))
