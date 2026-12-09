@@ -87,6 +87,7 @@ const validEntity = {
   content: 'body',
   tags: ['a'],
   aliases: [],
+  properties: {},
   createdAt: '2025-01-01',
   updatedAt: '2025-01-01',
   links: [{ targetId: 'e2', relation: 'related' }],

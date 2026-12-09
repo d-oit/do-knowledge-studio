@@ -1,6 +1,6 @@
 # Plans Index
 
-**Updated**: 2026-12-07
+**Updated**: 2026-12-09
 **Method**: GOAP (Goal-Oriented Action Planning) with ADRs
 
 Plan records are filed as `plans/NNN-slug.md`, where `NNN` is the plan number used
@@ -11,6 +11,17 @@ merged as a squash is cited by its squash commit, because the branch commits it
 carried no longer exist.
 
 ## Active work
+
+### Plan 244 — Custom type properties, Slice 2 (2026-12-08)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | Data layer: CustomTypeField, Entity properties, store actions | Done | Field validation, entity properties round-trip, hydration defaults `[]`/`{}` |
+| 2 | Backup carriage: customEntityTypes in data/canvas.json | Done | Build/verify round-trip with custom types + properties; dks-core verify reports customTypeCount |
+| 3 | UI: settings field editor, editor values, library property table | Done | Type filter shared across library/timeline; EntityPropertyTable per fielded type; editor-view 401 LOC, library-view 484 LOC |
+| Follow-ups | Per-type templates, corpusSignature, reminder hardening | Done | buildCustomTypeTemplate scaffold; signature covers type/property edits; partial-store null-safe |
+
+See [Plan 244](244-custom-type-properties-2026-12-08.md).
 
 ### Plan 243 — Auto-release gate repository context (2026-12-07)
 

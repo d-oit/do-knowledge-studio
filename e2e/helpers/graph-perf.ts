@@ -161,6 +161,7 @@ export const buildSeededEntities = (
     content: '',
     tags: [tags.at(index % tags.length) ?? 'search'],
     aliases: [],
+    properties: {},
     createdAt: '2025-01-01T00:00:00Z',
     updatedAt: '2025-06-15T00:00:00Z',
     links: Array.from({ length: linksPerNode }, (_, linkIndex) => ({

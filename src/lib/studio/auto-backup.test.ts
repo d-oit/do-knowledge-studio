@@ -99,12 +99,43 @@ describe('corpusSignature', () => {
       entities: [{ updatedAt: '2026-12-04T10:00:00.000Z' }, { updatedAt: '2026-12-03T09:00:00.000Z' }],
       claims: [{ updatedAt: '2026-12-01T08:00:00.000Z' }],
     }
-    expect(corpusSignature(corpus)).toBe('2:1:2026-12-04T10:00:00.000Z')
-    expect(corpusSignature({ ...corpus, claims: [] })).toBe('2:0:2026-12-04T10:00:00.000Z')
+    expect(corpusSignature(corpus)).toMatch(/^2:1:2026-12-04T10:00:00\.000Z:[0-9a-z]+:[0-9a-z]+$/)
+    expect(corpusSignature({ ...corpus, claims: [] })).not.toBe(corpusSignature(corpus))
   })
 
   it('handles rows without updatedAt and an empty corpus', () => {
-    expect(corpusSignature({ entities: [{}], claims: [] })).toBe('1:0:none')
-    expect(corpusSignature({ entities: [], claims: [] })).toBe('0:0:none')
+    expect(corpusSignature({ entities: [{}], claims: [] })).toMatch(/^1:0:none:[0-9a-z]+:[0-9a-z]+$/)
+    expect(corpusSignature({ entities: [], claims: [] })).toMatch(/^0:0:none:[0-9a-z]+:[0-9a-z]+$/)
+  })
+
+  it('re-arms when custom types change even if no entity was touched', () => {
+    const corpus = { entities: [{ updatedAt: '2026-12-04T10:00:00.000Z' }], claims: [] }
+    const base = corpusSignature(corpus)
+    expect(
+      corpusSignature({
+        ...corpus,
+        customEntityTypes: [{ id: 'source', label: 'Source', tone: 'sky', fields: [] }],
+      }),
+    ).not.toBe(base)
+  })
+
+  it('re-arms when an entity property value changes', () => {
+    const base = corpusSignature({
+      entities: [{ updatedAt: '2026-12-04T10:00:00.000Z', properties: { status: 'draft' } }],
+      claims: [],
+    })
+    expect(
+      corpusSignature({
+        entities: [{ updatedAt: '2026-12-04T10:00:00.000Z', properties: { status: 'published' } }],
+        claims: [],
+      }),
+    ).not.toBe(base)
+  })
+
+  it('distinguishes property maps that naive joining would conflate', () => {
+    // `a=x,b=y` joined from `{ a: 'x,b=y' }` collides with `{ a: 'x', b: 'y' }`.
+    const left = corpusSignature({ entities: [{ properties: { a: 'x,b=y' } }], claims: [] })
+    const right = corpusSignature({ entities: [{ properties: { a: 'x', b: 'y' } }], claims: [] })
+    expect(left).not.toBe(right)
   })
 })

@@ -3,6 +3,7 @@ import { Map } from 'lucide-react'
 import {
   getEntityTypeDefs,
   getEntityTypeMeta,
+  listTypeFilterOptions,
   registerEntityType,
   resetCustomEntityTypes,
   type EntityTypeDef,
@@ -169,5 +170,28 @@ describe('getEntityTypeMeta', () => {
     for (const t of ['', 'a b c', 'X'.repeat(200), 'emoji 🎯 type', 'UPPER']) {
       expect(() => getEntityTypeMeta(t)).not.toThrow()
     }
+  })
+})
+
+describe('listTypeFilterOptions', () => {
+  it('lists All plus the four built-ins when no custom types exist', () => {
+    expect(listTypeFilterOptions([])).toEqual([
+      { id: 'all', label: 'All' },
+      { id: 'note', label: 'Notes' },
+      { id: 'concept', label: 'Concepts' },
+      { id: 'person', label: 'People' },
+      { id: 'project', label: 'Projects' },
+    ])
+  })
+
+  it('appends custom types in definition order with singular labels', () => {
+    const options = listTypeFilterOptions([
+      { id: 'source', label: 'Source' },
+      { id: 'decision', label: 'Decision' },
+    ])
+    expect(options.slice(5)).toEqual([
+      { id: 'source', label: 'Source' },
+      { id: 'decision', label: 'Decision' },
+    ])
   })
 })

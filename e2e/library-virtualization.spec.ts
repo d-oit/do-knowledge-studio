@@ -31,6 +31,7 @@ const makeEntities = (count: number): ValidatedEntity[] =>
     content: '',
     tags: ['seed'],
     aliases: [],
+    properties: {},
     createdAt: '2025-01-01T00:00:00Z',
     updatedAt: '2025-06-15T00:00:00Z',
     links: [],

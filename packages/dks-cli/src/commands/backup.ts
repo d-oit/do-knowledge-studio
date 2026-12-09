@@ -33,6 +33,7 @@ export interface BackupSummaryData {
   linkCount: number
   tagCount: number
   graphViewCount: number
+  customEntityTypeCount: number
 }
 
 export interface BackupVerifyData {
@@ -141,6 +142,7 @@ const summaryOf = (summary: VerifiedBackupSummary): BackupSummaryData => ({
   linkCount: summary.linkCount,
   tagCount: summary.tagCount,
   graphViewCount: summary.graphViewCount,
+  customEntityTypeCount: summary.customEntityTypeCount,
 })
 
 /**

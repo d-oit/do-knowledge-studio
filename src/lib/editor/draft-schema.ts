@@ -12,6 +12,8 @@ export const EditorDraftSchema = z.object({
   tags: z.array(z.string()),
   /** Optional so drafts written before alias support still validate. */
   aliases: z.array(z.string()).optional(),
+  /** Optional so drafts written before custom-type properties still validate. */
+  properties: z.record(z.string(), z.string()).optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
   version: z.number().int().min(1),
