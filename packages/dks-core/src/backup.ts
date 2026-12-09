@@ -24,6 +24,11 @@ export const BACKUP_FILE_PATHS = {
   canvas: 'data/canvas.json',
 } as const
 
+/** Tones a stored custom type definition may carry (mirrors the studio schema). */
+const CUSTOM_TYPE_TONES: ReadonlySet<string> = new Set(['saffron', 'sky', 'clay', 'sage'])
+/** Kinds a stored custom type field may carry (mirrors the studio schema). */
+const CUSTOM_FIELD_KINDS: ReadonlySet<string> = new Set(['text', 'number', 'date', 'url'])
+
 /** Structured failure codes (identical names to the studio UI labels). */
 export type BackupErrorCode =
   | 'unreadable'
@@ -60,6 +65,7 @@ export interface VerifiedBackupSummary {
   linkCount: number
   tagCount: number
   graphViewCount: number
+  customEntityTypeCount: number
 }
 
 /** Result of verification: either a summary or a structured failure. */
@@ -212,11 +218,47 @@ const verifyFileHashes = async (
   return { ok: true }
 }
 
+/**
+ * Structural checks on the custom type definitions carried in the canvas
+ * payload. Definitions are PWA-authored data (the CLI never restores them),
+ * but a verifier that ignores them would bless a tampered type list — so a
+ * malformed entry fails verification while an absent list counts as zero.
+ */
+const checkCustomEntityTypes = (value: unknown): BackupFailure | { ok: true; count: number } => {
+  if (!Array.isArray(value)) return failure('payload', ['canvas customEntityTypes is not an array'])
+  const ids = new Set<string>()
+  for (const def of value) {
+    const rec = (def ?? {}) as Record<string, unknown>
+    if (
+      typeof rec.id !== 'string' || rec.id === '' ||
+      typeof rec.label !== 'string' || rec.label === '' ||
+      typeof rec.tone !== 'string' || !CUSTOM_TYPE_TONES.has(rec.tone)
+    ) {
+      return failure('payload', ['canvas customEntityTypes entry is invalid'])
+    }
+    if (ids.has(rec.id)) return failure('references', [`duplicate custom entity type id: ${rec.id}`])
+    ids.add(rec.id)
+    const fields = rec.fields ?? []
+    if (!Array.isArray(fields)) return failure('payload', ['canvas customEntityTypes entry fields are invalid'])
+    for (const field of fields) {
+      const frec = (field ?? {}) as Record<string, unknown>
+      if (
+        typeof frec.id !== 'string' || frec.id === '' ||
+        typeof frec.label !== 'string' || frec.label === '' ||
+        typeof frec.kind !== 'string' || !CUSTOM_FIELD_KINDS.has(frec.kind)
+      ) {
+        return failure('payload', ['canvas customEntityTypes entry fields are invalid'])
+      }
+    }
+  }
+  return { ok: true, count: value.length }
+}
+
 /** Verifies record counts and references against parsed payload files. */
 const validatePayload = (
   files: Map<string, string>,
   manifest: Record<string, unknown>,
-): BackupFailure | { ok: true; entityCount: number; claimCount: number; graphEdgeCount: number; mindMapEdgeCount: number; linkCount: number; tagCount: number; graphViewCount: number } => {
+): BackupFailure | { ok: true; entityCount: number; claimCount: number; graphEdgeCount: number; mindMapEdgeCount: number; linkCount: number; tagCount: number; graphViewCount: number; customEntityTypeCount: number } => {
   const expected = new Set(Object.values(BACKUP_FILE_PATHS))
   const actual = new Set(files.keys())
   if (actual.size !== expected.size || [...expected].some((p) => !actual.has(p))) {
@@ -287,6 +329,8 @@ const validatePayload = (
   if (!Array.isArray(tags) || !Array.isArray(graphViews)) {
     return failure('payload', ['canvas tags/graphViews are not arrays'])
   }
+  const typesCheck = checkCustomEntityTypes(canvasFile.customEntityTypes ?? [])
+  if (!typesCheck.ok) return typesCheck
 
   const manifestCounts = (manifest.counts as Record<string, unknown>)
   const counts = {
@@ -310,6 +354,7 @@ const validatePayload = (
     linkCount: l.count,
     tagCount: tags.length,
     graphViewCount: graphViews.length,
+    customEntityTypeCount: typesCheck.count,
   }
 }
 
@@ -420,5 +465,6 @@ export const verifyBackupArchive = async (raw: string, passphrase?: string): Pro
     linkCount: payload.linkCount,
     tagCount: payload.tagCount,
     graphViewCount: payload.graphViewCount,
+    customEntityTypeCount: payload.customEntityTypeCount,
   }
 }

@@ -27,6 +27,21 @@ export const useEditorAliases = (editing: Entity | null) => {
   return [aliases, setAliases] as const
 }
 
+/** Structured property values keyed by custom-type field id. */
+export const useEditorProperties = (editing: Entity | null) => {
+  const [properties, setProperties] = useState<Record<string, string>>(
+    editing?.properties ?? {},
+  )
+  const editingId = editing?.id ?? null
+  const editingProperties = editing?.properties
+
+  useEffect(() => {
+    setProperties(editingProperties ?? {})
+  }, [editingId, editingProperties])
+
+  return [properties, setProperties] as const
+}
+
 interface TemplateApplierParams {
   description: string
   content: string

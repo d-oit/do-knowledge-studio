@@ -102,6 +102,16 @@ const makeValidArchive = async (
   })
 }
 
+/** Builds a valid plain archive with a custom canvas payload. */
+const makeArchiveWithCanvas = async (canvas: Record<string, unknown>): Promise<string> =>
+  makeEnvelope({
+    files: {
+      [BACKUP_FILE_PATHS.entities]: JSON.stringify({ entities: [] }),
+      [BACKUP_FILE_PATHS.claims]: JSON.stringify({ claims: [] }),
+      [BACKUP_FILE_PATHS.canvas]: JSON.stringify(canvas),
+    },
+  })
+
 describe('verifyBackupArchive (plain)', () => {
   it('verifies a valid empty archive', async () => {
     const r = await verifyBackupArchive(await makeValidArchive([], []))
@@ -191,6 +201,80 @@ describe('verifyBackupArchive (plain)', () => {
       ],
       [],
     )
+    const r = await verifyBackupArchive(archive)
+    expect(r.ok).toBe(false)
+    if (r.ok) return
+    expect(r.code).toBe('references')
+  })
+
+  it('reports the custom type count for a PWA-style canvas', async () => {
+    const archive = await makeArchiveWithCanvas({
+      graph: null,
+      mindMap: null,
+      links: null,
+      tags: [],
+      customEntityTypes: [
+        {
+          id: 'source',
+          label: 'Source',
+          tone: 'sky',
+          fields: [{ id: 'status', label: 'Status', kind: 'text' }],
+        },
+      ],
+    })
+    const r = await verifyBackupArchive(archive)
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.customEntityTypeCount).toBe(1)
+  })
+
+  it('treats a missing customEntityTypes list as zero', async () => {
+    const archive = await makeArchiveWithCanvas({ graph: null, mindMap: null, links: null, tags: [] })
+    const r = await verifyBackupArchive(archive)
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.customEntityTypeCount).toBe(0)
+  })
+
+  it('fails on a malformed custom type entry', async () => {
+    const archive = await makeArchiveWithCanvas({
+      graph: null,
+      mindMap: null,
+      links: null,
+      tags: [],
+      customEntityTypes: [{ id: 'source', label: 'Source', tone: 'neon', fields: [] }],
+    })
+    const r = await verifyBackupArchive(archive)
+    expect(r.ok).toBe(false)
+    if (r.ok) return
+    expect(r.code).toBe('payload')
+  })
+
+  it('fails on a malformed custom type field', async () => {
+    const archive = await makeArchiveWithCanvas({
+      graph: null,
+      mindMap: null,
+      links: null,
+      tags: [],
+      customEntityTypes: [
+        { id: 'source', label: 'Source', tone: 'sky', fields: [{ id: 'when', label: 'When', kind: 'datetime' }] },
+      ],
+    })
+    const r = await verifyBackupArchive(archive)
+    expect(r.ok).toBe(false)
+    if (r.ok) return
+    expect(r.code).toBe('payload')
+  })
+
+  it('fails on duplicate custom type ids', async () => {
+    const def = { id: 'source', label: 'Source', tone: 'sky', fields: [] }
+    const archive = await makeArchiveWithCanvas({
+      graph: null,
+      mindMap: null,
+      links: null,
+      tags: [],
+      customEntityTypes: [def, { ...def, label: 'Source copy' }],
+    })
     const r = await verifyBackupArchive(archive)
     expect(r.ok).toBe(false)
     if (r.ok) return

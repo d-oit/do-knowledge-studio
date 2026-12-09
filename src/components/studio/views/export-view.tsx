@@ -31,6 +31,7 @@ export const ExportView = () => {
   const links = useStudioStore((s) => s.links)
   const tags = useStudioStore((s) => s.tags)
   const graphViews = useStudioStore((s) => s.graphViews)
+  const customEntityTypes = useStudioStore((s) => s.customEntityTypes)
   const importWithRollback = useStudioStore((s) => s.importWithRollback)
   const resetStore = useStudioStore((s) => s.resetStore)
   const setView = useStudioStore((s) => s.setView)
@@ -110,6 +111,7 @@ export const ExportView = () => {
         links={links}
         tags={tags}
         graphViews={graphViews}
+        customEntityTypes={customEntityTypes}
         importWithRollback={importWithRollback}
       />
 

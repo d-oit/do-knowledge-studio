@@ -8,6 +8,7 @@ import type { Entity, Claim } from '@/lib/studio/types'
 import type { ValidatedGraph, ValidatedLink, ValidatedMindMap, ValidatedTag } from '@/lib/studio/schema'
 import type { ImportOutcome } from '@/lib/studio/store-types'
 import type { SavedGraphView } from '@/lib/studio/graph-views'
+import type { CustomTypeDef } from '@/lib/studio/custom-types'
 import { Overlay } from '@/components/studio/ui/shared-primitives'
 import { downloadBlob, todayStamp } from './export-types'
 import { writeLastBackupAt } from '@/lib/studio/auto-backup'
@@ -22,12 +23,14 @@ interface BackupPanelProps {
   links?: ValidatedLink[]
   tags?: ValidatedTag[]
   graphViews?: SavedGraphView[]
+  customEntityTypes?: CustomTypeDef[]
   importWithRollback: (entities: Entity[], claims: Claim[], options?: {
     graph?: ValidatedGraph
     mindMap?: ValidatedMindMap
     links?: ValidatedLink[]
     tags?: ValidatedTag[]
     graphViews?: SavedGraphView[]
+    customEntityTypes?: CustomTypeDef[]
   }) => ImportOutcome
 }
 
@@ -40,6 +43,7 @@ export const BackupPanel = ({
   links,
   tags,
   graphViews,
+  customEntityTypes,
   importWithRollback,
 }: BackupPanelProps) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null)
@@ -58,7 +62,17 @@ export const BackupPanel = ({
     try {
       const { buildBackupArchive } = await import('@/lib/backup/archive')
       const raw = await buildBackupArchive(
-        { entities, claims, graph, mindMap, links, tags, graphViews, appVersion: packageJson.version },
+        {
+          entities,
+          claims,
+          graph,
+          mindMap,
+          links,
+          tags,
+          graphViews,
+          customEntityTypes,
+          appVersion: packageJson.version,
+        },
         passphrase.trim() || undefined,
       )
       downloadBlob(
@@ -96,7 +110,16 @@ export const BackupPanel = ({
         return
       }
       setPreview(
-        buildRestorePreview(result.backup, { entities, claims, graph, mindMap, links, tags, graphViews }),
+        buildRestorePreview(result.backup, {
+          entities,
+          claims,
+          graph,
+          mindMap,
+          links,
+          tags,
+          graphViews,
+          customEntityTypes,
+        }),
       )
       setRestorePassphrase('')
     } catch (error) {
@@ -132,7 +155,7 @@ export const BackupPanel = ({
     const { composeRestore } = await import('@/lib/backup/restore')
     const composed = composeRestore(
       preview,
-      { entities, claims, graph, mindMap, links, tags, graphViews },
+      { entities, claims, graph, mindMap, links, tags, graphViews, customEntityTypes },
       { mode, duplicatePolicy },
     )
     const result = importWithRollback(composed.entities, composed.claims, {
@@ -141,6 +164,7 @@ export const BackupPanel = ({
       links: composed.links,
       tags: composed.tags,
       graphViews: composed.graphViews,
+      customEntityTypes: composed.customEntityTypes,
     })
     if (!result.success) {
       toast.error(translate('backup.applyFailed'), { description: result.error })

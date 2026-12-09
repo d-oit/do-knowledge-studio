@@ -8,6 +8,7 @@
 import { z } from 'zod'
 import { logger } from '@/lib/logging/logger'
 import { getSafeLocalStorage } from './canonical-storage-meta'
+import type { CustomTypeDef } from './custom-types'
 
 /** Subsystem tag for auto-backup logs. */
 const log = logger.child({ area: 'backup' })
@@ -122,15 +123,34 @@ export const writeLastBackupAt = (now: Date = new Date(), storage: Storage | nul
   }
 }
 
+/** FNV-1a 32-bit offset basis: the algorithm's defined starting hash. */
+const FNV_OFFSET_BASIS = 0x811c9dc5
+/** FNV-1a 32-bit prime: the algorithm's defined multiplier. */
+const FNV_PRIME = 0x01000193
+
+/** Short deterministic fingerprint of a string (FNV-1a, base-36). */
+const fingerprintString = (value: string): string => {
+  let hash = FNV_OFFSET_BASIS
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index)
+    hash = Math.imul(hash, FNV_PRIME)
+  }
+  return (hash >>> 0).toString(36)
+}
+
 /**
- * Cheap corpus-change signal for the schedule gate: record counts plus the
- * newest `updatedAt` (ISO strings sort lexically). A save bumps `updatedAt`,
- * so any write re-arms the gate; renames without one are invisible, which is
- * acceptable for a schedule measured in days (ADR 059).
+ * Cheap corpus-change signal for the schedule gate: record counts, the
+ * newest `updatedAt` (ISO strings sort lexically), and fingerprints of the
+ * custom type definitions and entity property values. A save bumps
+ * `updatedAt`, so any write re-arms the gate; type/field edits touch no
+ * entity timestamp, so without the fingerprints a definition-only change
+ * would leave the gate disarmed and skip a backup whose canvas payload
+ * actually changed (Plan 244 follow-up).
  */
 export const corpusSignature = (input: {
-  entities: { updatedAt?: string }[]
+  entities: { updatedAt?: string; properties?: Record<string, string> }[]
   claims: { updatedAt?: string }[]
+  customEntityTypes?: CustomTypeDef[] | null
 }): string => {
   const newestOf = (rows: { updatedAt?: string }[]): string =>
     rows.reduce<string>((acc, row) => {
@@ -141,7 +161,19 @@ export const corpusSignature = (input: {
     (acc, value) => (value > acc ? value : acc),
     '',
   )
-  return `${input.entities.length}:${input.claims.length}:${newest === '' ? 'none' : newest}`
+  const typeFingerprint = fingerprintString(JSON.stringify(input.customEntityTypes ?? []))
+  const propertyFingerprint = fingerprintString(
+    input.entities
+      .map((entity) => {
+        const props = entity.properties ?? {}
+        return Object.entries(props)
+          .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
+          .map(([key, value]) => `${key}=${value}`)
+          .join(',')
+      })
+      .join('|'),
+  )
+  return `${input.entities.length}:${input.claims.length}:${newest === '' ? 'none' : newest}:${typeFingerprint}:${propertyFingerprint}`
 }
 
 /** Milliseconds per cadence step (weekly = 7 days). */

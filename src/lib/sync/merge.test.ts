@@ -109,6 +109,23 @@ describe('mergeEntities', () => {
     expect(result.merged[0].tags.sort()).toEqual(['a', 'b', 'c'])
   })
 
+  it('merges properties per key with last-writer-wins', () => {
+    const local = makeEntity({
+      properties: { status: 'draft', owner: 'ana' },
+      updatedAt: '2026-01-01T00:00:00Z',
+    })
+    const remote = makeEntity({
+      properties: { status: 'published', due: '2026-02-01' },
+      updatedAt: '2026-01-03T00:00:00Z',
+    })
+    const result = mergeEntities([local], [remote])
+    expect(result.merged[0].properties).toEqual({
+      status: 'published',
+      owner: 'ana',
+      due: '2026-02-01',
+    })
+  })
+
   it('union of links', () => {
     const local = makeEntity({
       links: [{ targetId: 'e2', relation: 'related_to' }],

@@ -11,7 +11,7 @@ describe('custom entity types', () => {
     const id = useStudioStore.getState().addCustomEntityType('Source', 'sky')
     expect(id).toBe('source')
     expect(useStudioStore.getState().customEntityTypes).toEqual([
-      { id: 'source', label: 'Source', tone: 'sky' },
+      { id: 'source', label: 'Source', tone: 'sky', fields: [] },
     ])
     expect(getEntityTypeMeta('source').label).toBe('Source')
     expect(getEntityTypeDefs().some((def) => def.id === 'source')).toBe(true)
@@ -61,6 +61,25 @@ describe('custom entity types', () => {
 
   it('ignores removal of an unknown id', () => {
     expect(useStudioStore.getState().removeCustomEntityType('missing')).toBe(false)
+  })
+
+  it('adds and removes fields on a type', () => {
+    const id = useStudioStore.getState().addCustomEntityType('Source', 'sky')
+    expect(id).toBe('source')
+    const fieldId = useStudioStore.getState().addCustomTypeField(id as string, 'Status', 'text')
+    expect(fieldId).toBe('status')
+    expect(useStudioStore.getState().customEntityTypes[0].fields).toEqual([
+      { id: 'status', label: 'Status', kind: 'text' },
+    ])
+    expect(useStudioStore.getState().removeCustomTypeField(id as string, 'status')).toBe(true)
+    expect(useStudioStore.getState().customEntityTypes[0].fields).toEqual([])
+  })
+
+  it('rejects blank or duplicate field labels and unknown types', () => {
+    expect(useStudioStore.getState().addCustomTypeField('missing', 'Status')).toBeNull()
+    const id = useStudioStore.getState().addCustomEntityType('Source', 'sky')
+    expect(useStudioStore.getState().addCustomTypeField(id as string, '   ')).toBeNull()
+    expect(useStudioStore.getState().removeCustomTypeField(id as string, 'missing')).toBe(false)
   })
 
   it('clears the registry between tests through the shared hook', () => {

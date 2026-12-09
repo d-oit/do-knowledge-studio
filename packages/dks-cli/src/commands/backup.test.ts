@@ -23,6 +23,7 @@ describe('backupVerifyData — ok', () => {
       expect(data.summary.claimCount).toBe(1)
       expect(data.summary.tagCount).toBe(1)
       expect(data.summary.graphViewCount).toBe(0)
+      expect(data.summary.customEntityTypeCount).toBe(0)
     })
   })
 

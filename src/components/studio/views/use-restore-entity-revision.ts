@@ -15,6 +15,7 @@ interface RestoreSetters {
   setSourceUrl: (value: string) => void
   setTags: (value: string[]) => void
   setAliases: (value: string[]) => void
+  setProperties: (value: Record<string, string>) => void
 }
 
 /**
@@ -35,6 +36,7 @@ export const useRestoreEntityRevision = ({
   setSourceUrl,
   setTags,
   setAliases,
+  setProperties,
 }: { editing: Entity | null } & RestoreSetters): ((snapshot: Entity) => void) => {
   const restoreEntityRevision = useStudioStore((state) => state.restoreEntityRevision)
   return useCallback(
@@ -50,6 +52,7 @@ export const useRestoreEntityRevision = ({
       // A restored revision brings its own aliases; keeping the current ones
       // would leave the form disagreeing with the note it just restored.
       setAliases(snapshot.aliases ?? [])
+      setProperties(snapshot.properties ?? {})
       toast.success(translate('revisions.restored'))
     },
     [
@@ -62,6 +65,7 @@ export const useRestoreEntityRevision = ({
       setSourceUrl,
       setTags,
       setAliases,
+      setProperties,
     ],
   )
 }

@@ -6,6 +6,7 @@ import {
   type AutoBackupDeps,
 } from './auto-backup-runner'
 import {
+  corpusSignature,
   isBackupDue,
   DEFAULT_AUTO_BACKUP_SETTINGS,
   type AutoBackupSettings,
@@ -71,7 +72,7 @@ describe('runAutoBackup', () => {
     )
     expect(notDue.reason).toBe('not-due')
     expect((await runAutoBackup(dueSettings, CORPUS, null, deps)).reason).toBe('no-directory')
-    const unchanged = { ...dueSettings, lastSignature: '1:0:2026-12-04T10:00:00.000Z' }
+    const unchanged = { ...dueSettings, lastSignature: corpusSignature(CORPUS) }
     expect((await runAutoBackup(unchanged, CORPUS, {} as DirectoryHandle, deps)).reason).toBe('unchanged')
     expect(deps.buildArchive).not.toHaveBeenCalled()
   })

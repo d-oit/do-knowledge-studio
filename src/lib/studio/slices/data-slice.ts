@@ -7,6 +7,8 @@
  * claims and the canvas fields) so a failed swap is fully reversible.
  */
 import { pruneDanglingCanvasRefs } from '../canvas-refs'
+import { syncCustomEntityTypes } from '../entity-types'
+import { toEntityTypeDef } from '../custom-types'
 import { snapshotCorpus } from '../history-snapshot'
 import { buildRecoverySnapshot, persistRecoverySnapshot } from '../recovery-helpers'
 import { buildSeedState } from '../seed-state'
@@ -43,6 +45,8 @@ const corpusPatch = (entities: Entity[], claims: Claim[], options?: ImportOption
     // A plain JSON import carries no views, so it must not discard the ones
     // already saved; only a backup restore replaces the list.
     ...(options?.graphViews ? { graphViews: options.graphViews } : {}),
+    // Same rule for custom types: only a backup restore replaces the list.
+    ...(options?.customEntityTypes ? { customEntityTypes: options.customEntityTypes } : {}),
   }
 }
 
@@ -76,6 +80,9 @@ export const createDataSlice: StudioSlice<DataSlice> = (set, get) => ({
     // a clean rebuild on next search.
     abortChatSend(get, set)
     resetSearchCache()
+    if (options?.customEntityTypes) {
+      syncCustomEntityTypes(options.customEntityTypes.map(toEntityTypeDef))
+    }
     const preImport = get()
     const snapshot = buildRecoverySnapshot(preImport)
     const backup = persistRecoverySnapshot(snapshot)

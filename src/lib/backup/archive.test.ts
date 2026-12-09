@@ -19,6 +19,7 @@ const entity = (id: string, name: string): Entity => ({
   content: `${name} body`,
   tags: ['backup'],
   aliases: [],
+  properties: {},
   createdAt: '2026-01-01T00:00:00.000Z',
   updatedAt: '2026-01-01T00:00:00.000Z',
   links: [],
@@ -71,6 +72,14 @@ const source: BackupSource = {
     },
   ],
   tags: [{ id: 'tag-1', name: 'backup' }],
+  customEntityTypes: [
+    {
+      id: 'source',
+      label: 'Source',
+      tone: 'sky',
+      fields: [{ id: 'status', label: 'Status', kind: 'text' }],
+    },
+  ],
   appVersion: '0.1.0',
 }
 
@@ -101,6 +110,7 @@ describe('backup archive', () => {
     expect(verified.backup.mindMap).toEqual(source.mindMap)
     expect(verified.backup.links).toEqual(source.links)
     expect(verified.backup.tags).toEqual(source.tags)
+    expect(verified.backup.customEntityTypes).toEqual(source.customEntityTypes)
   })
 
   it('round-trips an encrypted archive and refuses a wrong passphrase', async () => {
