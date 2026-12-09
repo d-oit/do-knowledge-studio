@@ -5,12 +5,9 @@ import { applyEditorFormat, restoreEditorSelection } from './editor-formatting'
 import { useStudioStore } from '@/lib/studio/store'
 import { type AnyEntityType } from '@/lib/studio/types'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import { useAnnouncer } from '@/lib/a11y/announcer'
-import { translate as announceT } from '@/lib/i18n/messages/announce'
 import { translate as confirmT } from '@/lib/i18n/messages/confirm'
 import { translate as mentionsT } from '@/lib/i18n/messages/mentions'
-import { translate as libraryT } from '@/lib/i18n/messages/library'
 import { ConfirmDialog } from '@/components/studio/ui/shared-primitives'
 import { EditorToolbar } from './editor-toolbar'
 const CursorTracker = lazy(() => import('../remote-cursors').then((module) => ({ default: module.CursorTracker })))
@@ -18,16 +15,11 @@ import { ClaimsPanel } from './editor-claims-panel'
 import { SynthesisInboxPanel } from './synthesis-inbox-panel'
 import { EntityRevisionsPanel } from './editor-revisions-panel'
 import { useRestoreEntityRevision } from './use-restore-entity-revision'
-import { EditorHeader, EditorTags } from './editor-helpers'
+import { EditorHeader, EditorTags, SERIF_FONT_STYLE } from './editor-helpers'
 import { EditorTemplatePicker } from './editor-template-picker'
-import { useEditorAliases, useTemplateApplier } from './use-editor-draft-fields'
+import { useEditorAliases, useEditorProperties, useTemplateApplier } from './use-editor-draft-fields'
+import { useEditorCommit } from './use-editor-commit'
 import { removeDraft } from '@/lib/editor'
-import { applyMentionBacklinks, extractMentionLinks, findMentionTokens } from '@/lib/editor/mention'
-import { buildEditorEntity } from './editor-entity-builder'
-import {
-  convertWikilinksToTokens,
-  updateMentionDisplayNames,
-} from '@/lib/editor/wikilinks'
 
 import {
   EditorMentionPicker,
@@ -44,9 +36,6 @@ import { EditorAdvancedFields } from './editor-advanced-fields'
 import { cn } from '@/lib/utils'
 import { VIEW_CONTAINER_CLASS } from '../ui/shared-primitives'
 const EditorPreview = lazy(() => import('./editor-preview').then((module) => ({ default: module.EditorPreview })))
-const SERIF_FONT_STYLE: React.CSSProperties = {
-  fontFamily: 'var(--font-newsreader), Georgia, serif',
-} as const
 
 
 /** Rich-text entity editor with markdown preview, claims panel, and draft persistence. */
@@ -83,6 +72,7 @@ export const EditorView = () => {
   const [sourceUrl, setSourceUrl] = useState(editing?.sourceUrl || '')
   const [tags, setTags] = useState<string[]>(editing?.tags || [])
   const [aliases, setAliases] = useEditorAliases(editing)
+  const [properties, setProperties] = useEditorProperties(editing)
   const [showAdvanced, setShowAdvanced] = useState(false)
   const [showTypeMenu, setShowTypeMenu] = useState(false)
 
@@ -95,13 +85,9 @@ export const EditorView = () => {
     setSourceUrl,
     setTags,
     setAliases,
+    setProperties,
   })
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false)
-  const [renameOffer, setRenameOffer] = useState<{
-    oldName: string
-    newName: string
-    affectedCount: string
-  } | null>(null)
   const [editMode, setEditMode] = useState<'edit' | 'preview' | 'split'>('edit')
   // Caret position driving the mention trigger (updated on change/click/keys).
   const [caret, setCaret] = useState(0)
@@ -115,6 +101,7 @@ export const EditorView = () => {
     sourceUrl,
     tags,
     aliases,
+    properties,
     setName,
     setContent,
     setDescription,
@@ -122,6 +109,25 @@ export const EditorView = () => {
     setSourceUrl,
     setTags,
     setAliases,
+    setProperties,
+  })
+  const { handleSave, renameOffer, confirmRenameOffer, declineRenameOffer } = useEditorCommit({
+    editing,
+    entities,
+    name,
+    type,
+    description,
+    content,
+    sourceUrl,
+    tags,
+    aliases,
+    properties,
+    setContent,
+    commitEntities,
+    finishEditing,
+    navigateToView,
+    draftIdRef,
+    announce,
   })
 
   // A create command (command palette) hands its typed query over as
@@ -161,7 +167,8 @@ export const EditorView = () => {
       editing.type !== type ||
       editing.description !== description ||
       (editing.sourceUrl || '') !== sourceUrl ||
-      JSON.stringify(editing.tags) !== JSON.stringify(tags)
+      JSON.stringify(editing.tags) !== JSON.stringify(tags) ||
+      JSON.stringify(editing.properties ?? {}) !== JSON.stringify(properties)
     : name.trim() !== '' || content.trim() !== ''
 
   /**
@@ -212,114 +219,6 @@ export const EditorView = () => {
     })
   }, [content])
 
-  /**
-   * Save writes mention links DERIVED from the final content (never
-   * accumulated): tokens are parsed into `links: [{ targetId, relation:
-   * 'mentions' }]` merged with existing links, so removing the mention text
-   * before saving automatically drops the link. Reciprocal backlinks
-   * ('`mentioned-in` on each mentioned entity) are default-on; the source
-   * entity and its backlinks commit under one history snapshot so a single
-   * Undo restores the whole operation. Navigation to the library happens
-   * only when the entity mentions someone (matches the "Save to library"
-   * label); entities without mentions keep today's stay-in-editor behavior.
-   */
-  /**
-   * Commits the editor form. Typed `[[Name]]` wikilinks resolve to canonical
-   * mention tokens first, so links derive from the final content at save
-   * time exactly like picked `@` mentions. When `refreshLinkText` is set,
-   * tokens across the corpus that still show the pre-rename name are
-   * rewritten to the new name (links stay id-based either way).
-   */
-  const commitSave = useCallback((refreshLinkText: boolean, rename?: { oldName: string }) => {
-    const entityId = editing?.id ?? crypto.randomUUID()
-    const converted = convertWikilinksToTokens(content, entities, entityId).text
-    const finalContent =
-      refreshLinkText && rename && editing
-        ? updateMentionDisplayNames(converted, editing.id, rename.oldName, name.trim())
-        : converted
-    const { mentionLinks, mentions } = extractMentionLinks(finalContent, entities, entityId)
-    const entity = buildEditorEntity(
-      entityId,
-      editing,
-      { name, type, description, content: finalContent, sourceUrl, tags, aliases },
-      mentionLinks,
-    )
-    // Reciprocal backlinks + stale-backlink revocation, only touching
-    // entities whose links actually changed. Committed together with the
-    // source entity under a single history snapshot so one Undo restores the
-    // whole operation (reverting only the backlink write would break the
-    // reciprocal-link invariant).
-    const mentionedIds = new Set(mentions.map((m) => m.entityId))
-    const backlinkUpdates = applyMentionBacklinks(entities, entityId, mentionedIds)
-    const displayUpdates =
-      refreshLinkText && rename && editing
-        ? entities
-            .filter(
-              (e) =>
-                e.id !== entityId &&
-                findMentionTokens(e.content).some(
-                  (t) => t.entityId === editing.id && t.name === rename.oldName,
-                ),
-            )
-            .map((e) => ({
-              ...e,
-              content: updateMentionDisplayNames(e.content, editing.id, rename.oldName, name.trim()),
-              updatedAt: new Date().toISOString(),
-            }))
-        : []
-    if (finalContent !== content) setContent(finalContent)
-    commitEntities([entity, ...backlinkUpdates, ...displayUpdates])
-    // A save either navigates away (mentions present) or stays put, so the
-    // only reliable signal for a screen reader is the write itself.
-    announce(announceT(editing ? 'announce.entitySaved' : 'announce.entityCreated', entity.name))
-    // Remove draft on commit
-    if (draftIdRef.current) removeDraft(draftIdRef.current)
-    // Navigate to the library only when the entity actually mentions someone
-    // (matches the "Save to library" label); entities without mentions keep
-    // today's stay-in-editor behavior.
-    if (mentions.length > 0) {
-      finishEditing()
-      navigateToView('library')
-    }
-  }, [name, type, description, content, sourceUrl, tags, aliases, editing, entities, commitEntities, finishEditing, navigateToView, draftIdRef, announce])
-
-  const handleSave = useCallback(() => {
-    if (!name.trim()) {
-      toast.error(libraryT('library.entity.emptyName'))
-      return
-    }
-    // Renaming offers to refresh visible link text across the corpus: tokens
-    // stay id-based, so links survive either way and only display text changes.
-    if (editing && name.trim() !== editing.name) {
-      const affected = entities.filter(
-        (e) =>
-          findMentionTokens(e.content).some(
-            (t) => t.entityId === editing.id && t.name === editing.name,
-          ),
-      )
-      if (affected.length > 0) {
-        setRenameOffer({
-          oldName: editing.name,
-          newName: name.trim(),
-          affectedCount: String(affected.length),
-        })
-        return
-      }
-    }
-    commitSave(false)
-  }, [name, editing, entities, commitSave])
-
-  const confirmRenameOffer = useCallback(() => {
-    const offer = renameOffer
-    setRenameOffer(null)
-    if (offer) commitSave(true, { oldName: offer.oldName })
-  }, [renameOffer, commitSave])
-
-  const declineRenameOffer = useCallback(() => {
-    setRenameOffer(null)
-    commitSave(false)
-  }, [commitSave])
-
   const discardDraft = () => {
     if (draftIdRef.current) removeDraft(draftIdRef.current)
     finishEditing()
@@ -368,7 +267,7 @@ export const EditorView = () => {
         onSelectType={(t) => { setType(t); setShowTypeMenu(false) }}
       />
 
-      {!editing && <EditorTemplatePicker onApply={applyTemplate} />}
+      {!editing && <EditorTemplatePicker draftType={type} onApply={applyTemplate} />}
 
       <EditorToolbar
         showAdvanced={showAdvanced}
@@ -383,6 +282,9 @@ export const EditorView = () => {
           onSourceUrlChange={setSourceUrl}
           aliases={aliases}
           onAliasesChange={setAliases}
+          entityType={type}
+          properties={properties}
+          onPropertiesChange={setProperties}
         />
       )}
 

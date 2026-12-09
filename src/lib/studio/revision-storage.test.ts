@@ -22,6 +22,7 @@ const makeEntity = (id: string, content = 'first draft'): EntityRevision['entity
   content,
   tags: [],
   aliases: ['fixture-alias'],
+  properties: {},
   createdAt: '2026-01-01T00:00:00.000Z',
   updatedAt: '2026-01-01T00:00:00.000Z',
   links: [],

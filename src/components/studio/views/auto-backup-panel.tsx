@@ -137,6 +137,7 @@ export const AutoBackupPanel = () => {
         links: state.links,
         tags: state.tags,
         graphViews: state.graphViews,
+        customEntityTypes: state.customEntityTypes,
       }
       const outcome = await runAutoBackup(settings, corpus, handle, defaultAutoBackupDeps(), {
         ignoreSchedule: true,

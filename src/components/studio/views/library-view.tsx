@@ -2,7 +2,6 @@
 
 import { useState, useCallback, useMemo } from 'react'
 import { useStudioStore, useFilteredEntities } from '@/lib/studio/store'
-import { type EntityType } from '@/lib/studio/types'
 import { ToggleButtonGroup, ViewEmptyState, ViewHeader, VIEW_CONTAINER_CLASS } from '../ui/shared-primitives'
 import { Checkbox } from '@/components/ui/checkbox'
 import { SemanticSearchToggle } from './semantic-search-toggle'
@@ -29,17 +28,11 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { EntityGrid, EntityTable } from './library-entities'
+import { EntityPropertyTable } from './library-property-table'
+import { TypeFilterButtons } from './type-filter-buttons'
 import { translate as libraryT } from '@/lib/i18n/messages/library'
 import { translate as navT } from '@/lib/i18n/messages/nav'
 
-/** Entity type filter options including the "all" sentinel. */
-const FILTERS: { id: EntityType | 'all'; label: string }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'note', label: 'Notes' },
-  { id: 'concept', label: 'Concepts' },
-  { id: 'person', label: 'People' },
-  { id: 'project', label: 'Projects' },
-]
 
 /** Label for the advanced filters disclosure toggle. */
 const ADVANCED_FILTERS_LABEL = 'Advanced filters'
@@ -144,6 +137,8 @@ export const LibraryView = () => {
   const setSortBy = useStudioStore((s) => s.setSortBy)
   const sortDir = useStudioStore((s) => s.sortDir)
   const setSortDir = useStudioStore((s) => s.setSortDir)
+  const customEntityTypesRaw = useStudioStore((s) => s.customEntityTypes)
+  const customEntityTypes = useMemo(() => customEntityTypesRaw ?? [], [customEntityTypesRaw])
   const tagQuery = useStudioStore((s) => s.tagQuery)
   const setTagQuery = useStudioStore((s) => s.setTagQuery)
   const hasDescriptionOnly = useStudioStore((s) => s.hasDescriptionOnly)
@@ -216,6 +211,17 @@ export const LibraryView = () => {
     )
   }, [baseEntities, tagQuery, hasDescriptionOnly])
 
+  // Per-type property table: when the active filter is a custom type with
+  // fields, the list view shows one column per field instead of the generic
+  // type/tags columns (every row shares the type, and properties are the
+  // interesting metadata). Grid mode is unchanged.
+  const activePropertyTable = useMemo(() => {
+    if (typeFilter === 'all') return null
+    const def = customEntityTypes.find((candidate) => candidate.id === typeFilter)
+    if (def === undefined || def.fields.length === 0) return null
+    return { typeLabel: def.label, columns: def.fields }
+  }, [customEntityTypes, typeFilter])
+
   const hasAdvancedFilters = tagQuery.trim().length > 0 || hasDescriptionOnly
 
   // Large-list guard: render only the first LIBRARY_INITIAL_LIMIT entities by
@@ -286,23 +292,7 @@ export const LibraryView = () => {
           className="shrink-0"
         />
 
-        <ToggleButtonGroup label="Filter by type">
-          {FILTERS.map((f) => (
-            <button
-              key={f.id}
-              onClick={() => setTypeFilter(f.id)}
-              aria-pressed={typeFilter === f.id}
-              className={cn(
-                'rounded min-h-touch min-w-touch px-2.5 text-label-lg font-medium transition-colors focus-ring',
-                typeFilter === f.id
-                  ? 'bg-primary text-primary-foreground shadow-sm'
-                  : 'text-ink-mute hover:text-ink',
-              )}
-            >
-              {f.label}
-            </button>
-          ))}
-        </ToggleButtonGroup>
+        <TypeFilterButtons value={typeFilter} onChange={setTypeFilter} customTypes={customEntityTypes} />
 
         <ToggleButtonGroup label="View mode">
           <button
@@ -463,8 +453,17 @@ export const LibraryView = () => {
         />
       )}
 
-      {/* List view */}
-      {visibleEntities.length > 0 && viewMode === 'list' && (
+      {/* List view — per-type property table for fielded custom types */}
+      {visibleEntities.length > 0 && viewMode === 'list' && activePropertyTable !== null && (
+        <EntityPropertyTable
+          entities={visibleEntities}
+          startEdit={startEdit}
+          typeLabel={activePropertyTable.typeLabel}
+          columns={activePropertyTable.columns}
+          matchSignals={matchSignals}
+        />
+      )}
+      {visibleEntities.length > 0 && viewMode === 'list' && activePropertyTable === null && (
         <EntityTable
           entities={visibleEntities}
           startEdit={startEdit}
