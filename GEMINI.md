@@ -127,7 +127,9 @@ Non-obvious toolchain facts; full detail in `agents-docs/LESSONS.md` (same id se
 
 ## Skills
 
-Canonical skills live in `.agents/skills/`; refresh with `./scripts/setup-skills.sh`. **Load only what the stage needs** — every always-loaded skill is a tax. Catalog: `agents-docs/AVAILABLE_SKILLS.md`; per-stage map: `agents-docs/DELIVERY-LIFECYCLE.md`.
+Canonical skills live one folder per skill under the `.agents` tree, each with its `SKILL.md` contract (example: `.agents/skills/github-workflow/SKILL.md`); refresh with `./scripts/setup-skills.sh`. **Load only what the stage needs** — every always-loaded skill is a tax. Catalog: `agents-docs/AVAILABLE_SKILLS.md`; per-stage map: `agents-docs/DELIVERY-LIFECYCLE.md`.
+
+- **Always check for skills before starting a task.** At the beginning of any non-trivial task, query what is available and use matching skills — via `do-harness skills suggest --query "<task keywords>"` (metadata-only, ranked) or the catalog links above. If a matching skill exists, load it with the `skill` tool and follow it; if none matches, proceed manually and say so. Do not hand-roll steps that an existing skill already covers.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

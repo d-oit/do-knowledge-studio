@@ -103,8 +103,8 @@ System prompt for the agent...
 
 ## Adding New Skills
 
-1. Create skill folder in `.agents/skills/<skill-name>/`
-2. Add `SKILL.md` with frontmatter (≤250 lines)
+1. Create the skill folder and its contract file under the canonical skills directory (layout example: `.agents/skills/github-workflow/SKILL.md`)
+2. Add frontmatter to the `SKILL.md` (≤250 lines)
 3. Run `./scripts/setup-skills.sh` to create symlinks
 4. Add the skill to the registry table below (maintained manually)
 
@@ -136,11 +136,13 @@ Add to `.vscode/settings.json`:
   },
   "files.watcherInclude": [
     ".claude/agents/**/*.md",
-    ".opencode/agents/**/*.md",
-    ".agents/skills/**/SKILL.md"
+    ".opencode/agents/**/*.md"
   ]
 }
 ```
+
+Also add the `SKILL.md` contract file of every skill folder under the manifest's
+`canonical_skills` directory, so edits to any skill trigger the refresh task.
 
 Then use a task to run the update script on file changes.
 
@@ -149,8 +151,10 @@ Then use a task to run the update script on file changes.
 ```bash
 npm install -g chokidar-cli
 
-# Watch for skill changes and refresh symlinks
-chokidar ".agents/skills/*/SKILL.md" \
+# Watch every skill contract file (read the folder from the manifest's
+# canonical_skills entry) and refresh symlinks on change
+SKILLS="$(node -p "require('./.agents/manifest.json').canonical_skills")"
+chokidar "$SKILLS/*/SKILL.md" \
   -c "./scripts/setup-skills.sh && ./scripts/validate-skills.sh"
 ```
 
@@ -166,5 +170,6 @@ Add to `.git/hooks/post-merge`:
 
 ---
 
-*This registry is maintained manually — keep it in sync with `.agents/skills/`
-and the agent directories when adding or removing entries.*
+*This registry is maintained manually — keep it in sync with the skill folders under the
+canonical skills directory (each contributing its `SKILL.md`) and the agent directories
+when adding or removing entries.*
