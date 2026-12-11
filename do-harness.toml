@@ -41,6 +41,7 @@ when-changed = [
   "tests/**",
   "scripts/**",
   ".agents/**",
+  ".agents/skills/local-chat-policy/**",
   "AGENTS.md",
   ".github/**",
   "package.json",
@@ -64,6 +65,7 @@ when-changed = [
   "src/components/studio/service-worker-registration.tsx",
   "e2e/offline-views.spec.ts",
   "playwright.config.ts",
+  ".agents/skills/pwa-offline-sync/**",
   "package.json",
   "pnpm-lock.yaml"
 ]
@@ -83,7 +85,10 @@ when-changed = [
   "src/lib/studio/slices/**",
   "src/lib/studio/seed-*.ts",
   "src/lib/sync/**",
-  "src/lib/okf/**"
+  "src/lib/okf/**",
+  ".agents/skills/persistence-data-safety/**",
+  ".agents/skills/validation-checklist/**",
+  ".agents/skills/testdata-builders/**"
 ]
 
 [[sensors]]
@@ -113,6 +118,7 @@ when-changed = [
   "public/**",
   "scripts/**",
   ".github/**",
+  ".agents/skills/vercel-deployment/**",
   "VERSION",
   "AGENTS.md"
 ]
