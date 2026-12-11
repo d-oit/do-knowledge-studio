@@ -712,3 +712,4 @@ To preserve link stability across external discussions, commits, and PRs, files 
 | **160** | `plans/160-ui-ux-tokens-harness-roast-2026-10-01.md` | UI/UX tokens and harness roast analysis. |
 | **162** | `plans/162-open-items-review-and-roast-2026-10-02.md` | Open items review and roast analysis. |
 | **162** | `plans/162-roadmap-progress-and-next-work-2026-10-05.md` | Roadmap progress and forward work track. |
+| **246** | `plans/246-do-harness-lint-skill-without-sensor-warnings-2026-12-09.md` | Follow-up for 53 pre-existing `do-harness lint` `skill-without-sensor` warnings; sensor↔skill mapping plan. |
