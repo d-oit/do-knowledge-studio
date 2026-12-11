@@ -36,3 +36,33 @@ sweep session would wire guidance arbitrarily.
   `<skill>/SKILL.md` contract paths.
 - Harness limitation filed upstream: glob patterns in fenced code blocks are flagged as
   broken references (no glob expansion) — d-o-hub/do-harness issue to be linked.
+
+## Resolution (2026-12-11)
+
+**Mechanism discovered**: a sensor "names" a skill when its `when-changed` globs
+include that skill's specific directory (`.agents/skills/<name>/**`). A broad
+`.agents/**` glob does not count, and neither do prose mentions in sensor
+comments (the `schema/data` comment named `persistence-data-safety` for weeks
+and the warning stayed). Verified empirically with the pre-rebuild binary
+(`~/.local/bin/.do-harness-real lint`, kept as evidence while #797 is open).
+
+**Mapped (6 of 53 — domain-overlapping only, each genuinely exercised by its
+sensor's argv)**:
+
+| Sensor | Skills |
+| --- | --- |
+| `schema/data` | `persistence-data-safety`, `validation-checklist`, `testdata-builders` |
+| `offline` | `pwa-offline-sync` |
+| `release` | `vercel-deployment` |
+| `verification` | `local-chat-policy` (its verification commands are the unit suite over `src/lib/ai` + `src/lib/search`) |
+
+`do-harness lint` (old binary): 0 errors, **47 warnings** (was 53).
+
+**Remaining 47 warnings accepted as a class**: process, design, review, and
+catalog skills (atomic-commit, code-review-assistant, impeccable, learn,
+retired aliases such as `triz-analysis`/`task-decomposition`/
+`git-github-workflow`, …) have no natural sensor — their domain is agent
+behavior, not repository code. Forcing them onto sensors would wire checks
+that check nothing (LESSON-046/047). An upstream allowlist would be the right
+mechanism; noted in d-o-hub/do-harness#797 (the rebuilt binary also removed
+the `lint` subcommand, so this check is currently unenforced upstream).

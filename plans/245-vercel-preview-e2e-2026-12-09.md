@@ -119,3 +119,18 @@
   tsconfig.e2e.json` clean, `eslint` clean on touched files,
   `e2e-harness.test.ts` 7/7, local default-mode chromium axe smoke 2 passed
   (defaults unchanged).
+
+## semantic-search-eval triage resolved (2026-12-11)
+
+Reran the eval against the current READY `main` deployment
+(`do-knowledge-studio-hijgb1xix-doits-projects-c6e102e7.vercel.app`, via
+`PREVIEW_URL` + `VERCEL_BYPASS_FILE`): **1 passed, 32.3s** — recall@5=1.000,
+mrr=0.846, `lexical fallbacks: 0/16`, and the previously failing query
+`a diagram of how concepts connect` ranks `e3 e4` with recall=1.000 (semantic
+path answered, no fallback). Log: `/tmp/eval-preview.log`.
+
+**Root cause of the earlier failure**: the old target (`dpl_BvAKHEyY79mZ485egBPLn3vqkzc`,
+commit `141ab923`) was a stale feature-branch deployment predating the harness
+and palette fixes; the zero-result was environmental degradation on that
+deployment, not app behavior. No threshold touched; the spec's non-empty
+assertion stays as the degradation detector it is.

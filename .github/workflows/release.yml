@@ -38,6 +38,7 @@ name: release
 #     clobbers it and never moves the tag.
 #   - dispatch with neither -> `dry-run`. Builds from the dispatched commit;
 #     never tags and never publishes.
+# yamllint disable-line rule:truthy
 on:
   push:
     tags: ["v*"]
