@@ -15,7 +15,6 @@
 # - `./scripts/harness.sh <sensor>` resolves and runs a sensor by name; the
 #   BATS suite in `tests/` keeps this map honest (see agents-docs/HARNESS.md).
 
-schema-version = 1
 language = "generic"
 
 [[sensors]]
