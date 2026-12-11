@@ -124,6 +124,9 @@ Non-obvious toolchain facts; full detail in `agents-docs/LESSONS.md` (same id se
 - **Vercel Hobby: 100 deployments/24h, owner-scoped, production shares previews** (LESSON-048/049). One push is one deployment; never skip `scripts/`; fail **closed** on unknown state.
 - **Worktrees:** `git add -A` stages symlinked `node_modules` (LESSON-042); commit before rebase/reset (LESSON-042). Bless heads; dependency ranges can move backwards (LESSON-043/044).
 - **Two-API feature detection hides missing features** (LESSON-045); **CI dispatch** runs cancel each other (LESSON-050/051).
+- **Dependabot never updates `pnpm-lock.yaml` for workspace subdirectory PRs** — `ERR_PNPM_OUTDATED_LOCKFILE` on Install dependencies is a missing lockfile, and `@dependabot recreate` can't fix it; regenerate with `pnpm install --lockfile-only` on the branch (LESSON-065).
+- **do-harness dispositions bind to the head SHA** — any push/base-update re-fires `conversation_needs_triage` (including the tool's own stale markers); re-disposition against the current head, then re-sweep (LESSON-066).
+- **`UNSTABLE` merge state with all-green checks is staleness** — close/reopen the PR to force recompute (the diagnoser only fires on PR events); merge commits must still use conventional types (LESSON-067).
 
 ## Skills
 
