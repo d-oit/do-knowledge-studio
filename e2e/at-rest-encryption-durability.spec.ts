@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
 import { navClick, waitForAppReady } from './helpers/navigation';
+import { freshContextOptions } from './helpers/preview';
 import { readStoredState } from './helpers/store';
 import { buildSeedState } from '../src/lib/studio/seed-state';
 import { CURRENT_SCHEMA_VERSION } from '../src/lib/studio/hydration';
@@ -450,7 +451,7 @@ test.describe('At-rest encryption durability', () => {
     ]);
     await download.saveAs(archivePath);
 
-    const fresh = await browser.newContext({ baseURL: 'http://localhost:3000' });
+    const fresh = await browser.newContext(await freshContextOptions('http://localhost:3000'));
     try {
       const restored = await fresh.newPage();
       await restored.goto('/');
