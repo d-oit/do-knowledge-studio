@@ -75,6 +75,7 @@ jobs:
             # nothing else. Kept separate from `frontend` so the production
             # offline suite (build + Chromium) runs where it can find the
             # defect, instead of on every UI edit (plans/161, ADR 041).
+            # skill mapping (plans/246): the offline list must stay in sync with the offline sensor in do-harness.toml
             offline:
               - 'public/sw.js'
               - 'public/precache-manifest.json'
@@ -87,6 +88,7 @@ jobs:
               - 'playwright.config.ts'
               - 'package.json'
               - 'pnpm-lock.yaml'
+              - '.agents/skills/pwa-offline-sync/**'
       - name: Treat every path as changed on scheduled and manual runs
         id: forced
         # A nightly or a manual dispatch is a full sweep by definition: there is no
