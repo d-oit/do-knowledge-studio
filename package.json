@@ -1,6 +1,6 @@
 {
   "name": "do-knowledge-studio",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.17.0",
