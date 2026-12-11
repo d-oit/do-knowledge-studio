@@ -13,14 +13,14 @@ import { useAnnouncer } from '@/lib/a11y/announcer'
 export function VerificationBadge({ status }: { status: VerificationStatus }) {
   if (status === 'verified')
     return (
-      <span className="flex items-center gap-1 text-caption font-medium text-emerald-600 dark:text-emerald-400">
+      <span className="flex items-center gap-1 text-caption font-medium text-emerald-700 dark:text-emerald-400">
         <CheckCircle2 className="h-3 w-3" />
         {translate('claims.verified')}
       </span>
     )
   if (status === 'disputed')
     return (
-      <span className="flex items-center gap-1 text-caption font-medium text-amber-600 dark:text-amber-400">
+      <span className="flex items-center gap-1 text-caption font-medium text-amber-700 dark:text-amber-400">
         <AlertTriangle className="h-3 w-3" />
         {translate('claims.disputed')}
       </span>

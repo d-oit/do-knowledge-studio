@@ -39,7 +39,7 @@ const HealthRow = ({
   <li className="border-t border-border px-4 py-3 first:border-t-0">
     <p className="flex items-center gap-1.5 text-label-lg font-semibold text-ink">
       <ShieldAlert
-        className={`h-3.5 w-3.5 shrink-0 ${issue.severity === 'error' ? 'text-amber-600 dark:text-amber-400' : 'text-ink-faint'}`}
+        className={`h-3.5 w-3.5 shrink-0 ${issue.severity === 'error' ? 'text-amber-700 dark:text-amber-400' : 'text-ink-faint'}`}
       />
       {issue.title}
     </p>

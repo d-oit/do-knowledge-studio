@@ -168,7 +168,7 @@ const ChatComposer = ({
       )}
     </div>
     {cooldownMs > 0 && (
-      <p className="mt-1 text-center text-label text-amber-600">
+      <p className="mt-1 text-center text-label text-amber-700">
         Wait {Math.ceil(cooldownMs / 1000)}s before sending again
       </p>
     )}
