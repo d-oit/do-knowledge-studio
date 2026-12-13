@@ -18,9 +18,13 @@ import {
   CornerDownLeft,
   GraduationCap,
   CalendarDays,
+  History,
 } from 'lucide-react'
 import { useStudioStore } from '@/lib/studio/store'
+import { listUnfinishedNewNoteDrafts } from '@/lib/editor'
 import { exportLibraryJson } from '@/components/studio/views/export-library-json'
+import { draftDisplayLabel } from './views/draft-row-label'
+import { formatRelativeTime } from './views/relative-time'
 import { useHydrationSafeTheme } from '@/components/studio/theme-provider'
 import { Overlay } from '@/components/studio/ui/shared-primitives'
 import type { ViewId } from '@/lib/studio/types'
@@ -63,6 +67,7 @@ export const CommandPalette = ({ onEntitySelect }: CommandPaletteProps) => {
   const setCommandOpen = useStudioStore((s) => s.setCommandOpen)
   const setView = useStudioStore((s) => s.setView)
   const startNew = useStudioStore((s) => s.startNew)
+  const startResumeDraft = useStudioStore((s) => s.startResumeDraft)
   const openDailyNote = useStudioStore((s) => s.openDailyNote)
   const entities = useStudioStore((s) => s.entities)
   // The JSON export command needs the same payload the export view sends, so it
@@ -106,6 +111,26 @@ export const CommandPalette = ({ onEntitySelect }: CommandPaletteProps) => {
     setView(v)
     close()
   }
+
+  // Everything below builds the item list; the palette renders nothing while
+  // closed, so the (localStorage-reading) draft rows are only built while
+  // open — the overlay is client-only, and the server render must not touch
+  // storage.
+  if (!commandOpen) return null
+
+  // Unfinished new-note drafts (#1340), read fresh on each open so a draft
+  // saved or discarded since the last open never leaves a stale row behind.
+  const resumeDraftItems: CmdItem[] = listUnfinishedNewNoteDrafts().map((draft) => ({
+    id: `resume-${draft.id}`,
+    label: draftDisplayLabel(draft),
+    hint: formatRelativeTime(draft.updatedAt),
+    icon: History,
+    onSelect: () => {
+      startResumeDraft(draft)
+      close()
+    },
+    group: translate('palette.group.resume'),
+  }))
 
   const navItems: CmdItem[] = [
     { id: 'nav-home', label: translate('palette.nav.home'), icon: Home, onSelect: () => { goTo('home') }, group: translate('palette.group.navigate') },
@@ -224,6 +249,7 @@ export const CommandPalette = ({ onEntitySelect }: CommandPaletteProps) => {
     ...navItems.filter(matchesQuery),
     createItem,
     dailyNoteItem,
+    ...resumeDraftItems.filter(matchesQuery),
     ...actionItems.filter(matchesQuery),
     ...libItems,
   ]
@@ -236,8 +262,6 @@ export const CommandPalette = ({ onEntitySelect }: CommandPaletteProps) => {
     },
     new Map<string, CmdItem[]>(),
   )
-
-  if (!commandOpen) return null
 
   return (
     <Overlay open={commandOpen} onClose={close} aria-label={translate('palette.ariaLabel')} variant="center" className="mt-[12vh] w-[640px] max-w-[92vw] overflow-hidden rounded-xl border border-border bg-popover shadow-2xl">

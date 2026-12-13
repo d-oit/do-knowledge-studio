@@ -2,5 +2,5 @@ export { applyBold, applyItalic, applyHeading, applyBulletList, applyOrderedList
 export type { MarkdownRange, MarkdownSelection, MarkdownCommandResult, MarkdownCommand } from './markdown-types'
 export { EditorDraftSchema, CURRENT_DRAFT_VERSION } from './draft-schema'
 export type { EditorDraft } from './draft-schema'
-export { saveDraft, loadDraft, removeDraft, generateDraftId, listAllDrafts, listDraftKeys } from './draft-storage'
+export { saveDraft, loadDraft, removeDraft, generateDraftId, listAllDrafts, listDraftKeys, listUnfinishedNewNoteDrafts } from './draft-storage'
 export type { DraftSaveResult } from './draft-storage'

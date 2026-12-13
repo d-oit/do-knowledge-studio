@@ -44,6 +44,8 @@ export const EditorView = () => {
   const editingEntityId = useStudioStore((s) => s.editingEntityId)
   const pendingEntityName = useStudioStore((s) => s.pendingEntityName)
   const clearPendingEntityName = useStudioStore((s) => s.clearPendingEntityName)
+  const pendingResumeDraft = useStudioStore((s) => s.pendingResumeDraft)
+  const clearPendingResumeDraft = useStudioStore((s) => s.clearPendingResumeDraft)
   const commitEntities = useStudioStore((s) => s.commitEntities)
   const startEdit = useStudioStore((s) => s.startEdit)
   const announce = useAnnouncer()
@@ -110,6 +112,8 @@ export const EditorView = () => {
     setTags,
     setAliases,
     setProperties,
+    resumeDraft: pendingResumeDraft,
+    onResumeConsumed: clearPendingResumeDraft,
   })
   // A create adopts its committed id: the editor binds to the new entity
   // instead of navigating away, so a second save updates rather than

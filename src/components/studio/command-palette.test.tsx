@@ -2,6 +2,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import type { InputHTMLAttributes, ReactNode } from 'react'
 
+const atRestState = vi.hoisted(() => ({ enabled: false }))
+vi.mock('@/lib/studio/at-rest-session', () => ({
+  isAtRestEncryptionEnabled: () => atRestState.enabled,
+}))
+
 // cmdk mock — must use vi.hoisted so the mock is available when vi.mock is hoisted.
 // Command is the default export, used as `Command as CommandPrimitive`.
 const { MockCommand } = vi.hoisted(() => {
@@ -64,6 +69,7 @@ vi.mock('lucide-react', () => {
     CornerDownLeft: Icon,
     GraduationCap: Icon,
     CalendarDays: Icon,
+    History: Icon,
   }
 })
 
@@ -90,6 +96,7 @@ vi.mock('@/components/studio/ui/shared-primitives', () => ({
 const mockSetCommandOpen = vi.fn()
 const mockSetView = vi.fn()
 const mockStartNew = vi.fn()
+const mockStartResumeDraft = vi.fn()
 const mockSetTheme = vi.fn()
 const mockExportLibraryJson = vi.fn()
 
@@ -128,6 +135,7 @@ vi.mock('@/lib/studio/store', () => ({
       setCommandOpen: mockSetCommandOpen,
       setView: mockSetView,
       startNew: mockStartNew,
+      startResumeDraft: mockStartResumeDraft,
       entities: mockEntities,
       claims: [],
       graph: undefined,
@@ -160,11 +168,32 @@ const defaultProps = {
   onEntitySelect: vi.fn(),
 }
 
+/** Seeds a validated new-note draft record into localStorage. */
+const seedPaletteDraft = (overrides: Record<string, unknown>): void => {
+  const record = {
+    id: 'draft-1',
+    entityId: null,
+    name: '',
+    content: '',
+    description: '',
+    type: 'note',
+    sourceUrl: '',
+    tags: [],
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-06-01T00:00:00.000Z',
+    version: 1,
+    ...overrides,
+  }
+  localStorage.setItem(`draft:${record.id}`, JSON.stringify(record))
+}
+
 describe('CommandPalette', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     commandOpen = false
     mockTheme = 'system'
+    atRestState.enabled = false
+    localStorage.clear()
   })
 
   it('renders nothing when command palette is closed', () => {
@@ -392,6 +421,7 @@ describe('CommandPalette', () => {
   it('cycles the theme system → light from the palette', () => {
     commandOpen = true
     mockTheme = 'system'
+    atRestState.enabled = false
     render(<CommandPalette {...defaultProps} />)
     fireEvent.click(screen.getByText('Toggle theme').closest('[role="option"]')!)
     expect(mockSetTheme).toHaveBeenCalledWith('light')
@@ -404,5 +434,50 @@ describe('CommandPalette', () => {
     render(<CommandPalette {...defaultProps} />)
     fireEvent.click(screen.getByText('Toggle theme').closest('[role="option"]')!)
     expect(mockSetTheme).toHaveBeenCalledWith('light')
+  })
+
+  it('lists unfinished drafts in a resume group and resumes on selection', () => {
+    seedPaletteDraft({ id: 'draft-palette-1', name: 'Palette draft', content: 'body' })
+    commandOpen = true
+    render(<CommandPalette {...defaultProps} />)
+
+    expect(screen.getByText('Resume draft')).toBeDefined()
+    expect(screen.getByText('Palette draft')).toBeDefined()
+
+    fireEvent.click(screen.getByText('Palette draft').closest('[role="option"]')!)
+    expect(mockStartResumeDraft).toHaveBeenCalledTimes(1)
+    expect(mockStartResumeDraft.mock.calls[0]?.[0]).toMatchObject({
+      id: 'draft-palette-1',
+      entityId: null,
+    })
+    expect(mockSetCommandOpen).toHaveBeenCalledWith(false)
+  })
+
+  it('omits the resume group when no drafts exist', () => {
+    commandOpen = true
+    render(<CommandPalette {...defaultProps} />)
+    expect(screen.queryByText('Resume draft')).toBeNull()
+  })
+
+  it('filters resume drafts with the typed query', () => {
+    seedPaletteDraft({ id: 'draft-a', name: 'Quantum notes' })
+    seedPaletteDraft({ id: 'draft-b', name: 'Grocery list' })
+    commandOpen = true
+    render(<CommandPalette {...defaultProps} />)
+
+    fireEvent.change(screen.getByPlaceholderText('Search commands and entities…'), {
+      target: { value: 'quantum' },
+    })
+    expect(screen.getByText('Quantum notes')).toBeDefined()
+    expect(screen.queryByText('Grocery list')).toBeNull()
+  })
+
+  it('never lists drafts while the workspace is encrypted', () => {
+    seedPaletteDraft({ id: 'draft-encrypted', name: 'Stale plaintext' })
+    atRestState.enabled = true
+    commandOpen = true
+    render(<CommandPalette {...defaultProps} />)
+    expect(screen.queryByText('Stale plaintext')).toBeNull()
+    expect(screen.queryByText('Resume draft')).toBeNull()
   })
 })

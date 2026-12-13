@@ -85,6 +85,13 @@ See [Plan 248](248-storage-authority-verified-restore-2026-12-13.md).
 | 1–5 | Issues #1328/#1329/#1330/#1331/#1334: readiness gating, rotation safety, v2 change signature, destination-aware schedule state, safe settings default | Done | See [Plan 247](247-auto-backup-scheduling-gates-2026-12-13.md) |
 | 6 | Verification | Done | Unit, bench, lint, typecheck, and build green; e2e expectations updated for the new default |
 
+### Plan 253 — Resume unfinished new-note drafts (2026-12-13)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | #1340: Home section + command palette list unfinished new-note drafts; resume adopts the original draft id; confirm-gated discard; encrypted workspaces hide everything | Done | See [Plan 253](253-resume-unfinished-drafts-2026-12-13.md) |
+| 2 | Verification | Done | Unit + quality gate green; LESSON-041 re-injections recorded in the plan; targeted e2e green in production mode |
+
 ### Plan 244 — Custom type properties, Slice 2 (2026-12-08)
 
 | Wave | Goal | Status | Outcome |

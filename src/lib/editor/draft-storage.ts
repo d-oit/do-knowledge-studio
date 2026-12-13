@@ -116,3 +116,25 @@ export function listAllDrafts(): EditorDraft[] {
   }
   return drafts
 }
+/** Smallest field length that still counts as unfinished work worth surfacing. */
+const UNFINISHED_MIN_FIELD_CHARS = 1
+
+/** A draft carries meaningful text in one of the fields Home previews. */
+const hasUnfinishedContent = (draft: EditorDraft): boolean =>
+  draft.name.trim().length >= UNFINISHED_MIN_FIELD_CHARS ||
+  draft.content.trim().length >= UNFINISHED_MIN_FIELD_CHARS ||
+  draft.description.trim().length >= UNFINISHED_MIN_FIELD_CHARS
+
+/**
+ * Return unfinished NEW-note drafts (records with `entityId: null`), newest
+ * edit first (#1340). Only meaningful entries surface: an untouched or fully
+ * cleared draft has nothing to resume. Encrypted workspaces yield nothing —
+ * `loadDraft` refuses plaintext reads there, so stale drafts can never leak
+ * back onto Home or into the command palette.
+ */
+export function listUnfinishedNewNoteDrafts(): EditorDraft[] {
+  return listAllDrafts()
+    .filter((draft) => draft.entityId === null)
+    .filter(hasUnfinishedContent)
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+}

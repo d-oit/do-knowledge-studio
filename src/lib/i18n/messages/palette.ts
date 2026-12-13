@@ -21,6 +21,8 @@ const messages = {
   'palette.group.library': 'Library',
   /** Actions group heading (theme toggle, immediate export). */
   'palette.group.actions': 'Actions',
+  /** Unfinished-draft group heading (#1340). */
+  'palette.group.resume': 'Resume draft',
   /** Nav item: home view. */
   'palette.nav.home': 'Home',
   /** Nav item: editor view. */
