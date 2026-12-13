@@ -1,4 +1,4 @@
-# Plan 249 — Editor commit and draft-correctness fixes (2026-12-13)
+# Plan 250 — Editor commit and draft-correctness fixes (2026-12-13)
 
 **Issues**: #1335, #1336 · **Status**: Implemented, in review
 
