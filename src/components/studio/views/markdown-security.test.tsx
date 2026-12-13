@@ -99,6 +99,7 @@ vi.mock('@/lib/studio/store', () => ({
       editingEntityId: currentEditingEntity?.id ?? null,
       commitEntities: vi.fn(),
       saveEntity: vi.fn(),
+      startEdit: vi.fn(),
       finishEditing: vi.fn(),
       navigateToView: vi.fn(),
       claims: [],
