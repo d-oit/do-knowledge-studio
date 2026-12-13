@@ -22,6 +22,7 @@ import { pruneDanglingCanvasRefs } from './canvas-refs'
 import { snapshotCorpus, type HistorySnapshot } from './history-snapshot'
 import type { SavedGraphView } from './graph-views'
 import type { CustomTypeDef } from './custom-types'
+import type { SavedSearch } from './saved-searches'
 import type { SynthesisProposal } from '@/lib/synthesis/types'
 
 /** localStorage key holding the studio persistence envelope. */
@@ -48,6 +49,7 @@ export const PERSISTED_KEYS = [
   'graphViews',
   'customEntityTypes',
   'proposals',
+  'savedSearches',
 ] as const
 
 /** Structural subset of StudioState that is persisted across sessions. */
@@ -71,6 +73,8 @@ interface PersistedSlice {
   graphViews: SavedGraphView[]
   customEntityTypes: CustomTypeDef[]
   proposals: SynthesisProposal[]
+  /** Named filter collections (ADR 060); always materialized by hydration. */
+  savedSearches: SavedSearch[]
 }
 
 /** Fields the hydration merger must understand to keep undo coherent. */
@@ -190,6 +194,7 @@ export const partializePersistedState = (state: PersistedSlice): Partial<Persist
   graphViews: state.graphViews,
   customEntityTypes: state.customEntityTypes,
   proposals: state.proposals,
+  savedSearches: state.savedSearches,
 })
 
 /**
@@ -262,6 +267,9 @@ export const hydrateWithOutcome = <S extends HydratableState>(
     ok: true,
     state: {
       ...merged,
+      // Envelopes written before collections existed carry no field; the
+      // runtime slice is always a materialized list (ADR 060).
+      savedSearches: merged.savedSearches ?? [],
       graph: canvas.graph,
       mindMap: canvas.mindMap,
       links: canvas.links,

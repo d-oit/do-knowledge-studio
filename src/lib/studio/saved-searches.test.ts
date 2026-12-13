@@ -5,8 +5,13 @@ import {
   entityMatchesSavedSearch,
   countMatchingClaims,
   EMPTY_SAVED_SEARCH_FILTER,
+  addSavedSearchToList,
+  renameSavedSearchInList,
+  removeSavedSearchFromList,
+  savedSearchNameTaken,
 } from './saved-searches'
 import type { Entity, Claim } from './types'
+import type { SavedSearch } from './saved-searches'
 
 const makeEntity = (overrides: Partial<Entity> = {}): Entity => ({
   id: crypto.randomUUID(),
@@ -71,5 +76,77 @@ describe('countMatchingClaims', () => {
     expect(countMatchingClaims(claims, 'e1', { claimStatus: ['verified'], minConfidence: 0 })).toBe(1)
     expect(countMatchingClaims(claims, 'e1', { claimStatus: [], minConfidence: 0.5 })).toBe(1)
     expect(countMatchingClaims(claims, 'other', { claimStatus: [], minConfidence: 0 })).toBe(0)
+  })
+})
+
+describe('saved-search list mutations', () => {
+  const saved = (name: string): SavedSearch =>
+    createSavedSearch({ name, query: '', ...EMPTY_SAVED_SEARCH_FILTER })
+
+  it('appends a validated collection and reports the stored record', () => {
+    const result = addSavedSearchToList([], { name: 'Research', query: 'ai', ...EMPTY_SAVED_SEARCH_FILTER })
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.searches).toHaveLength(1)
+      expect(result.saved.name).toBe('Research')
+      expect(SavedSearchSchema.safeParse(result.saved).success).toBe(true)
+    }
+  })
+
+  it('refuses a duplicate name regardless of case or surrounding whitespace', () => {
+    const searches = [saved('Research')]
+    expect(savedSearchNameTaken(searches, 'research')).toBe(true)
+    expect(savedSearchNameTaken(searches, '  RESEARCH ')).toBe(true)
+    expect(savedSearchNameTaken(searches, 'Reading')).toBe(false)
+    expect(addSavedSearchToList(searches, { name: ' research ', query: '', ...EMPTY_SAVED_SEARCH_FILTER })).toEqual({
+      ok: false,
+      reason: 'name-taken',
+    })
+  })
+
+  it('refuses the 51st collection', () => {
+    const searches = Array.from({ length: 50 }, (_, index) => saved(`Collection ${index}`))
+    expect(addSavedSearchToList(searches, { name: 'One more', query: '', ...EMPTY_SAVED_SEARCH_FILTER })).toEqual({
+      ok: false,
+      reason: 'limit-reached',
+    })
+  })
+
+  it('refuses input that fails the schema instead of throwing', () => {
+    expect(
+      addSavedSearchToList([], { name: '   ', query: '', ...EMPTY_SAVED_SEARCH_FILTER }),
+    ).toEqual({ ok: false, reason: 'invalid' })
+  })
+
+  it('renames in place, preserving list order and position', () => {
+    const searches = [saved('A'), saved('B'), saved('C')]
+    const result = renameSavedSearchInList(searches, searches[1].id, 'Renamed')
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.searches.map((entry) => entry.name)).toEqual(['A', 'Renamed', 'C'])
+    }
+  })
+
+  it('refuses renames that collide, miss the target, or are empty', () => {
+    const searches = [saved('A'), saved('B')]
+    expect(renameSavedSearchInList(searches, searches[0].id, 'B')).toEqual({
+      ok: false,
+      reason: 'name-taken',
+    })
+    expect(renameSavedSearchInList(searches, 'missing', 'C')).toEqual({
+      ok: false,
+      reason: 'not-found',
+    })
+    expect(renameSavedSearchInList(searches, searches[0].id, '   ')).toEqual({
+      ok: false,
+      reason: 'invalid',
+    })
+  })
+
+  it('removes only the targeted collection', () => {
+    const searches = [saved('A'), saved('B')]
+    const next = removeSavedSearchFromList(searches, searches[0].id)
+    expect(next.map((entry) => entry.name)).toEqual(['B'])
+    expect(removeSavedSearchFromList(searches, 'missing')).toHaveLength(2)
   })
 })

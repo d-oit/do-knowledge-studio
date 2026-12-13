@@ -105,6 +105,7 @@ export function useAutoBackup(): void {
           tags: state.tags,
           graphViews: state.graphViews,
           customEntityTypes: state.customEntityTypes,
+          savedSearches: state.savedSearches,
         }
         const outcome = await runAutoBackup(runSettings, corpus, handle, defaultAutoBackupDeps(), {
           isReady: isWorkspaceReadyForBackup,

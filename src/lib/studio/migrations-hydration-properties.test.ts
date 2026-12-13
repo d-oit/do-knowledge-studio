@@ -140,6 +140,7 @@ describe('migration and hydration properties', () => {
         graphViews: [],
         customEntityTypes: [],
         proposals: [],
+        savedSearches: [],
         entityHistory: [],
         historyIndex: 0,
       }

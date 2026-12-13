@@ -20,6 +20,7 @@ import {
   validateImportPayload,
   validatePersistedState,
 } from './schema'
+import { createSavedSearch, EMPTY_SAVED_SEARCH_FILTER } from './saved-searches'
 
 // ── EntityTypeSchema ────────────────────────────────────────────────
 
@@ -529,6 +530,46 @@ describe('PersistedEnvelopeSchema', () => {
     const { version: _omitted, ...withoutVersion } = envelope
     void _omitted
     expect(PersistedEnvelopeSchema.parse(withoutVersion).entities).toEqual([validEntity])
+  })
+
+  it('leaves savedSearches absent on envelopes written before collections existed', () => {
+    const parsed = PersistedEnvelopeSchema.parse(envelope)
+    expect('savedSearches' in parsed).toBe(false)
+  })
+
+  it('validates and preserves a savedSearches list', () => {
+    const saved = createSavedSearch({ name: 'Research', query: 'ai', ...EMPTY_SAVED_SEARCH_FILTER })
+    const parsed = PersistedEnvelopeSchema.parse({ ...envelope, savedSearches: [saved] })
+    expect(parsed.savedSearches).toEqual([saved])
+  })
+
+  it('rejects an invalid savedSearches list', () => {
+    expect(() =>
+      PersistedEnvelopeSchema.parse({ ...envelope, savedSearches: [{ id: 'x' }] }),
+    ).toThrow()
+    expect(() =>
+      PersistedEnvelopeSchema.parse({ ...envelope, savedSearches: 'not-a-list' }),
+    ).toThrow()
+  })
+
+  it('round-trips a pre-collection envelope byte-identically', () => {
+    // The .optional()-without-default pattern: a validation-only round trip
+    // over a current-build envelope that predates collections must not add a
+    // "savedSearches" key or rewrite any defaulted field, so re-validation
+    // never silently rewrites the stored bytes.
+    const written = JSON.stringify(
+      PersistedEnvelopeSchema.parse({
+        ...envelope,
+        tagQuery: '',
+        hasDescriptionOnly: false,
+        viewMode: 'grid',
+        showAll: false,
+        graphViews: [],
+      }),
+    )
+    const reparsed = JSON.stringify(PersistedEnvelopeSchema.parse(JSON.parse(written)))
+    expect(reparsed).toBe(written)
+    expect(reparsed).not.toContain('savedSearches')
   })
 })
 

@@ -4,6 +4,7 @@ import { RecoverySnapshotSchema } from './schema'
 import type { ValidatedGraph, ValidatedMindMap, ValidatedLink, ValidatedTag } from './schema'
 import { pruneDanglingCanvasRefs } from './canvas-refs'
 import { useStudioStore } from './store'
+import type { SavedSearch } from './saved-searches'
 import { reconcileSnapshot, type HistorySnapshot } from './history-snapshot'
 import { isSyncBlocked } from './hydration-guard'
 import { isAtRestEncryptionEnabled } from './at-rest-session'
@@ -30,6 +31,8 @@ export interface RecoverySnapshot {
   mindMap?: ValidatedMindMap
   links?: ValidatedLink[]
   tags?: ValidatedTag[]
+  /** Saved collections (ADR 060); absent in snapshots written before they existed. */
+  savedSearches?: SavedSearch[]
 }
 
 /** Creates a deep-cloned recovery snapshot from the current store state. */
@@ -42,6 +45,7 @@ export const buildRecoverySnapshot = (state: {
   mindMap?: ValidatedMindMap
   links?: ValidatedLink[]
   tags?: ValidatedTag[]
+  savedSearches?: SavedSearch[]
 }): RecoverySnapshot => ({
   entities: structuredClone(state.entities),
   claims: structuredClone(state.claims),
@@ -51,6 +55,8 @@ export const buildRecoverySnapshot = (state: {
   mindMap: state.mindMap ? structuredClone(state.mindMap) : undefined,
   links: state.links ? structuredClone(state.links) : undefined,
   tags: state.tags ? structuredClone(state.tags) : undefined,
+  savedSearches:
+    state.savedSearches !== undefined ? structuredClone(state.savedSearches) : undefined,
 })
 
 
@@ -335,6 +341,9 @@ const applyRecoverySnapshot = (snapshot: ValidatedRecoverySnapshot): void => {
     mindMap: canvas.mindMap,
     links: canvas.links,
     tags: snapshot.tags as ValidatedTag[] | undefined,
+    // Snapshots written before collections existed carry no field; keeping
+    // the current list then never deletes user data a restore cannot know.
+    ...(snapshot.savedSearches !== undefined ? { savedSearches: snapshot.savedSearches } : {}),
   })
 }
 

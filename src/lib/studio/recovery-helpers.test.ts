@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
+import { createSavedSearch, EMPTY_SAVED_SEARCH_FILTER } from './saved-searches'
 import {
   buildRecoverySnapshot,
   persistRecoverySnapshot,
@@ -68,5 +69,36 @@ describe('buildRecoverySnapshot', () => {
     })
     expect(snapshot.entities).toEqual([])
     expect(snapshot.historyIndex).toBe(-1)
+  })
+
+  it('deep-clones saved collections into the snapshot (ADR 060)', () => {
+    const saved = createSavedSearch({ name: 'Weekly', query: 'ai', ...EMPTY_SAVED_SEARCH_FILTER })
+    const snapshot = buildRecoverySnapshot({
+      entities: [],
+      claims: [],
+      entityHistory: [],
+      historyIndex: -1,
+      savedSearches: [saved],
+    })
+    expect(snapshot.savedSearches).toEqual([saved])
+    expect(snapshot.savedSearches).not.toBe([saved])
+  })
+
+  it('persists and reads back a snapshot carrying saved collections', () => {
+    localStorage.clear()
+    const saved = createSavedSearch({ name: 'Weekly', query: '', ...EMPTY_SAVED_SEARCH_FILTER })
+    const persisted = persistRecoverySnapshot({
+      entities: [],
+      claims: [],
+      entityHistory: [],
+      historyIndex: -1,
+      savedSearches: [saved],
+    })
+    expect(persisted.persisted).toBe(true)
+    const read = readRecoverySnapshot()
+    expect(read.ok).toBe(true)
+    if (read.ok) {
+      expect(read.data.snapshot.savedSearches).toEqual([saved])
+    }
   })
 })

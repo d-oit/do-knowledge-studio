@@ -12,6 +12,13 @@ carried no longer exist.
 
 ## Active work
 
+### Plan 252 — Saved-searches integration (2026-12-13)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1–3 | Issues #1341/ADR 060: canonical envelope + store actions, Library strip, `data/searches.json` backup payload, restore/merge carriage, v2 signature, recovery snapshot | Done | See [Plan 252](252-saved-searches-integration-2026-12-13.md) |
+| 4 | Verification | Done | New unit/component suites; LESSON-041 re-injections; lint, typecheck, tests, build, quality gate, and targeted e2e green |
+
 ### Plan 247 — Auto-backup scheduling, rotation, and signature gates (2026-12-13)
 
 | Wave | Goal | Status | Outcome |
@@ -51,7 +58,7 @@ See [Plan 244](244-custom-type-properties-2026-12-08.md).
 | Wave | Goal | Status | Outcome |
 | --- | --- | --- | --- |
 | 1 | Audit the unwired saved-searches model and record the wiring decision | Done | ADR 060 (Proposed): canonical-envelope persistence like graphViews, no schema-version bump, `data/searches.json` backup payload, Library strip with debounced counts. See [Plan 241](241-saved-searches-adr-2026-12-04.md) |
-| 2–4 | Envelope + store actions, Library surface, backup payload + E2E | Pending approval | Implementation starts once ADR 060 is accepted |
+| 2–4 | Envelope + store actions, Library surface, backup payload + E2E | Done | Implemented under [Plan 252](252-saved-searches-integration-2026-12-13.md); ADR 060 acceptance is recorded separately |
 
 ### Plan 240 — Auto-backup wiring (2026-12-04)
 

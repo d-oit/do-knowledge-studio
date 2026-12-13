@@ -3,6 +3,7 @@ import { sanitizeUrl } from '../security'
 import { validateOllamaUrl } from '../ai/url-guard'
 import { SavedGraphViewsSchema } from './graph-views'
 import { CustomTypeDefSchema } from './custom-types'
+import { SavedSearchesSchema } from './saved-searches'
 import { SynthesisProposalSchema } from '../synthesis/schema'
 import { VIEW_IDS } from './types'
 
@@ -220,6 +221,11 @@ export const PersistedEnvelopeSchema = z.object({
   // Review inbox (#1057). Defaulted for the same reason: an envelope written
   // before the inbox existed hydrates to an empty inbox.
   proposals: z.array(SynthesisProposalSchema).optional().default([]),
+  // Saved collections (ADR 060, #1137). Optional without a default like
+  // Claim.lastReviewedAt: an envelope written before collections existed
+  // validates and re-serializes byte-identically, and hydration fills the
+  // runtime slice with an empty list instead of the schema materializing one.
+  savedSearches: SavedSearchesSchema.optional(),
 })
 
 /** Type of a validated entity record. */
@@ -343,6 +349,9 @@ export const RecoverySnapshotSchema = z.object({
     mindMap: MindMapSchema.optional(),
     links: z.array(LinkSchema).optional(),
     tags: z.array(TagSchema).optional(),
+    // Saved collections (ADR 060); snapshots written before they existed
+    // restore the current list rather than deleting it.
+    savedSearches: SavedSearchesSchema.optional(),
   }),
   timestamp: z.number(),
   ttl: z.number().optional(),

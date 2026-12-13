@@ -36,6 +36,9 @@ export const resetStore = (overrides: Partial<StudioState> = {}): void => {
     // Persisted user-defined types are part of the corpus shape; a reset that
     // kept them would leak one test's definitions into the next.
     customEntityTypes: [],
+    // Saved collections are the same kind of durable user data (ADR 060);
+    // a reset that kept them would leak one test's collections into the next.
+    savedSearches: [],
     entityHistory: [
       snapshotCorpus(seed.entities, seed.claims, {
         graph: seed.graph,

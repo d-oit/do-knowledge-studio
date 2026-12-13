@@ -32,6 +32,7 @@ import { EntityPropertyTable } from './library-property-table'
 import { TypeFilterButtons } from './type-filter-buttons'
 import { translate as libraryT } from '@/lib/i18n/messages/library'
 import { translate as navT } from '@/lib/i18n/messages/nav'
+import { SavedCollectionsStrip } from './library-saved-collections'
 
 
 /** Label for the advanced filters disclosure toggle. */
@@ -349,6 +350,9 @@ export const LibraryView = () => {
           New
         </button>
       </div>
+
+      {/* Saved collections (ADR 060) — collapsed by default, applied via the filter controls above */}
+      <SavedCollectionsStrip />
 
       {/* Semantic search status — surfaces loading and lexical fallback states */}
       <SemanticStatusBanner

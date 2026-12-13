@@ -173,14 +173,17 @@ export interface CorpusSignatureInput {
   tags?: unknown
   graphViews?: unknown
   customEntityTypes?: CustomTypeDef[] | null
+  /** Saved collections (ADR 060); renaming or deleting one re-arms the gate. */
+  savedSearches?: unknown
 }
 
 /**
  * Versioned corpus-change signal for the schedule gate (issue #1330).
  *
  * Every persisted component is fingerprinted over its full JSON — full entity
- * and claim records (catching same-timestamp replacements), graph, mind map,
- * links, tags, saved graph views, and custom type definitions. Volatile export
+   * and claim records (catching same-timestamp replacements), graph, mind map,
+   * links, tags, saved graph views, custom type definitions, and saved
+   * collections. Volatile export
  * metadata (`exportedAt`/`appVersion`) is not part of the corpus input and
  * never enters the fingerprint. The `v2:` prefix means a legacy signature
  * (counts + newest `updatedAt`) never matches, so the first run after this
@@ -197,6 +200,7 @@ export const corpusSignature = (input: CorpusSignatureInput): string => {
     input.tags,
     input.graphViews,
     input.customEntityTypes ?? [],
+    input.savedSearches,
   ]
   const fingerprints = components.map((component) => fingerprintString(JSON.stringify(component ?? null)))
   return `${CORPUS_SIGNATURE_VERSION}:${fingerprints.join(':')}`

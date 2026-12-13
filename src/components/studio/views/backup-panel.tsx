@@ -9,6 +9,7 @@ import type { ValidatedGraph, ValidatedLink, ValidatedMindMap, ValidatedTag } fr
 import type { ImportOutcome } from '@/lib/studio/store-types'
 import type { SavedGraphView } from '@/lib/studio/graph-views'
 import type { CustomTypeDef } from '@/lib/studio/custom-types'
+import type { SavedSearch } from '@/lib/studio/saved-searches'
 import { Overlay } from '@/components/studio/ui/shared-primitives'
 import { downloadBlob, todayStamp } from './export-types'
 import { writeLastBackupAt } from '@/lib/studio/auto-backup'
@@ -24,6 +25,7 @@ interface BackupPanelProps {
   tags?: ValidatedTag[]
   graphViews?: SavedGraphView[]
   customEntityTypes?: CustomTypeDef[]
+  savedSearches?: SavedSearch[]
   importWithRollback: (entities: Entity[], claims: Claim[], options?: {
     graph?: ValidatedGraph
     mindMap?: ValidatedMindMap
@@ -31,6 +33,7 @@ interface BackupPanelProps {
     tags?: ValidatedTag[]
     graphViews?: SavedGraphView[]
     customEntityTypes?: CustomTypeDef[]
+    savedSearches?: SavedSearch[]
   }) => ImportOutcome
 }
 
@@ -44,6 +47,7 @@ export const BackupPanel = ({
   tags,
   graphViews,
   customEntityTypes,
+  savedSearches,
   importWithRollback,
 }: BackupPanelProps) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null)
@@ -71,6 +75,7 @@ export const BackupPanel = ({
           tags,
           graphViews,
           customEntityTypes,
+          savedSearches,
           appVersion: packageJson.version,
         },
         passphrase.trim() || undefined,
@@ -119,6 +124,7 @@ export const BackupPanel = ({
           tags,
           graphViews,
           customEntityTypes,
+          savedSearches,
         }),
       )
       setRestorePassphrase('')
@@ -155,7 +161,7 @@ export const BackupPanel = ({
     const { composeRestore } = await import('@/lib/backup/restore')
     const composed = composeRestore(
       preview,
-      { entities, claims, graph, mindMap, links, tags, graphViews, customEntityTypes },
+      { entities, claims, graph, mindMap, links, tags, graphViews, customEntityTypes, savedSearches },
       { mode, duplicatePolicy },
     )
     const result = importWithRollback(composed.entities, composed.claims, {
@@ -165,6 +171,7 @@ export const BackupPanel = ({
       tags: composed.tags,
       graphViews: composed.graphViews,
       customEntityTypes: composed.customEntityTypes,
+      savedSearches: composed.savedSearches,
     })
     if (!result.success) {
       toast.error(translate('backup.applyFailed'), { description: result.error })

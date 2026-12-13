@@ -12,6 +12,7 @@ import type { ValidatedGraph, ValidatedLink, ValidatedMindMap, ValidatedTag } fr
 import { CURRENT_SCHEMA_VERSION } from '@/lib/studio/migrations'
 import type { SavedGraphView } from '@/lib/studio/graph-views'
 import type { CustomTypeDef } from '@/lib/studio/custom-types'
+import type { SavedSearch } from '@/lib/studio/saved-searches'
 import type { VerifiedBackup } from './archive'
 
 /** How an archive is applied to the current corpus. */
@@ -35,6 +36,7 @@ export interface RestoreTarget {
   tags?: ValidatedTag[]
   graphViews?: SavedGraphView[]
   customEntityTypes?: CustomTypeDef[]
+  savedSearches?: SavedSearch[]
 }
 
 /** Side-effect-free description of a pending restore. */
@@ -48,6 +50,7 @@ export interface RestorePreview {
   tags?: ValidatedTag[]
   graphViews?: SavedGraphView[]
   customEntityTypes?: CustomTypeDef[]
+  savedSearches?: SavedSearch[]
   duplicateEntityIds: string[]
   duplicateClaimIds: string[]
   warnings: string[]
@@ -63,6 +66,7 @@ export interface ComposedRestore {
   tags?: ValidatedTag[]
   graphViews?: SavedGraphView[]
   customEntityTypes?: CustomTypeDef[]
+  savedSearches?: SavedSearch[]
   warnings: string[]
 }
 
@@ -101,6 +105,7 @@ export const buildRestorePreview = (
     tags: backup.tags ?? undefined,
     graphViews: backup.graphViews ?? undefined,
     customEntityTypes: backup.customEntityTypes ?? undefined,
+    savedSearches: backup.savedSearches ?? undefined,
     duplicateEntityIds,
     duplicateClaimIds,
     warnings,
@@ -184,6 +189,7 @@ export const composeRestore = (
       tags: preview.backup.tags ?? undefined,
       graphViews: preview.backup.graphViews ?? undefined,
       customEntityTypes: preview.backup.customEntityTypes ?? undefined,
+      savedSearches: preview.backup.savedSearches ?? undefined,
       warnings,
     }
   }
@@ -209,6 +215,11 @@ export const composeRestore = (
     customEntityTypes: mergeOptionalRecords(
       current.customEntityTypes,
       preview.backup.customEntityTypes ?? undefined,
+      options.duplicatePolicy,
+    ),
+    savedSearches: mergeOptionalRecords(
+      current.savedSearches,
+      preview.backup.savedSearches ?? undefined,
       options.duplicatePolicy,
     ),
     warnings,
