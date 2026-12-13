@@ -12,6 +12,17 @@ carried no longer exist.
 
 ## Active work
 
+### Plan 248 — Canonical storage authority, verified restore, import-outcome honesty (2026-12-13)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | Write path: per-write results, retry, no legacy latch on failure (#1326) | Done | Failed saves stay on IndexedDB with a persistent write-failed banner (retry/export); null adapter = `unavailable` |
+| 2 | Verified async restore (#1327) | Done | Restore awaits its own write, verifies record content, keeps the snapshot on failure/mismatch/supersession |
+| 3 | Snapshot completeness (#1332) | Done | graphViews + customEntityTypes travel, restore, registry re-sync; rollback restores graphViews |
+| 4 | Import-outcome honesty (#1333) | Done | Shared outcome handler; backup panel warns without a recovery copy and offers a manual backup first |
+
+See [Plan 248](248-storage-authority-verified-restore-2026-12-13.md).
+
 ### Plan 249 — Editor commit and draft-correctness fixes (2026-12-13)
 
 | Wave | Goal | Status | Outcome |
