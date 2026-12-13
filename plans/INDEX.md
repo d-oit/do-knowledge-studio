@@ -12,6 +12,17 @@ carried no longer exist.
 
 ## Active work
 
+### Plan 249 — PRODUCT.md feature-status ↔ ADR status guard (2026-12-13)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | `docs:check` cross-checks PRODUCT.md "## Feature status" against cited ADRs | Done | Unshipped-claim/shipped-claim contradictions and inline status mismatches fail; missing ADR citations fail |
+| 2 | ADR register + plan-reference checks extracted to `scripts/lib/adr-consistency.mjs` | Done | `check-doc-consistency.mjs` 513 → 418 LOC (was already over the 500-LOC rule) |
+| 3 | LESSON-041 verification | Done | Both injected drifts fail; clean tree green |
+| 4 | GOAL.md truth: item 5 (`ws` advisory) already resolved by #1248; item 8 closed by this plan | Done | `pnpm audit --audit-level=high` green; Security Scan green on `main` |
+
+See [Plan 249](249-product-feature-status-adr-guard-2026-12-13.md).
+
 ### Plan 248 — Canonical storage authority, verified restore, import-outcome honesty (2026-12-13)
 
 | Wave | Goal | Status | Outcome |
