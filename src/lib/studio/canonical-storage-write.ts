@@ -35,7 +35,7 @@ import {
 import { getSafeLocalStorage, writeMetadata } from './canonical-storage-meta'
 import { parseLegacyEnvelope, removeLegacyAfterVerifiedWrite } from './canonical-storage-legacy'
 import { isAtRestEnvelope } from './at-rest-crypto'
-import { hasAtRestSessionKey, isAtRestEncryptionEnabled } from './at-rest-session'
+import { hasAtRestSessionKey, isAtRestEncryptionEnabled, isAtRestUnlockInFlight } from './at-rest-session'
 import { getCanonicalStorageStatus, setStatus } from './canonical-storage-status'
 import { logger } from '@/lib/logging/logger'
 
@@ -209,6 +209,25 @@ const launchCanonicalWrite = (value: StorageValue<unknown>): WriteLaunch => {
     return {
       settled: true,
       result: { ok: false, verified: false, error: 'the encrypted workspace is locked' },
+    }
+  }
+
+  // An unlock has installed its key but has not rehydrated the corpus yet;
+  // the live store still holds the locked (empty) workspace, and persisting
+  // it now would encrypt that emptiness over the real encrypted library.
+  if (encrypted && isAtRestUnlockInFlight()) {
+    if (!lockedWriteWarned) {
+      log.warn('Studio is not saving: the encrypted library is still being reloaded after unlock')
+      lockedWriteWarned = true
+    }
+    setStatus('locked', 'the encrypted library is still being reloaded')
+    return {
+      settled: true,
+      result: {
+        ok: false,
+        verified: false,
+        error: 'the encrypted library is still being reloaded after unlock',
+      },
     }
   }
 

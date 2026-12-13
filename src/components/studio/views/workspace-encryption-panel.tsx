@@ -101,6 +101,9 @@ export const WorkspaceEncryptionPanel = () => {
           }
         } else {
           setError(result.error)
+          // A failed attempt must not leave the passphrase in the DOM.
+          setPassphrase('')
+          setConfirmation('')
         }
       } finally {
         setBusy(false)

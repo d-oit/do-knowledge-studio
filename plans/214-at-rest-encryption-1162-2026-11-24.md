@@ -42,7 +42,7 @@ means vitest with fake-indexeddb.
 | 5 | Migration is recoverable and verifies ciphertext before deleting plaintext | `at-rest-workspace.ts` enable sequence (raw envelope check → decrypt → compare → fingerprint, legacy removal inside the verified adapter write); rollback path | Browser: interrupted-tab spec (resume after kill, corpus identical). Unit: interrupted-setup resume, quota fail-closed, `canonical-storage.test.ts` verify-before-delete |
 | 6 | Encrypted backup restore works on a fresh browser profile | Backup panel (`.dksb` with its own passphrase) + import path | Browser: “an encrypted backup restores an unlockable workspace on a fresh profile” — new context, restore, re-seal, lock/reload/unlock |
 | 7 | Real-browser corpus fingerprints match before and after migration | `corpusFingerprint` compared inside enable and asserted against the decrypted read-back | Browser: 10k spec compares the entire exported corpus (ids, names, bodies, tags) before vs after; seed-corpus shadow spec |
-| 8 | Security review and user-facing recovery warning complete | Warning and disclosures in `workspace-encryption-panel.tsx` / `settings.ts` | Warning + “backup is the recovery route” asserted in the browser. **Security review is still open (wave 11)** — the only criterion without sign-off |
+| 8 | Security review and user-facing recovery warning complete | Warning and disclosures in `workspace-encryption-panel.tsx` / `settings.ts` | Warning + “backup is the recovery route” asserted in the browser. Security review signed off 2026-12-13 — see [Plan 252](252-wave11-security-review-2026-12-13.md) |
 
 ## Defects found and fixed in this pass
 
@@ -219,7 +219,12 @@ environmental, not a coverage gap; pull-request runs stay Chromium-only by desig
    (mobile/tablet) in the nightly CI sweep and passed there; see the E2E evidence
    above. They stay environment-blocked in this container only (no root;
    `libjxl.so.0.8` and `libbacktrace.so.0` are not shipped by Ubuntu 24.04).
-2. **Open (wave 11).** P1 and P2 remediations are verified; independent
-   security-review sign-off remains before ADR 048 can be marked field-verified.
+2. **Done (2026-12-13).** Independent security-review sign-off recorded in
+   [Plan 252](252-wave11-security-review-2026-12-13.md): 36 ADR claims
+   verified, 0 Critical/High, the two Medium findings (disable plaintext
+   write before revision verification; unlock write window before
+   rehydration) fixed with fail-first tests. ADR 048 is eligible for the
+   field-verified mark.
 3. A field run on a real profile with the user's own corpus, per the delivery
-   lifecycle — the 10k synthetic corpus is not the same as real data.
+   lifecycle — the 10k synthetic corpus is not the same as real data. This
+   remains the only step between ADR 048 and a field-verified mark.
