@@ -13,12 +13,16 @@ import { translate as editorT } from '@/lib/i18n/messages/editor'
 const EDIT_MODES = ['edit', 'preview', 'split'] as const
 type EditMode = (typeof EDIT_MODES)[number]
 
-/** Localized labels for the mode radio group, keyed by mode. */
-const MODE_LABELS = {
-  edit: editorT('editor.mode.edit'),
-  preview: editorT('editor.mode.preview'),
-  split: editorT('editor.mode.split'),
-} as const
+/**
+ * Localized labels for the mode radio group, keyed by mode. A Map rather
+ * than a Record: the mode comes in as a variable, and Codacy's
+ * object-injection rule rejects variable-key Record lookups.
+ */
+const MODE_LABELS = new Map<EditMode, string>([
+  ['edit', editorT('editor.mode.edit')],
+  ['preview', editorT('editor.mode.preview')],
+  ['split', editorT('editor.mode.split')],
+])
 
 // --- Types ---
 
@@ -104,7 +108,7 @@ export const EditorModeSelector = ({ editMode, onEditModeChange }: EditorModeSel
           onClick={() => { onEditModeChange(mode) }}
           className={`rounded px-2.5 min-h-touch min-w-touch text-label font-medium transition-colors focus-ring ${editMode === mode ? 'bg-muted text-ink' : 'text-ink-mute hover:bg-muted/50'}`}
         >
-          {MODE_LABELS[mode]}
+          {MODE_LABELS.get(mode)}
         </button>
       ))}
     </div>
