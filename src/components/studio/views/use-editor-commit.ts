@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { removeDraft } from '@/lib/editor'
 import { applyMentionBacklinks, extractMentionLinks, findMentionTokens } from '@/lib/editor/mention'
@@ -31,9 +31,10 @@ export interface EditorCommitParams {
   properties: Record<string, string>
   setContent: (value: string) => void
   commitEntities: (entities: Entity[]) => void
-  finishEditing: () => void
-  navigateToView: (view: 'library') => void
-  draftIdRef: React.MutableRefObject<string>
+  /** Binds the open editor to a just-created entity so the next save updates it (#1335). */
+  adoptCommittedEntity: (entityId: string) => void
+  /** Invalidates the editor draft before its record is removed; returns the forgotten id. */
+  forgetDraft: () => string
   announce: (message: string) => void
 }
 
@@ -58,15 +59,20 @@ export const useEditorCommit = ({
   properties,
   setContent,
   commitEntities,
-  finishEditing,
-  navigateToView,
-  draftIdRef,
+  adoptCommittedEntity,
+  forgetDraft,
   announce,
 }: EditorCommitParams) => {
   const [renameOffer, setRenameOffer] = useState<RenameOffer | null>(null)
+  // Synchronous guard for repeated saves of a new note: until React re-renders
+  // with the adopted entity, a second save would otherwise mint a fresh id and
+  // duplicate the note (#1335).
+  const lastCreatedIdRef = useRef('')
 
   const commitSave = useCallback((refreshLinkText: boolean, rename?: { oldName: string }) => {
-    const entityId = editing?.id ?? crypto.randomUUID()
+    const boundId = editing?.id ?? lastCreatedIdRef.current
+    const entityId = boundId || crypto.randomUUID()
+    const isCreate = !boundId
     const converted = convertWikilinksToTokens(content, entities, entityId).text
     const finalContent =
       refreshLinkText && rename && editing
@@ -99,13 +105,18 @@ export const useEditorCommit = ({
         : []
     if (finalContent !== content) setContent(finalContent)
     commitEntities([entity, ...backlinkUpdates, ...displayUpdates])
-    announce(announceT(editing ? 'announce.entitySaved' : 'announce.entityCreated', entity.name))
-    if (draftIdRef.current) removeDraft(draftIdRef.current)
-    if (mentions.length > 0) {
-      finishEditing()
-      navigateToView('library')
+    // Invalidate the draft before removing it so the editor's unmount flush
+    // cannot resurrect a discarded or committed draft (#1336).
+    const forgottenDraftId = forgetDraft()
+    if (forgottenDraftId) removeDraft(forgottenDraftId)
+    if (isCreate) {
+      lastCreatedIdRef.current = entityId
+      // Stay in the editor and keep writing: with or without mentions, the
+      // editor binds to the committed id instead of navigating away (#1335).
+      adoptCommittedEntity(entityId)
     }
-  }, [name, type, description, content, sourceUrl, tags, aliases, properties, editing, entities, setContent, commitEntities, finishEditing, navigateToView, draftIdRef, announce])
+    announce(announceT(isCreate ? 'announce.entityCreated' : 'announce.entitySaved', entity.name))
+  }, [name, type, description, content, sourceUrl, tags, aliases, properties, editing, entities, setContent, commitEntities, adoptCommittedEntity, forgetDraft, announce])
 
   const handleSave = useCallback(() => {
     if (!name.trim()) {

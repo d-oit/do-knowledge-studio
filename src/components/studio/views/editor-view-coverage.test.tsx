@@ -62,6 +62,7 @@ Object.defineProperty(window, 'matchMedia', {
 })
 
 vi.mock('@/lib/editor', () => ({
+  CURRENT_DRAFT_VERSION: 1,
   applyBold: vi.fn((_c: string, s: { range: { start: number; end: number } }) => ({ text: 'bold', selection: s.range })),
   applyItalic: vi.fn((_c: string, s: { range: { start: number; end: number } }) => ({ text: 'italic', selection: s.range })),
   applyHeading: vi.fn((_c: string, s: { range: { start: number; end: number } }) => ({ text: 'heading', selection: s.range })),
@@ -71,7 +72,7 @@ vi.mock('@/lib/editor', () => ({
   applyInlineCode: vi.fn((_c: string, s: { range: { start: number; end: number } }) => ({ text: 'code', selection: s.range })),
   applyLink: vi.fn((_c: string, s: { range: { start: number; end: number } }) => ({ text: 'link', selection: s.range })),
   generateDraftId: vi.fn(() => 'draft-test-id'),
-  saveDraft: vi.fn(),
+  saveDraft: vi.fn(() => ({ status: 'written' })),
   loadDraft: vi.fn(() => null),
   removeDraft: vi.fn(),
 }))
@@ -154,6 +155,7 @@ vi.mock('@/lib/studio/store', () => ({
       entities: currentEntities,
       editingEntityId: currentEditingEntityId,
       commitEntities: mockCommitEntities,
+      startEdit: vi.fn(),
       finishEditing: mockFinishEditing,
       claims: [],
       addClaim: mockAddClaim,
@@ -335,20 +337,27 @@ describe('EditorView branch coverage', () => {
     expect(screen.getByText('Unsaved changes')).toBeDefined()
   })
 
-  it('shows "Draft saved" indicator only after the debounce window', () => {
+  it('shows "Draft saved" only once a typed change settles through the debounce window', () => {
     currentEditingEntityId = 'ent-1'
     vi.useFakeTimers()
     try {
       render(<EditorView />)
       expect(screen.queryByText('Draft saved')).toBeNull()
       act(() => {
-        vi.advanceTimersByTime(499)
+        vi.advanceTimersByTime(600)
       })
+      // Pristine: opening a note writes nothing, so nothing claims a saved draft.
       expect(screen.queryByText('Draft saved')).toBeNull()
+      fireEvent.change(screen.getByLabelText('Editor content'), { target: { value: 'Changed content' } })
       act(() => {
         vi.advanceTimersByTime(1)
       })
+      expect(screen.queryByText('Draft saved')).toBeNull()
+      act(() => {
+        vi.advanceTimersByTime(499)
+      })
       expect(screen.getByText('Draft saved')).toBeDefined()
+      expect(screen.getByText('Unsaved changes')).toBeDefined()
     } finally {
       cleanup()
       vi.useRealTimers()

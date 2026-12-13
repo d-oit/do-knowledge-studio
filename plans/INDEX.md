@@ -1,6 +1,6 @@
 # Plans Index
 
-**Updated**: 2026-12-09
+**Updated**: 2026-12-13
 **Method**: GOAP (Goal-Oriented Action Planning) with ADRs
 
 Plan records are filed as `plans/NNN-slug.md`, where `NNN` is the plan number used
@@ -11,6 +11,13 @@ merged as a squash is cited by its squash commit, because the branch commits it
 carried no longer exist.
 
 ## Active work
+
+### Plan 249 — Editor commit and draft-correctness fixes (2026-12-13)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | #1335 create binding: adopt the committed id, ref-guard repeated saves, stay in the editor with or without mentions, accurate create/update announcements | Done | See [Plan 249](249-editor-draft-commit-correctness-2026-12-13.md) |
+| 2 | #1336 draft lifecycle: pristine baseline, dependency-free flush, forget-before-remove, honest encrypted/quota statuses | Done | Unit + targeted e2e green; LESSON-041 re-injections recorded in the plan |
 
 ### Plan 247 — Auto-backup scheduling, rotation, and signature gates (2026-12-13)
 
@@ -721,3 +728,4 @@ To preserve link stability across external discussions, commits, and PRs, files 
 | **162** | `plans/162-roadmap-progress-and-next-work-2026-10-05.md` | Roadmap progress and forward work track. |
 | **246** | `plans/246-do-harness-lint-skill-without-sensor-warnings-2026-12-09.md` | Follow-up for 53 pre-existing `do-harness lint` `skill-without-sensor` warnings; sensor↔skill mapping plan. |
 | **245** | `plans/245-vercel-preview-e2e-2026-12-09.md` | Vercel preview full-E2E harness (PREVIEW_URL mode, bypass header, preview-incompatible spec exclusions) with failure-group triage. |
+| **249** | `plans/249-editor-draft-commit-correctness-2026-12-13.md` | Editor commit and draft-correctness fixes (#1335/#1336): created notes bind the editor to their committed id; baseline-based debounced drafts with a resurrection-proof flush and honest encrypted/quota statuses. |

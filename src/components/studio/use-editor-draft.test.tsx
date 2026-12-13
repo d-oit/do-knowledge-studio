@@ -1,0 +1,223 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { StrictMode } from 'react'
+import { renderHook, act } from '@testing-library/react'
+import type { Entity } from '@/lib/studio/types'
+import { saveDraft } from '@/lib/editor'
+import { useEditorDraft } from './use-editor-draft'
+
+vi.mock('@/lib/editor', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/editor')>()
+  return {
+    ...actual,
+    saveDraft: vi.fn(actual.saveDraft),
+    loadDraft: vi.fn(actual.loadDraft),
+    removeDraft: vi.fn(actual.removeDraft),
+    generateDraftId: vi.fn(actual.generateDraftId),
+  }
+})
+
+const atRestState = vi.hoisted(() => ({ enabled: false }))
+vi.mock('@/lib/studio/at-rest-session', () => ({
+  isAtRestEncryptionEnabled: () => atRestState.enabled,
+}))
+
+const EDITING_ENTITY: Entity = {
+  id: 'ent-1',
+  name: 'Stored',
+  type: 'note',
+  description: 'stored description',
+  content: 'stored body',
+  tags: ['stored'],
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z',
+  links: [],
+}
+
+const makeSetters = () => ({
+  setName: vi.fn(),
+  setContent: vi.fn(),
+  setDescription: vi.fn(),
+  setType: vi.fn(),
+  setSourceUrl: vi.fn(),
+  setTags: vi.fn(),
+  setAliases: vi.fn(),
+  setProperties: vi.fn(),
+})
+
+// The component's setters are stable across renders; the shared identity keeps
+// the draft hook's initialization effect from re-running on value changes.
+const setters = makeSetters()
+
+const baseProps = (overrides: Partial<Parameters<typeof useEditorDraft>[0]> = {}) => ({
+  editing: null as Entity | null,
+  name: '',
+  content: '',
+  description: '',
+  type: 'note' as const,
+  sourceUrl: '',
+  tags: [] as string[],
+  aliases: [] as string[],
+  properties: {} as Record<string, string>,
+  ...setters,
+  ...overrides,
+})
+
+describe('useEditorDraft', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    vi.clearAllMocks()
+    atRestState.enabled = false
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('writes nothing for a pristine new note, on mount or unmount', () => {
+    const { unmount } = renderHook((p) => useEditorDraft(p), { initialProps: baseProps() })
+
+    act(() => { vi.advanceTimersByTime(600) })
+    expect(saveDraft).not.toHaveBeenCalled()
+
+    unmount()
+    expect(saveDraft).not.toHaveBeenCalled()
+  })
+
+  it('writes once per settled change under the debounce, never synchronously', () => {
+    const { rerender, unmount } = renderHook((p) => useEditorDraft(p), { initialProps: baseProps() })
+
+    rerender(baseProps({ name: 'first' }))
+    expect(saveDraft).not.toHaveBeenCalled()
+
+    act(() => { vi.advanceTimersByTime(500) })
+    expect(saveDraft).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(saveDraft).mock.calls[0]?.[0]).toMatchObject({ name: 'first' })
+
+    rerender(baseProps({ name: 'second' }))
+    act(() => { vi.advanceTimersByTime(500) })
+    expect(saveDraft).toHaveBeenCalledTimes(2)
+    expect(vi.mocked(saveDraft).mock.calls[1]?.[0]).toMatchObject({ name: 'second' })
+
+    // Both writes settled; the unmount flush must not add a third.
+    unmount()
+    expect(saveDraft).toHaveBeenCalledTimes(2)
+  })
+
+  it('flushes exactly one pending write when unmounted inside the debounce window', () => {
+    const { rerender, unmount } = renderHook((p) => useEditorDraft(p), { initialProps: baseProps() })
+
+    rerender(baseProps({ content: 'pending body' }))
+    unmount()
+
+    expect(saveDraft).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(saveDraft).mock.calls[0]?.[0]).toMatchObject({ content: 'pending body' })
+  })
+
+  it('re-baselines on an editing change so a bound committed note writes nothing', () => {
+    const { rerender } = renderHook((p) => useEditorDraft(p), {
+      initialProps: baseProps({ name: 'Saved title', content: 'Saved body' }),
+    })
+
+    rerender(baseProps({
+      editing: EDITING_ENTITY,
+      name: 'Stored',
+      content: 'stored body',
+      description: 'stored description',
+      tags: ['stored'],
+    }))
+    act(() => { vi.advanceTimersByTime(600) })
+
+    expect(saveDraft).not.toHaveBeenCalled()
+  })
+
+  it('restores a stored draft and does not immediately rewrite it', () => {
+    const seededDraft = {
+      id: 'draft-ent-1',
+      entityId: 'ent-1',
+      name: 'Draft title',
+      content: 'Draft body',
+      description: '',
+      type: 'note',
+      sourceUrl: '',
+      tags: [],
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-02T00:00:00.000Z',
+      version: 1,
+    }
+    // The draft id is `draft-<entityId>`, so the storage key doubles the prefix.
+    localStorage.setItem('draft:draft-ent-1', JSON.stringify(seededDraft))
+
+    const restoreSetters = makeSetters()
+    const initialProps = baseProps({
+      editing: EDITING_ENTITY,
+      name: 'Stored',
+      content: 'stored body',
+      ...restoreSetters,
+    })
+    const { rerender } = renderHook((p) => useEditorDraft(p), {
+      initialProps,
+    })
+
+    expect(restoreSetters.setName).toHaveBeenCalledWith('Draft title')
+    expect(restoreSetters.setContent).toHaveBeenCalledWith('Draft body')
+
+    // The component adopts the restored values; the settled form state then
+    // matches what storage already holds, so no rewrite follows.
+    rerender(baseProps({
+      editing: EDITING_ENTITY,
+      name: 'Draft title',
+      content: 'Draft body',
+    }))
+    act(() => { vi.advanceTimersByTime(600) })
+
+    expect(saveDraft).not.toHaveBeenCalled()
+  })
+
+  it('a forgotten draft cannot be resurrected by the unmount flush', () => {
+    const { result, rerender, unmount } = renderHook((p) => useEditorDraft(p), {
+      initialProps: baseProps({ editing: EDITING_ENTITY, name: 'Stored', content: 'stored body' }),
+    })
+
+    rerender(baseProps({ editing: EDITING_ENTITY, name: 'typed', content: 'stored body' }))
+
+    expect(result.current.forgetDraft()).toBe('draft-ent-1')
+    unmount()
+
+    expect(saveDraft).not.toHaveBeenCalled()
+  })
+
+  it('keeps a pristine StrictMode mount silent and debounces to a single write', () => {
+    const pristine = renderHook((p) => useEditorDraft(p), {
+      initialProps: baseProps(),
+      wrapper: ({ children }) => <StrictMode>{children}</StrictMode>,
+    })
+    act(() => { vi.advanceTimersByTime(600) })
+    expect(saveDraft).not.toHaveBeenCalled()
+    pristine.unmount()
+
+    const typed = renderHook((p) => useEditorDraft(p), {
+      initialProps: baseProps(),
+      wrapper: ({ children }) => <StrictMode>{children}</StrictMode>,
+    })
+    typed.rerender(baseProps({ name: 'strict' }))
+    expect(saveDraft).not.toHaveBeenCalled()
+    act(() => { vi.advanceTimersByTime(500) })
+    expect(saveDraft).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(saveDraft).mock.calls[0]?.[0]).toMatchObject({ name: 'strict' })
+  })
+
+  it('reports session-only under at-rest encryption instead of saved', () => {
+    atRestState.enabled = true
+    const { result, rerender } = renderHook((p) => useEditorDraft(p), {
+      initialProps: baseProps({ editing: EDITING_ENTITY, name: 'Stored', content: 'stored body' }),
+    })
+
+    rerender(baseProps({ editing: EDITING_ENTITY, name: 'edited', content: 'stored body' }))
+    act(() => { vi.advanceTimersByTime(500) })
+
+    expect(result.current.draftStatus).toBe('session-only')
+    expect(result.current.draftStatus).not.toBe('saved')
+    expect(localStorage.getItem('draft:ent-1')).toBeNull()
+  })
+})

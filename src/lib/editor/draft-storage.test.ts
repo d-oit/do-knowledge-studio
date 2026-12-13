@@ -2,6 +2,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { saveDraft, loadDraft, removeDraft, generateDraftId, listDraftKeys, listAllDrafts } from './draft-storage'
 import type { EditorDraft } from './draft-schema'
 
+const atRestState = vi.hoisted(() => ({ enabled: false }))
+vi.mock('@/lib/studio/at-rest-session', () => ({
+  isAtRestEncryptionEnabled: () => atRestState.enabled,
+}))
+
 const VALID_DRAFT: EditorDraft = {
   id: 'test-draft-1',
   entityId: 'entity-1',
@@ -18,6 +23,7 @@ const VALID_DRAFT: EditorDraft = {
 
 beforeEach(() => {
   localStorage.clear()
+  atRestState.enabled = false
 })
 
 describe('generateDraftId', () => {
@@ -35,8 +41,8 @@ describe('generateDraftId', () => {
 })
 
 describe('saveDraft', () => {
-  it('persists a valid draft to localStorage', () => {
-    saveDraft(VALID_DRAFT)
+  it('persists a valid draft to localStorage and reports it written', () => {
+    expect(saveDraft(VALID_DRAFT)).toEqual({ status: 'written' })
     const raw = localStorage.getItem('draft:test-draft-1')
     expect(raw).toBeTruthy()
     const parsed = JSON.parse(raw!)
@@ -49,11 +55,31 @@ describe('saveDraft', () => {
     expect(loaded).toEqual(VALID_DRAFT)
   })
 
-  it('throws on invalid draft data', () => {
+  it('reports an error result instead of throwing on invalid draft data', () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const invalid = { ...VALID_DRAFT, id: '' }
-    expect(() => saveDraft(invalid as EditorDraft)).toThrow()
+    expect(saveDraft(invalid as EditorDraft)).toEqual({ status: 'error' })
+    expect(localStorage.getItem('draft:')).toBeNull()
     spy.mockRestore()
+  })
+
+  it('reports an error result on storage failures instead of throwing', () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const setItem = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+      throw new DOMException('quota', 'QuotaExceededError')
+    })
+    try {
+      expect(saveDraft(VALID_DRAFT)).toEqual({ status: 'error' })
+    } finally {
+      setItem.mockRestore()
+      spy.mockRestore()
+    }
+  })
+
+  it('reports skipped-encrypted and writes nothing while at-rest encryption is on', () => {
+    atRestState.enabled = true
+    expect(saveDraft(VALID_DRAFT)).toEqual({ status: 'skipped-encrypted' })
+    expect(localStorage.getItem('draft:test-draft-1')).toBeNull()
   })
 })
 
