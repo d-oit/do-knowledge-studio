@@ -18,6 +18,17 @@ carried no longer exist.
 | --- | --- | --- | --- |
 | 1–3 | Issues #1341/ADR 060: canonical envelope + store actions, Library strip, `data/searches.json` backup payload, restore/merge carriage, v2 signature, recovery snapshot | Done | See [Plan 252](252-saved-searches-integration-2026-12-13.md) |
 | 4 | Verification | Done | New unit/component suites; LESSON-041 re-injections; lint, typecheck, tests, build, quality gate, and targeted e2e green |
+
+### Plan 250 — `multi-device-sync` `waitForPeer` classification + signaling guard (2026-12-13)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | Reproduce the recorded `waitForPeer` timeout | Done | Not reproducible: badges light in 3 s in a clean environment (announce alone, no ICE) |
+| 2 | Classify | Done | Environment failure (two pages never share a signaling endpoint; stale adopted dev server the likely cause), not an app defect |
+| 3 | Harness guard | Done | `probeSignalingExchange` precondition; exchange tests skip with the cause named; sabotage run returns false, clean run true |
+
+See [Plan 250](250-multi-device-sync-waitforpeer-classification-2026-12-13.md).
+
 ### Plan 249 — PRODUCT.md feature-status ↔ ADR status guard (2026-12-13)
 
 | Wave | Goal | Status | Outcome |
