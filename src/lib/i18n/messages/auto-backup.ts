@@ -28,7 +28,23 @@ const messages = {
   'autoBackup.backingUp': 'Building archive…',
   'autoBackup.backupDone': (name: string) => `Saved ${name}.`,
   'autoBackup.backupFailed': 'Automatic backup could not be written',
-  'autoBackup.notDue': 'Next scheduled backup is not due yet.',
+  'autoBackup.cleanupFailed': 'The backup was written, but an older archive could not be removed.',
+  'autoBackup.settingsSaveFailed':
+    'The schedule change could not be saved and may not survive a reload.',
+  'autoBackup.cadenceSuggested': (label: string) => `Suggested: ${label}.`,
+  'autoBackup.folderUnencryptedWarning':
+    'Folder archives (.dksb) are written unencrypted — even with workspace encryption on, anyone who can read the folder can read them. For a passphrase-protected copy, use the encrypted export.',
+  'autoBackup.openEncryptedExport': 'Open encrypted export',
+  'autoBackup.noFolderForManual': 'Connect a backup folder first.',
+  'autoBackup.needsReconnectManual':
+    'Reconnect the backup folder to grant write permission.',
+  'autoBackup.emptyCorpusManual': 'Nothing to back up yet — the library is empty.',
+  'autoBackup.unchangedManual':
+    'Already backed up — the corpus has not changed since the last run.',
+  'autoBackup.notReadyManual':
+    'The library is still loading or locked. Try again once the workspace is ready.',
+  'autoBackup.destinationChangedDuringRun':
+    'The backup finished, but the connected folder changed. Check the archive and run again.',
   'autoBackup.lastRun': 'Last automatic backup',
   'autoBackup.never': 'Never',
   'autoBackup.unavailable':

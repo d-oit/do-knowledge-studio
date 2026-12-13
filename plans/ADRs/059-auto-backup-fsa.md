@@ -34,12 +34,50 @@ unwired because its plain-JSON form did not match the verified archive format.
    1–30, `lastRunAt`, `lastSignature`). This is schedule metadata, not corpus,
    so localStorage is the right envelope (same reasoning as ADR 046's meta
    record). Default-off.
-4. **Runs** are gated by `isBackupDue` (injectable clock) **and** a corpus
-   signature — `entities.length:claims.length:newest updatedAt` — so an idle
-   corpus is not re-written. Triggers: after app readiness on mount, and on
-   `visibilitychange → hidden` (never during typing; never blocking).
-5. **Rotation**: `rotationVictims` applied inside the chosen directory over
-   files matching `dks-backup-*.dksb`, newest first, deleting beyond `keepLast`.
+4. **Runs** are gated by `isBackupDue` (injectable clock) **and** a versioned
+   corpus signature (`v2:` prefix) that fingerprints every persisted component
+   over its full JSON — full entity and claim records (so a same-timestamp
+   record replacement re-arms the gate), graph, mind map, links, tags, saved
+   graph views, and custom type definitions; volatile export metadata
+   (`exportedAt`/`appVersion`) never enters the fingerprint. The signature is
+   computed once per runner invocation, only when a run is due, and is
+   returned in the outcome so settings advance reuses it — never on the
+   typing path. A legacy signature never matches the `v2:` form, so the first
+   run after this change takes one fresh backup and re-baselines.
+
+   Every run is further gated on **workspace readiness** (issue #1328):
+   completed zustand hydration (`persist.hasHydrated()` /
+   `onFinishHydration`), no hydration refusal (`hydration-guard`), and an
+   at-rest session that is neither locked nor mid-migration — archiving while
+   a workspace is refused or locked would publish temporary seed data over a
+   valid archive. Readiness is re-checked after the async directory access
+   and again immediately before the write/rotation phase (a readiness
+   callback passed to the runner); runs made stale by a workspace change
+   while directory access is pending are cancelled, and a due check runs
+   after hydration completes or the session unlocks. Triggers: after
+   readiness on mount, `visibilitychange → hidden`, hydration completion,
+   and unlock — never during typing; never blocking.
+
+   Schedule state is **destination-specific** (issue #1331):
+   `lastRunDestination` records the folder a run wrote into; when the
+   connected folder differs, `lastRunAt`/`lastSignature` are invalidated so
+   the schedule re-baselines, manual "Back up now" runs bypass the unchanged
+   check (permission, readiness and empty-corpus gates stay), and settings
+   advance only when the run's destination still matches the connected folder
+   — a late completion for folder A must not mark folder B as backed up.
+5. **Rotation** applies `rotationVictims` inside the chosen directory, but
+   only over **strictly generated** archive names
+   (`dks-backup-YYYYMMDD-HHmmss.dksb` plus `-N` disambiguators for same-second
+   runs, `MANAGED_ARCHIVE_PATTERN`); user-renamed copies and unrelated files
+   are never deleted (issue #1329). A same-second or clock-rollback collision
+   is resolved before writing: the directory is listed first and the first
+   free `-N` name is reserved, so an existing archive is never truncated. The
+   just-written archive reserves one retention slot — it is excluded from
+   deletion and only `keepLast - 1` older managed archives are retained;
+   when the reservation fills the entire budget (`keepLast=1`) rotation
+   deletes nothing. Cleanup failures are reported separately
+   (`cleanupFailed` in the outcome → warning toast) and never invalidate the
+   freshly written backup, while a failed write never triggers any deletion.
 6. **Fallback**: where `showDirectoryPicker` is unavailable (Firefox, Safari,
    mobile) or no folder is connected, a reminder banner appears after
    `AUTO_BACKUP_REMINDER_DAYS` (7) without any backup — manual downloads
