@@ -115,49 +115,52 @@ describe('Studio Store branch coverage', () => {
       ttl: 24 * 60 * 60 * 1000,
     })
 
-    it('returns no-snapshot error when key is absent', () => {
+    it('returns no-snapshot error when key is absent', async () => {
       const result = restoreFromRecovery()
-      expect(result).toEqual({ success: false, error: 'No recovery snapshot found.' })
+      await expect(result).resolves.toEqual({ success: false, error: 'No recovery snapshot found.' })
     })
 
-    it('returns corrupted error and clears key when JSON is invalid', () => {
+    it('returns corrupted error and clears key when JSON is invalid', async () => {
       localStorage.setItem(RECOVERY_KEY, 'not json')
       const result = restoreFromRecovery()
-      expect(result.success).toBe(false)
+      await expect(result).resolves.toMatchObject({ success: false })
       expect(localStorage.getItem(RECOVERY_KEY)).toBeNull()
     })
 
-    it('returns corrupted error when schema validation fails', () => {
+    it('returns corrupted error when schema validation fails', async () => {
       localStorage.setItem(
         RECOVERY_KEY,
         JSON.stringify({ snapshot: { entities: 'wrong' }, timestamp: 123 }),
       )
       const result = restoreFromRecovery()
-      expect(result).toEqual({ success: false, error: 'Recovery snapshot is corrupted.' })
+      await expect(result).resolves.toEqual({ success: false, error: 'Recovery snapshot is corrupted.' })
       expect(localStorage.getItem(RECOVERY_KEY)).toBeNull()
     })
 
-    it('returns expired error when snapshot is older than ttl', () => {
+    it('returns expired error when snapshot is older than ttl', async () => {
       localStorage.setItem(
         RECOVERY_KEY,
         JSON.stringify({ ...validPayload(), timestamp: Date.now() - 2 * 24 * 60 * 60 * 1000 }),
       )
       const result = restoreFromRecovery()
-      expect(result).toEqual({ success: false, error: 'Recovery snapshot has expired.' })
+      await expect(result).resolves.toEqual({ success: false, error: 'Recovery snapshot has expired.' })
       expect(localStorage.getItem(RECOVERY_KEY)).toBeNull()
     })
 
-    it('restores state and clears the key on success', () => {
+    it('restores state and clears the key on success', async () => {
+      // The verified restore awaits the real canonical write; IndexedDB
+      // callbacks need real timers (the suite's fake timers are for TTL math).
+      vi.useRealTimers()
       localStorage.setItem(RECOVERY_KEY, JSON.stringify(validPayload()))
       const result = restoreFromRecovery()
-      expect(result).toEqual({ success: true, snapshotCleared: true })
+      await expect(result).resolves.toEqual({ success: true, snapshotCleared: true })
       const { entities } = useStudioStore.getState()
       expect(entities).toHaveLength(1)
       expect(entities[0].id).toBe('rec-1')
       expect(localStorage.getItem(RECOVERY_KEY)).toBeNull()
     })
 
-    it('restores saved collections carried by the snapshot (ADR 060)', () => {
+    it('restores saved collections carried by the snapshot (ADR 060)', async () => {
       const saved = makeSavedSearch()
       const payload = validPayload() as ReturnType<typeof validPayload> & {
         snapshot: { savedSearches?: unknown[] }
@@ -165,28 +168,27 @@ describe('Studio Store branch coverage', () => {
       payload.snapshot.savedSearches = [saved]
       localStorage.setItem(RECOVERY_KEY, JSON.stringify(payload))
       resetStore({ savedSearches: [] })
-      const result = restoreFromRecovery()
+      const result = await restoreFromRecovery()
       expect(result.success).toBe(true)
       expect(useStudioStore.getState().savedSearches).toEqual([saved])
     })
 
-    it('keeps the current collections when a pre-ADR snapshot carries none', () => {
+    it('keeps the current collections when a pre-ADR snapshot carries none', async () => {
       const kept = makeSavedSearch()
       resetStore({ savedSearches: [kept] })
       localStorage.setItem(RECOVERY_KEY, JSON.stringify(validPayload()))
-      const result = restoreFromRecovery()
+      const result = await restoreFromRecovery()
       expect(result.success).toBe(true)
       expect(useStudioStore.getState().savedSearches).toEqual([kept])
     })
-
-    it('returns the thrown message when storage access fails', () => {
+    it('returns the thrown message when storage access fails', async () => {
       stubLocalStorage({
         getItem: () => {
           throw new Error('storage error')
         },
       })
       const result = restoreFromRecovery()
-      expect(result).toEqual({ success: false, error: 'storage error' })
+      await expect(result).resolves.toEqual({ success: false, error: 'storage error' })
     })
   })
 })

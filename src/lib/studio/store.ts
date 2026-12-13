@@ -45,6 +45,7 @@ import { snapshotCorpus } from './history-snapshot'
 import { logger } from '@/lib/logging/logger'
 import { syncCustomEntityTypes } from './entity-types'
 import { toEntityTypeDef } from './custom-types'
+import { sortEntitiesBy, type LibrarySortField } from './library-ordering'
 
 /** Subsystem tag for studio store and persistence logs. */
 const log = logger.child({ area: 'store' })
@@ -300,23 +301,11 @@ const rankEntitiesByQuery = (entities: Entity[], claims: Claim[], query: string)
   return matched
 }
 
-/** Sorts entities by the active sort criteria ('updated' is the default field). */
-const sortEntitiesBy = (
-  entities: Entity[],
-  sortBy: 'name' | 'created' | 'updated',
-  sortDir: 'asc' | 'desc',
-): Entity[] =>
-  [...entities].sort((a, b) => {
-    let cmp = 0
-    if (sortBy === 'name') cmp = a.name.localeCompare(b.name)
-    else if (sortBy === 'created') cmp = a.createdAt.localeCompare(b.createdAt)
-    else cmp = a.updatedAt.localeCompare(b.updatedAt)
-    return sortDir === 'asc' ? cmp : -cmp
-  })
-
 /** Returns entities filtered by type and search query. When a search query is active,
- * results are ranked by BM25 relevance score (reversed if sortDir is 'asc'); otherwise,
- * entities are sorted by the active sort criteria (sortBy/sortDir).
+ * results keep their BM25 relevance order, highest first, regardless of the
+ * direction control; passing `searchSortField` sorts the returned matches by
+ * that field instead (#1337). With no query, entities are sorted by the active
+ * browse criteria (sortBy/sortDir).
  * Uses BM25 retrieval across entities and claims when a search query is present, unifying
  * relevance semantics with Chat/AI and right-panel ranked mode.
  *
@@ -324,7 +313,7 @@ const sortEntitiesBy = (
  * keystroke renders immediately against the previous query and the ranked list catches up
  * one frame later instead of blocking the input on a large corpus. The mobile drawer
  * search tab renders the same panel, so both paths converge through this one hook. */
-export const useFilteredEntities = (): Entity[] => {
+export const useFilteredEntities = (searchSortField?: LibrarySortField): Entity[] => {
   const entities = useStudioStore((s) => s.entities)
   const claims = useStudioStore((s) => s.claims)
   const searchQuery = useStudioStore((s) => s.searchQuery)
@@ -342,12 +331,14 @@ export const useFilteredEntities = (): Entity[] => {
     }
 
     // No search query: apply the selected sort field and direction.
-    // Active query: preserve BM25 relevance order (reversed for 'asc').
+    // Active query: relevance order, highest first — the direction control
+    // must not invert it. An explicit field sort orders the matches instead.
     if (query === '') {
       return sortEntitiesBy(list, sortBy, sortDir)
     }
-    return sortDir === 'asc' ? [...list].reverse() : list
-  }, [entities, claims, deferredQuery, typeFilter, sortBy, sortDir])
+    if (searchSortField === undefined) return list
+    return sortEntitiesBy(list, searchSortField, sortDir)
+  }, [entities, claims, deferredQuery, typeFilter, sortBy, sortDir, searchSortField])
 }
 
 /** Computes library statistics: entity counts by type, claim totals, and recent items. */

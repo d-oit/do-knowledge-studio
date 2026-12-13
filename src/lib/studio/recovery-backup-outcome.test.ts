@@ -368,19 +368,20 @@ describe('describeRecoverySnapshot', () => {
 })
 
 describe('restoreFromRecovery safety', () => {
-  it('never throws when storage reads fail', () => {
+  it('never rejects when storage reads fail', async () => {
     persistRecoverySnapshot(smallSnapshot('a', 'A'))
     refuseReads()
 
     expect(() => describeRecoverySnapshot()).not.toThrow()
-    expect(() => restoreFromRecovery()).not.toThrow()
+    const result = await restoreFromRecovery()
+    expect(result.success).toBe(false)
   })
 
-  it('does not delete the snapshot when storage is simply unreadable', () => {
+  it('does not delete the snapshot when storage is simply unreadable', async () => {
     persistRecoverySnapshot(smallSnapshot('a', 'A'))
     refuseReads()
 
-    const result = restoreFromRecovery()
+    const result = await restoreFromRecovery()
 
     expect(result.success).toBe(false)
     // Unreadable storage is not evidence of bad bytes, so a later attempt —
@@ -389,15 +390,15 @@ describe('restoreFromRecovery safety', () => {
     expect(localStorage.getItem(RECOVERY_KEY)).not.toBeNull()
   })
 
-  it('reports that a successful restore really cleared the snapshot', () => {
+  it('reports that a successful restore really cleared the snapshot', async () => {
     persistRecoverySnapshot(smallSnapshot('a', 'A'))
 
-    const result = restoreFromRecovery()
+    const result = await restoreFromRecovery()
 
     expect(result).toEqual({ success: true, snapshotCleared: true })
     expect(localStorage.getItem(RECOVERY_KEY)).toBeNull()
   })
-  it('preserves canvas in undo history through the recovery storage round-trip', () => {
+  it('preserves canvas in undo history through the recovery storage round-trip', async () => {
     const original = smallSnapshot('a', 'A')
     const canvas = {
       graph: {
@@ -412,13 +413,13 @@ describe('restoreFromRecovery safety', () => {
     }
     expect(persistRecoverySnapshot(snapshot)).toEqual({ persisted: true })
 
-    const result = restoreFromRecovery()
+    const result = await restoreFromRecovery()
 
     expect(result).toEqual({ success: true, snapshotCleared: true })
     expect(useStudioStore.getState().entityHistory[0]?.canvas).toEqual(canvas)
   })
 
-  it('prunes dangling current canvas when restoring a recovery snapshot', () => {
+  it('prunes dangling current canvas when restoring a recovery snapshot', async () => {
     const graph = {
       nodes: [
         { id: 'a', label: 'A', type: 'concept' as const, x: 0, y: 0 },
@@ -447,7 +448,7 @@ describe('restoreFromRecovery safety', () => {
     expect(persistRecoverySnapshot({ ...smallSnapshot('a', 'A'), graph, mindMap, links })).toEqual({
       persisted: true,
     })
-    expect(restoreFromRecovery()).toEqual({ success: true, snapshotCleared: true })
+    await expect(restoreFromRecovery()).resolves.toEqual({ success: true, snapshotCleared: true })
 
     const state = useStudioStore.getState()
     expect(state.graph?.nodes.map((node) => node.id)).toEqual(['a', 'standalone'])
@@ -458,7 +459,7 @@ describe('restoreFromRecovery safety', () => {
   })
 
 
-  it('reports an un-cleared snapshot when the removal is refused after the restore lands', () => {
+  it('reports an un-cleared snapshot when the removal is refused after the restore lands', async () => {
     // The restore applies in memory, then storage refuses the removal. The
     // corpus is back but the backup survives, so `describeRecoverySnapshot`
     // will offer it again on the next load — a second restore could then
@@ -467,7 +468,7 @@ describe('restoreFromRecovery safety', () => {
     persistRecoverySnapshot(smallSnapshot('a', 'A'))
     refuseClear()
 
-    const result = restoreFromRecovery()
+    const result = await restoreFromRecovery()
 
     expect(result).toEqual({ success: true, snapshotCleared: false })
     // The swap did land …
@@ -479,7 +480,7 @@ describe('restoreFromRecovery safety', () => {
     )
   })
 
-  it('keeps the snapshot when applying it fails, so a retry stays possible', () => {
+  it('keeps the snapshot when applying it fails, so a retry stays possible', async () => {
     persistRecoverySnapshot(smallSnapshot('a', 'A'))
 
     // Applying swaps the store in memory then persists; a full quota throws
@@ -498,7 +499,7 @@ describe('restoreFromRecovery safety', () => {
       ),
     )
 
-    const result = restoreFromRecovery()
+    const result = await restoreFromRecovery()
 
     expect(result.success).toBe(false)
     // The swap did land (that is what makes this the hard case) …

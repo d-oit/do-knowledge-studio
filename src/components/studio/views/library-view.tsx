@@ -1,7 +1,8 @@
 'use client'
 
-import { useState, useCallback, useMemo } from 'react'
+import { useState, useCallback, useEffect, useMemo } from 'react'
 import { useStudioStore, useFilteredEntities } from '@/lib/studio/store'
+import { sortEntitiesBy } from '@/lib/studio/library-ordering'
 import { ToggleButtonGroup, ViewEmptyState, ViewHeader, VIEW_CONTAINER_CLASS } from '../ui/shared-primitives'
 import { Checkbox } from '@/components/ui/checkbox'
 import { SemanticSearchToggle } from './semantic-search-toggle'
@@ -17,8 +18,6 @@ import {
   LayoutGrid,
   List as ListIcon,
   ArrowUpDown,
-  ArrowUp,
-  ArrowDown,
   Plus,
   Search,
   X,
@@ -29,6 +28,7 @@ import {
 import { cn } from '@/lib/utils'
 import { EntityGrid, EntityTable } from './library-entities'
 import { EntityPropertyTable } from './library-property-table'
+import { LibrarySortControls, type SearchSortField } from './library-sort-controls'
 import { TypeFilterButtons } from './type-filter-buttons'
 import { translate as libraryT } from '@/lib/i18n/messages/library'
 import { translate as navT } from '@/lib/i18n/messages/nav'
@@ -155,7 +155,9 @@ export const LibraryView = () => {
   const semanticMode = useStudioStore((s) => s.semanticSearchEnabled)
   const setSemanticMode = useStudioStore((s) => s.setSemanticSearchEnabled)
   const [advancedOpen, setAdvancedOpen] = useState(false)
-  const filteredEntities = useFilteredEntities()
+  // Search ordering is its own preference (#1337): relevance by default,
+  // independent of the persisted browse sort.
+  const [searchSortField, setSearchSortField] = useState<SearchSortField>('relevance')
   const { semanticOutcome, semanticBusy, semanticProgress } = useSemanticSearch(
     semanticMode,
     searchQuery,
@@ -166,6 +168,16 @@ export const LibraryView = () => {
 
   const semanticQuery = searchQuery.trim()
 
+  // A fresh search starts from the relevance default; the browse sort is left
+  // untouched so clearing the query restores it.
+  useEffect(() => {
+    if (semanticQuery === '') setSearchSortField('relevance')
+  }, [semanticQuery])
+
+  const effectiveSearchField =
+    semanticQuery === '' || searchSortField === 'relevance' ? undefined : searchSortField
+  const filteredEntities = useFilteredEntities(effectiveSearchField)
+
   const entityById = useMemo(
     () => new Map(allEntities.map((e) => [e.id, e])),
     [allEntities],
@@ -175,16 +187,17 @@ export const LibraryView = () => {
 
   // Resolves semantic results (entity ids, or claim ids via their entity) to
   // entities in rank order — deduped and type-filtered — mirroring what the
-  // lexical path renders into the grid/table. The rank order is descending
-  // relevance; the sort-direction control reverses it for ascending, matching
-  // the lexical query path's contract.
+  // lexical path renders into the grid/table. Relevance stays highest-first
+  // regardless of the direction control; an explicit field sort orders the
+  // matches (#1337).
   const semanticEntities = useMemo(
     () => {
       if (semanticOutcome === null) return []
       const resolved = resolveSemanticEntities(semanticOutcome, entityById, typeFilter)
-      return sortDir === 'asc' ? [...resolved].reverse() : resolved
+      if (searchSortField === 'relevance') return resolved
+      return sortEntitiesBy(resolved, searchSortField, sortDir)
     },
-    [semanticOutcome, entityById, typeFilter, sortDir],
+    [semanticOutcome, entityById, typeFilter, searchSortField, sortDir],
   )
 
   // Per-entity retriever signals ("Keyword" / "Meaning" / both) for the
@@ -255,6 +268,11 @@ export const LibraryView = () => {
     [setSemanticMode],
   )
 
+  /** Direction toggle: activation applies the opposite direction (#1337). */
+  const onToggleSortDir = useCallback(() => {
+    setSortDir(sortDir === 'asc' ? 'desc' : 'asc')
+  }, [setSortDir, sortDir])
+
   return (
     <div className={cn(VIEW_CONTAINER_CLASS, 'max-w-5xl')}>
       <ViewHeader
@@ -322,25 +340,15 @@ export const LibraryView = () => {
           </button>
         </ToggleButtonGroup>
 
-        <button
-          onClick={() => setSortDir(sortDir === 'asc' ? 'desc' : 'asc')}
-          className="flex min-h-touch min-w-touch items-center justify-center gap-1 rounded-md border border-border bg-background px-2.5 text-label-lg font-medium text-ink-soft transition-colors hover:border-saffron/40 focus-ring"
-          aria-label={sortDir === 'asc' ? 'Sort ascending' : 'Sort descending'}
-          title={sortDir === 'asc' ? 'Sort ascending' : 'Sort descending'}
-        >
-          {sortDir === 'asc' ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />}
-        </button>
-
-        <select
-          value={sortBy}
-          onChange={(e) => setSortBy(e.target.value as 'name' | 'created' | 'updated')}
-          aria-label="Sort by"
-          className="rounded-md border border-border bg-background px-2.5 py-2 text-label-lg font-medium text-ink-soft transition-colors focus:border-saffron focus:outline-none focus:ring-1 focus:ring-saffron/30"
-        >
-          <option value="updated">Sort: Updated</option>
-          <option value="created">Sort: Created</option>
-          <option value="name">Sort: Name</option>
-        </select>
+        <LibrarySortControls
+          queryActive={semanticQuery !== ''}
+          searchField={searchSortField}
+          onSearchFieldChange={setSearchSortField}
+          browseField={sortBy}
+          onBrowseFieldChange={setSortBy}
+          sortDir={sortDir}
+          onToggleSortDir={onToggleSortDir}
+        />
 
         <button
           onClick={() => { startNew() }}

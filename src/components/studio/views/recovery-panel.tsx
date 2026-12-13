@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { History } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAnnouncer } from '@/lib/a11y/announcer'
@@ -20,6 +20,9 @@ export const RecoveryPanel = () => {
   const announce = useAnnouncer()
   const [summary, setSummary] = useState<RecoverySnapshotSummary | null>(null)
   const [showConfirm, setShowConfirm] = useState(false)
+  const [restoring, setRestoring] = useState(false)
+  /** Re-entry guard: two clicks in one task would both read stale state. */
+  const restoreInFlight = useRef(false)
 
   const refreshSummary = useCallback(() => {
     setSummary(describeRecoverySnapshot())
@@ -30,23 +33,31 @@ export const RecoveryPanel = () => {
     return subscribeToRecoveryAvailability(refreshSummary)
   }, [refreshSummary])
 
-  const handleRestoreConfirm = useCallback(() => {
+  const handleRestoreConfirm = useCallback(async () => {
+    if (restoreInFlight.current) return
+    restoreInFlight.current = true
+    setRestoring(true)
     setShowConfirm(false)
-    const result = restoreFromRecovery()
-    if (result.success) {
-      if (result.snapshotCleared) {
-        announce(announceT('announce.restoreSucceeded'))
-        toast.success(announceT('announce.restoreSucceeded'))
+    try {
+      const result = await restoreFromRecovery()
+      if (result.success) {
+        if (result.snapshotCleared) {
+          announce(announceT('announce.restoreSucceeded'))
+          toast.success(announceT('announce.restoreSucceeded'))
+        } else {
+          announce(announceT('announce.restoreSucceededSnapshotKept'))
+          toast.warning(announceT('announce.restoreSucceededSnapshotKept'), {
+            description: announceT('announce.restoreSnapshotKeptHint'),
+          })
+        }
+        refreshSummary()
       } else {
-        announce(announceT('announce.restoreSucceededSnapshotKept'))
-        toast.warning(announceT('announce.restoreSucceededSnapshotKept'), {
-          description: announceT('announce.restoreSnapshotKeptHint'),
-        })
+        announce(announceT('announce.restoreFailed'))
+        toast.error(announceT('announce.restoreFailed'), { description: result.error })
       }
-      refreshSummary()
-    } else {
-      announce(announceT('announce.restoreFailed'))
-      toast.error(announceT('announce.restoreFailed'), { description: result.error })
+    } finally {
+      restoreInFlight.current = false
+      setRestoring(false)
     }
   }, [announce, refreshSummary])
 
@@ -100,6 +111,8 @@ export const RecoveryPanel = () => {
         <button
           type="button"
           onClick={() => { setShowConfirm(true) }}
+          disabled={restoring}
+          aria-busy={restoring}
           className="flex min-h-touch items-center justify-center gap-1.5 rounded-md bg-saffron px-4 py-2 text-label-lg font-medium text-white transition-colors hover:bg-saffron-deep focus-ring"
         >
           {exportT('export.recovery.restoreBtn')}
