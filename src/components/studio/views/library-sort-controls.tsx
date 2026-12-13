@@ -8,18 +8,22 @@ import { translate as libraryT } from '@/lib/i18n/messages/library'
 /** Sort options offered while a search query is active — relevance is the default. */
 export type SearchSortField = 'relevance' | LibrarySortField
 
-/** Visible field names used in the selector options and the order announcement. */
-const FIELD_LABEL: Record<LibrarySortField, string> = {
-  name: libraryT('library.sort.fieldName'),
-  created: libraryT('library.sort.fieldCreated'),
-  updated: libraryT('library.sort.fieldUpdated'),
-}
+/**
+ * Visible field names used in the selector options and the order
+ * announcement. Maps rather than Records: the keys arrive as variables and
+ * Codacy's object-injection rule rejects variable-key Record lookups.
+ */
+const FIELD_LABEL = new Map<LibrarySortField, string>([
+  ['name', libraryT('library.sort.fieldName')],
+  ['created', libraryT('library.sort.fieldCreated')],
+  ['updated', libraryT('library.sort.fieldUpdated')],
+])
 
 /** Direction words used in the active-order announcement. */
-const DIR_LABEL: Record<LibrarySortDir, string> = {
-  asc: libraryT('library.sort.dirAsc'),
-  desc: libraryT('library.sort.dirDesc'),
-}
+const DIR_LABEL = new Map<LibrarySortDir, string>([
+  ['asc', libraryT('library.sort.dirAsc')],
+  ['desc', libraryT('library.sort.dirDesc')],
+])
 
 const SELECT_CLASS =
   'rounded-md border border-border bg-background px-2.5 py-2 text-label-lg font-medium text-ink-soft transition-colors focus:border-saffron focus:outline-none focus:ring-1 focus:ring-saffron/30'
@@ -66,7 +70,11 @@ export const LibrarySortControls = ({
       : libraryT('library.sort.toAscending')
   const statusMessage = relevanceActive
     ? libraryT('library.sort.statusRelevance')
-    : libraryT('library.sort.statusField', FIELD_LABEL[effectiveField], DIR_LABEL[sortDir])
+    : libraryT(
+        'library.sort.statusField',
+        FIELD_LABEL.get(effectiveField) ?? '',
+        DIR_LABEL.get(sortDir) ?? '',
+      )
 
   return (
     <>

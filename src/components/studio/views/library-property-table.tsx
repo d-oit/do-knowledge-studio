@@ -173,7 +173,7 @@ export const EntityPropertyTable = ({
                     measure={measureRow}
                     matchSignals={matchSignals}
                     expanded={expandedIds.has(entity.id)}
-                    onToggleExpanded={() => toggleExpanded(entity.id)}
+                    onToggleExpanded={() => { toggleExpanded(entity.id) }}
                   />
                 )
               })
@@ -186,7 +186,7 @@ export const EntityPropertyTable = ({
                   vi={null}
                   matchSignals={matchSignals}
                   expanded={expandedIds.has(entity.id)}
-                  onToggleExpanded={() => toggleExpanded(entity.id)}
+                  onToggleExpanded={() => { toggleExpanded(entity.id) }}
                 />
               ))}
         </tbody>
