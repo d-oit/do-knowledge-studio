@@ -12,6 +12,16 @@ carried no longer exist.
 
 ## Active work
 
+### Plan 252 — Wave-11 independent security review of at-rest encryption (2026-12-13)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | Independent audit of the ADR 048 module family vs ADR claims | Done | 36 claims verified; 0 Critical/High, 2 Medium, 3 Low, 3 Info |
+| 2 | Remediate and disposition findings | Done | F1/F4/F5 fixed with LESSON-041 fail-first tests; F2/F3/F6/F7/F8 fixed or dispositioned (see plan) |
+| 3 | Plan 214 wave-11 sign-off | Done | Security-review sign-off recorded; ADR 048 field-verified pending the user's real-corpus field run |
+
+See [Plan 252](252-wave11-security-review-2026-12-13.md).
+
 ### Plan 251 — WebKit `lock-survives-reload` disposition (2026-12-13)
 
 | Wave | Goal | Status | Outcome |
@@ -779,3 +789,4 @@ To preserve link stability across external discussions, commits, and PRs, files 
 | **245** | `plans/245-vercel-preview-e2e-2026-12-09.md` | Vercel preview full-E2E harness (PREVIEW_URL mode, bypass header, preview-incompatible spec exclusions) with failure-group triage. |
 | **250** | `plans/250-editor-draft-commit-correctness-2026-12-13.md` | Editor commit and draft-correctness fixes (#1335/#1336): created notes bind the editor to their committed id; baseline-based debounced drafts with a resurrection-proof flush and honest encrypted/quota statuses. |
 | **251** | `plans/251-library-timeline-ui-fixes-2026-12-13.md` | Library and timeline UI fixes (#1337/#1338/#1339): explicit Relevance default with working field sorts during search, narrow-width property disclosure, filtered-timeline empty state with a shared-filter clear action. |
+| **252** | `plans/252-wave11-security-review-2026-12-13.md` | Wave-11 independent security review of at-rest encryption: 36 ADR claims verified, 2 Medium (disable plaintext-before-verify, unlock rehydrate write window) and 5 Lower findings fixed or dispositioned, all with fail-first tests; Plan 214 security sign-off recorded. |

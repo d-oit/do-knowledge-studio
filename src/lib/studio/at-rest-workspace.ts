@@ -25,7 +25,7 @@ import type { WorkspaceEncryptionResult } from './at-rest-unlock'
 import { useStudioStore } from './store'
 import { clearWorkspaceFromMemory } from './at-rest-memory'
 import { clearAnnouncement } from '@/lib/a11y/announcer'
-import { CURRENT_SCHEMA_VERSION, STUDIO_STORAGE_KEY, partializePersistedState } from './hydration'
+import { CURRENT_SCHEMA_VERSION, STUDIO_STORAGE_KEY, countPersistedEntities, partializePersistedState } from './hydration'
 import {
   canonicalStudioStorage,
   readCanonicalEnvelope,
@@ -86,12 +86,6 @@ export const setLastWorkspaceEncryptionError = (error: string | null): void => {
 }
 
 
-/** Entity count of a stored value, used to verify a resume actually reloaded it. */
-const countEntities = (value: unknown): number => {
-  const state = (value as { state?: { entities?: unknown[] } } | null)?.state
-  return Array.isArray(state?.entities) ? state.entities.length : 0
-}
-
 /** Builds the persisted envelope from live store state. */
 const currentPersistedValue = (): StorageValue<unknown> => ({
   state: partializePersistedState(useStudioStore.getState()),
@@ -145,7 +139,7 @@ const finishInterruptedSetup = async (
     if (!persistSessionSettings(salt)) {
       throw new Error('the browser refused to store the encryption settings')
     }
-    const expectedEntities = countEntities(outcome.value)
+    const expectedEntities = countPersistedEntities(outcome.value)
     await useStudioStore.persist.rehydrate()
     if (useStudioStore.getState().entities.length !== expectedEntities) {
       throw new Error('the encrypted library could not be reloaded; reload and retry the passphrase')
@@ -242,8 +236,18 @@ const enableWorkspaceEncryptionUnderLock = async (
   let existing: unknown = null
   try {
     existing = await readIndexedRawRecord()
-  } catch {
-    existing = null
+  } catch (error) {
+    // An unreadable canonical record may be the only copy of the corpus;
+    // encrypting on top of an assumed-empty workspace could destroy it.
+    return {
+      result: {
+        ok: false,
+        error:
+          'The stored library could not be read, so encryption was not enabled. ' +
+          (error instanceof Error ? error.message : 'Check storage and retry.'),
+      },
+      keepMarker: false,
+    }
   }
   const resumed = await finishInterruptedSetup(existing, passphrase)
   if (resumed !== null) return { result: resumed, keepMarker: !resumed.ok }
@@ -360,13 +364,25 @@ export const disableWorkspaceEncryption = async (): Promise<WorkspaceEncryptionR
   }
 
   try {
-    await writeCanonicalPlaintextRecord(value)
+    // Verify every revision decrypts BEFORE any plaintext write: a failed
+    // disable must never leave readable corpus bytes flagged as encrypted.
+    // Verify every revision decrypts BEFORE any plaintext write: a failed
+    // disable must never leave readable corpus bytes flagged as encrypted.
     const revisions = await decryptStoredRevisions()
     if (!revisions.ok) throw new Error(revisions.error)
+    await writeCanonicalPlaintextRecord(value)
   } catch (error) {
     log.error('Disabling workspace encryption failed', { error })
     try {
       await canonicalStudioStorage.setItem(STUDIO_STORAGE_KEY, value)
+      // The verified revisions were already decrypted; re-encrypt them so a
+      // failed disable leaves an entirely encrypted workspace behind.
+      const reencrypted = await encryptStoredRevisions()
+      if (!reencrypted.ok) {
+        log.error('Revision history could not be re-encrypted after a failed disable', {
+          error: reencrypted.error,
+        })
+      }
     } catch (restoreError) {
       log.error('The encrypted library could not be rewritten after a failed disable', {
         error: restoreError,
