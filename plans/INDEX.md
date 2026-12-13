@@ -12,6 +12,16 @@ carried no longer exist.
 
 ## Active work
 
+### Plan 251 — WebKit `lock-survives-reload` disposition (2026-12-13)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | Re-run at-rest specs on WebKit mobile/tablet against current `main` | Done | 5/5 mobile, 5/5 tablet (×3 worker configs), 9/9 both specs — green |
+| 2 | Attribute the one failed attempt | Done | Self-inflicted run overlap (orphaned processes from a timed-out shell); clean rerun green |
+| 3 | Disposition | Done | Test-failure half of GOAL item 7 closed as not-reproducing; Plan 214 wave-11 review stays open |
+
+See [Plan 251](251-webkit-lock-survives-reload-disposition-2026-12-13.md).
+
 ### Plan 250 — `multi-device-sync` `waitForPeer` classification + signaling guard (2026-12-13)
 
 | Wave | Goal | Status | Outcome |

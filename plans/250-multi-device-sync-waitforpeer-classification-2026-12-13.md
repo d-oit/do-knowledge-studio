@@ -55,6 +55,13 @@ dead-spawn causes) when it fails.
   full spec run skips the exchange tests with the new precondition.
 - Scratch files removed; `playwright.config.ts` restored (`git checkout`).
 
+## Post-merge confirmation (2026-12-13, Plan 251)
+
+The exact recorded failure path was re-run after #1351 merged (seeded
+devices, password joins, both `waitForPeer`s, then the leave/rejoin path,
+ICE gate bypassed): `waitForPeer` completed in 35 ms and the rejoin path
+passed — the classification is confirmed at the exact wait that failed.
+
 ## Falsifiable exit criteria
 
 - [x] Clean isolated run of `e2e/multi-device-sync.spec.ts` exits 0 with the

@@ -78,10 +78,10 @@ the evidence named.
    skills distilled (`plans-index-hygiene`, `e2e-environment-hygiene`),
    catalogs regenerated at 53 skills, and PRODUCT.md's stale at-rest status
    corrected.
-7. **At-rest `lock-survives-reload` on WebKit** — the lock-survival spec
-   fails under the `mobile`/`tablet` projects in both recent full runs
-   (Plans 235/214); Plan 214's wave-11 independent security review also
-   remains open.
+7. **Plan 214 wave-11 independent security review** — the at-rest
+   `lock-survives-reload` WebKit failures no longer reproduce on `main`
+   ([Plan 251](251-webkit-lock-survives-reload-disposition-2026-12-13.md):
+   mobile/tablet WebKit runs green); the review itself remains open.
 
 ### Resolved since the 2026-12-02 refresh
 
