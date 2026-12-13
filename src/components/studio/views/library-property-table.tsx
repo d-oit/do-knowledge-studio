@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useRef } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import type { VirtualItem } from '@tanstack/react-virtual'
 import type { Entity } from '@/lib/studio/types'
 import type { CustomTypeField } from '@/lib/studio/custom-types'
@@ -15,6 +15,7 @@ import {
   useMeasurableHeight,
   type MatchSignals,
 } from './library-entities'
+import { PropertyDisclosure } from './library-property-disclosure'
 
 /** Placeholder for an empty property value — visible, never blank space. */
 const EMPTY_VALUE_GLYPH = '—'
@@ -29,6 +30,8 @@ const PropertyTableHeader = ({ columns }: { columns: readonly CustomTypeField[] 
           {column.label}
         </th>
       ))}
+      {/* Announced column for the narrow-width disclosure (#1338); hidden on desktop. */}
+      <th className="sr-only lg:hidden">Properties</th>
       <th className="px-4 py-2.5 text-right">Updated</th>
     </tr>
   </thead>
@@ -42,6 +45,8 @@ const PropertyTableRow = ({
   vi,
   measure,
   matchSignals,
+  expanded,
+  onToggleExpanded,
 }: {
   entity: Entity
   startEdit: (id: string) => void
@@ -49,6 +54,8 @@ const PropertyTableRow = ({
   vi: VirtualItem | null
   measure?: (node: HTMLTableRowElement | null) => void
   matchSignals?: MatchSignals
+  expanded: boolean
+  onToggleExpanded: () => void
 }) => {
   const signals = matchSignals?.get(entity.id)
   const openEntity = () => { startEdit(entity.id) }
@@ -76,6 +83,14 @@ const PropertyTableRow = ({
           {entity.properties?.[column.id] ?? EMPTY_VALUE_GLYPH}
         </td>
       ))}
+      <td className="w-px px-2 py-3 align-top lg:hidden">
+        <PropertyDisclosure
+          entity={entity}
+          columns={columns}
+          expanded={expanded}
+          onToggle={onToggleExpanded}
+        />
+      </td>
       <td className="px-4 py-3 text-right text-label text-ink-faint">
         {formatDate(entity.updatedAt)}
       </td>
@@ -119,6 +134,18 @@ export const EntityPropertyTable = ({
     },
     [virtualizer],
   )
+  // Disclosure state is keyed by stable entity id (#1338): rows that unmount
+  // while scrolled out remount with their expanded state intact, and the
+  // virtualizer's ResizeObserver re-measures the taller row.
+  const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(() => new Set<string>())
+  const toggleExpanded = useCallback((id: string) => {
+    setExpandedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }, [])
 
   return (
     <div ref={containerRef} className={cn(SCROLL_CONTAINER_CLASS, 'rounded-lg border border-border bg-card')}>
@@ -145,6 +172,8 @@ export const EntityPropertyTable = ({
                     vi={vi}
                     measure={measureRow}
                     matchSignals={matchSignals}
+                    expanded={expandedIds.has(entity.id)}
+                    onToggleExpanded={() => toggleExpanded(entity.id)}
                   />
                 )
               })
@@ -156,6 +185,8 @@ export const EntityPropertyTable = ({
                   columns={columns}
                   vi={null}
                   matchSignals={matchSignals}
+                  expanded={expandedIds.has(entity.id)}
+                  onToggleExpanded={() => toggleExpanded(entity.id)}
                 />
               ))}
         </tbody>

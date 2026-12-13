@@ -153,6 +153,41 @@ describe('TimelineView', () => {
     expect(mockStartNew).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps the creation prompt for a genuinely empty corpus even with a filter (#1339)', () => {
+    mockTypeFilter = 'project'
+    render(<TimelineView />)
+    expect(screen.getByText('Nothing here yet')).toBeDefined()
+    expect(screen.queryByRole('button', { name: 'Clear type filter' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Create an entity' }))
+    expect(mockStartNew).toHaveBeenCalledTimes(1)
+  })
+
+  it('names the active type and offers a clear action when the filter excludes everything (#1339)', () => {
+    mockEntities = [makeEntity({ id: 'e1', name: 'Alpha Note', type: 'note' })]
+    mockTypeFilter = 'project'
+    render(<TimelineView />)
+    expect(screen.getByText('No Projects entries yet')).toBeDefined()
+    expect(screen.getByText(/filter is active, but no entries match it/)).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: 'Clear type filter' }))
+    expect(mockSetTypeFilter).toHaveBeenCalledWith('all')
+  })
+
+  it('announces the refreshed marker count', () => {
+    mockEntities = [makeEntity({ id: 'e1', name: 'Alpha Note' })]
+    render(<TimelineView />)
+    expect(screen.getByRole('status').textContent).toBe('Timeline shows 1 item')
+  })
+
+  it('moves focus to the clear action when a filter empties the timeline (#1339)', () => {
+    mockEntities = [makeEntity({ id: 'e1', name: 'Alpha Note', type: 'note' })]
+    mockTypeFilter = 'all'
+    const { rerender } = render(<TimelineView />)
+    expect(screen.queryByText('No Projects entries yet')).toBeNull()
+    mockTypeFilter = 'project'
+    rerender(<TimelineView />)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Clear type filter' }))
+  })
+
   it('renders month and day bands from entity data', () => {
     mockEntities = [
       makeEntity({ id: 'e1', name: 'Alpha Note', createdAt: '2026-09-08T12:00:00' }),

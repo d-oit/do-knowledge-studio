@@ -81,6 +81,65 @@ describe('LibraryView semantic search', () => {
     }
   })
 
+  it('keeps semantic relevance order regardless of direction (#1337)', async () => {
+    vi.useFakeTimers()
+    try {
+      libraryViewState.currentSemanticSearchEnabled = true
+      libraryViewState.currentSearchQuery = 'alpha'
+      // The helper's default sortDir is 'asc' — the pre-#1337 code reversed
+      // relevance for ascending and put Alpha Concept first.
+      mockSearchSemantic.mockResolvedValue({
+        source: 'hybrid',
+        results: [
+          { id: 'ent-2', type: 'entity', name: 'Beta Note', snippet: 'A note', score: 1, signals: ['semantic'] },
+          { id: 'ent-1', type: 'entity', name: 'Alpha Concept', snippet: 'First concept', score: 0.5, signals: ['lexical'] },
+        ],
+      })
+
+      render(<LibraryView />)
+      await act(async () => {
+        vi.advanceTimersByTime(SEMANTIC_DEBOUNCE_PROBE_MS)
+      })
+
+      // Rank order survives: Beta Note (score 1) renders before Alpha Concept.
+      const beta = screen.getByText('Beta Note')
+      const alpha = screen.getByText('Alpha Concept')
+      expect(beta.compareDocumentPosition(alpha) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('sorts semantic matches when a search field is chosen (#1337)', async () => {
+    vi.useFakeTimers()
+    try {
+      libraryViewState.currentSemanticSearchEnabled = true
+      libraryViewState.currentSearchQuery = 'alpha'
+      mockSearchSemantic.mockResolvedValue({
+        source: 'hybrid',
+        results: [
+          { id: 'ent-2', type: 'entity', name: 'Beta Note', snippet: 'A note', score: 1, signals: ['semantic'] },
+          { id: 'ent-1', type: 'entity', name: 'Alpha Concept', snippet: 'First concept', score: 0.5, signals: ['lexical'] },
+        ],
+      })
+
+      render(<LibraryView />)
+      await act(async () => {
+        vi.advanceTimersByTime(SEMANTIC_DEBOUNCE_PROBE_MS)
+      })
+
+      // Choosing Name sorts the matches (helper default sortDir 'asc').
+      fireEvent.change(screen.getByRole('combobox', { name: 'Sort by' }), {
+        target: { value: 'name' },
+      })
+      const beta = screen.getByText('Beta Note')
+      const alpha = screen.getByText('Alpha Concept')
+      expect(alpha.compareDocumentPosition(beta) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('re-runs the semantic search when the type filter changes', async () => {
     vi.useFakeTimers()
     try {

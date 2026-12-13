@@ -12,6 +12,13 @@ carried no longer exist.
 
 ## Active work
 
+### Plan 249 — Library and timeline UI fixes (2026-12-13)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1–3 | Issues #1337/#1338/#1339: search-time Relevance default with working field sorts, narrow-width property disclosure, filtered-timeline empty state | Done | See [Plan 249](249-library-timeline-ui-fixes-2026-12-13.md) |
+| 4 | Verification | Done | lint/typecheck/test/build green, 46 targeted e2e tests pass, LESSON-041 re-injection recorded |
+
 ### Plan 247 — Auto-backup scheduling, rotation, and signature gates (2026-12-13)
 
 | Wave | Goal | Status | Outcome |
