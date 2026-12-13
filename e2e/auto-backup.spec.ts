@@ -24,7 +24,9 @@ test.describe('Automatic backups', () => {
     await navClick(page, /settings/i);
 
     const schedule = page.getByLabel('Schedule');
-    await expect(schedule).toHaveValue('weekly');
+    // Missing settings fall back to off (issue #1334); the panel suggests weekly.
+    await expect(schedule).toHaveValue('off');
+    await expect(page.getByText(/suggested: weekly/i)).toBeVisible();
     await schedule.selectOption('daily');
     await expect(page.getByLabel('Schedule')).toHaveValue('daily');
 
@@ -41,6 +43,8 @@ test.describe('Automatic backups', () => {
     // Chromium shows the unconnected state; WebKit/mobile shows the
     // unsupported-browser copy — both are the honest no-folder states.
     await expect(page.getByText(/no folder connected|cannot write to a chosen folder/i)).toBeVisible();
+    // The unencrypted-folder disclosure precedes activation (issue #1334).
+    await expect(page.getByText(/written unencrypted/i)).toBeVisible();
     // The reminder banner only targets established profiles (onboarding done
     // in a previous session); waitForAppReady dismissed the tour this run.
     await expect(page.getByRole('status').filter({ hasText: /verified backup/i })).toHaveCount(0);

@@ -12,7 +12,7 @@ carried no longer exist.
 
 ## Active work
 
-### Plan 247 — Canonical storage authority, verified restore, import-outcome honesty (2026-12-13)
+### Plan 248 — Canonical storage authority, verified restore, import-outcome honesty (2026-12-13)
 
 | Wave | Goal | Status | Outcome |
 | --- | --- | --- | --- |
@@ -21,7 +21,14 @@ carried no longer exist.
 | 3 | Snapshot completeness (#1332) | Done | graphViews + customEntityTypes travel, restore, registry re-sync; rollback restores graphViews |
 | 4 | Import-outcome honesty (#1333) | Done | Shared outcome handler; backup panel warns without a recovery copy and offers a manual backup first |
 
-See [Plan 247](247-storage-authority-verified-restore-2026-12-13.md).
+See [Plan 248](248-storage-authority-verified-restore-2026-12-13.md).
+
+### Plan 247 — Auto-backup scheduling, rotation, and signature gates (2026-12-13)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1–5 | Issues #1328/#1329/#1330/#1331/#1334: readiness gating, rotation safety, v2 change signature, destination-aware schedule state, safe settings default | Done | See [Plan 247](247-auto-backup-scheduling-gates-2026-12-13.md) |
+| 6 | Verification | Done | Unit, bench, lint, typecheck, and build green; e2e expectations updated for the new default |
 
 ### Plan 244 — Custom type properties, Slice 2 (2026-12-08)
 

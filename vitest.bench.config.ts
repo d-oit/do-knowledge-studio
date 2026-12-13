@@ -18,6 +18,7 @@ export default defineConfig({
       'src/lib/studio/graph-filter.bench.test.ts',
       'src/lib/studio/canonical-storage.bench.test.ts',
       'src/lib/studio/revisions.bench.test.ts',
+      'src/lib/studio/auto-backup.bench.test.ts',
       'src/lib/search/vector-store.bench.test.ts',
     ],
     // `bench()` blocks live in `*.bench.ts` (Vitest's bench include pattern);

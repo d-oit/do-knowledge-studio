@@ -1,4 +1,4 @@
-# Plan 247 — Canonical storage authority, verified restore, and import-outcome honesty (2026-12-13)
+# Plan 248 — Canonical storage authority, verified restore, and import-outcome honesty (2026-12-13)
 
 - **Status:** Implemented 2026-12-13
 - **Goal:** Keep IndexedDB authoritative after a failed save and surface unsaved edits (#1326); keep the recovery snapshot until the exact restore has committed to verified storage (#1327); carry graph views and custom type definitions in recovery snapshots and the synchronous rollback (#1332); share honest import-outcome feedback between both import surfaces and offer a manual backup when no recovery copy would exist (#1333).
