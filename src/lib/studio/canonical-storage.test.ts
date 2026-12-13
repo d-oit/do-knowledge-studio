@@ -9,7 +9,9 @@ import {
   getCanonicalRawEnvelope,
   getCanonicalStorageStatus,
   hasCanonicalStoredEnvelope,
+  persistCanonicalEnvelope,
   readCanonicalEnvelope,
+  retryCanonicalPersist,
   resetCanonicalStorageForTests,
 } from './canonical-storage'
 
@@ -138,6 +140,113 @@ describe('canonical IndexedDB storage', () => {
     } finally {
       put.mockRestore()
       error.mockRestore()
+    }
+  })
+
+  it('keeps IndexedDB authoritative after one failed write and lands a later save there', async () => {
+    // #1326: a transient failure must not latch the legacy key. Latching it
+    // redirected every later save to plaintext localStorage while the older
+    // IndexedDB record still won the next load — a whole session of edits
+    // silently dropped.
+    const first = envelope()
+    await canonicalStudioStorage.setItem(STUDIO_STORAGE_KEY, first)
+
+    const put = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => {
+      throw new Error('QuotaExceededError')
+    })
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    await canonicalStudioStorage.setItem(STUDIO_STORAGE_KEY, envelope({ entities: [] }))
+    expect(getCanonicalStorageStatus().mode).toBe('write-failed')
+    put.mockRestore()
+    error.mockRestore()
+
+    const third = envelope({ entities: [], claims: [] })
+    await canonicalStudioStorage.setItem(STUDIO_STORAGE_KEY, third)
+
+    // The retry path goes back to IndexedDB, not the legacy key.
+    expect(await readCanonicalEnvelope()).toEqual(third)
+    expect(getCanonicalStorageStatus()).toEqual({ mode: 'indexeddb', reason: null })
+    expect(localStorage.getItem(STUDIO_STORAGE_KEY)).toBeNull()
+
+    // A fresh hydration loads the newest record, not the stale first one.
+    vi.resetModules()
+    const { useStudioStore } = await import('./store')
+    await useStudioStore.persist.rehydrate()
+    expect(useStudioStore.getState().claims).toEqual([])
+    expect(useStudioStore.getState().entities).toEqual([])
+    expect(localStorage.getItem(STUDIO_STORAGE_KEY)).toBeNull()
+  })
+
+  it('sustains a quota failure: the canonical record survives and the status stays failed', async () => {
+    const first = envelope()
+    await canonicalStudioStorage.setItem(STUDIO_STORAGE_KEY, first)
+
+    const put = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => {
+      throw new Error('QuotaExceededError')
+    })
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    try {
+      await canonicalStudioStorage.setItem(STUDIO_STORAGE_KEY, envelope({ entities: [] }))
+      await canonicalStudioStorage.setItem(
+        STUDIO_STORAGE_KEY,
+        envelope({ entities: [], claims: [] }),
+      )
+
+      expect(getCanonicalStorageStatus().mode).toBe('write-failed')
+      expect(await readCanonicalEnvelope()).toEqual(first)
+      expect(localStorage.getItem(STUDIO_STORAGE_KEY)).toBeNull()
+    } finally {
+      put.mockRestore()
+      error.mockRestore()
+    }
+  })
+
+  it('reports a verified per-write result and retries the latest envelope', async () => {
+    const first = envelope()
+    expect(await persistCanonicalEnvelope(first)).toEqual({ ok: true, verified: true, error: null })
+    expect(await readCanonicalEnvelope()).toEqual(first)
+
+    const second = envelope({ entities: [] })
+    const put = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => {
+      throw new Error('QuotaExceededError')
+    })
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const failed = await persistCanonicalEnvelope(second)
+    expect(failed.ok).toBe(false)
+    expect(failed.verified).toBe(false)
+    expect(failed.error).toContain('QuotaExceededError')
+    expect(getCanonicalStorageStatus().mode).toBe('write-failed')
+    put.mockRestore()
+    error.mockRestore()
+
+    // The retry re-attempts the newest in-memory envelope through the normal
+    // write path and clears the failed status only once it verifies.
+    expect(await retryCanonicalPersist()).toEqual({ ok: true, verified: true, error: null })
+    expect(await readCanonicalEnvelope()).toEqual(second)
+    expect(getCanonicalStorageStatus().mode).toBe('indexeddb')
+  })
+
+  it('treats a missing legacy adapter as unavailable, not as a legacy fallback', async () => {
+    const blocked = Object.getOwnPropertyDescriptor(window, 'localStorage')
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      get: () => {
+        throw new Error('SecurityError')
+      },
+    })
+    try {
+      // No IndexedDB either: both adapters are gone, so the write must report
+      // failure with an 'unavailable' status instead of promising a legacy
+      // fallback that never wrote anything.
+      vi.stubGlobal('indexedDB', undefined)
+      const result = await persistCanonicalEnvelope(envelope())
+      expect(result.ok).toBe(false)
+      expect(result.verified).toBe(false)
+      expect(getCanonicalStorageStatus().mode).toBe('unavailable')
+    } finally {
+      vi.unstubAllGlobals()
+      if (blocked) Object.defineProperty(window, 'localStorage', blocked)
+      else delete (window as { localStorage?: Storage }).localStorage
     }
   })
 

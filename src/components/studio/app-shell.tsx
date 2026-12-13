@@ -28,6 +28,7 @@ import {
 } from '@/lib/studio/hydration-guard'
 import { QuarantineBanner } from './views/quarantine-banner'
 import { RecoveryBanner } from './views/recovery-banner'
+import { StorageStatusBanner } from './views/storage-status-banner'
 import { OnboardingGate } from './views/onboarding-gate'
 import { QuickCaptureGate } from './views/quick-capture-panel'
 import { WorkspaceLockGate } from './views/workspace-lock-gate'
@@ -348,6 +349,8 @@ export const AppShell = () => {
                     the alert is on every view and scrolls with the content rather
                     than overlaying or trapping the workspace. */}
                 <RecoveryAlerts refusal={refusal} />
+                {/* Persistent unsaved-changes banner while canonical writes fail (#1326). */}
+                <StorageStatusBanner />
                 <AutoBackupReminder />
                 <ViewRouter
                   currentView={currentView}

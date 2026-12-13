@@ -65,7 +65,7 @@ describe('RecoveryBanner', () => {
   })
 
   it('reports a clean restore and takes the offer away', async () => {
-    mockRestoreFromRecovery.mockReturnValue({ success: true, snapshotCleared: true })
+    mockRestoreFromRecovery.mockResolvedValue({ success: true, snapshotCleared: true })
     renderBanner()
 
     await clickRestore()
@@ -82,7 +82,7 @@ describe('RecoveryBanner', () => {
     // snapshot, so the offer comes back after a reload and a second restore
     // would replace the library with that older copy. A plain success toast
     // would be a false claim about what is still on disk (GitNexus on #925).
-    mockRestoreFromRecovery.mockReturnValue({ success: true, snapshotCleared: false })
+    mockRestoreFromRecovery.mockResolvedValue({ success: true, snapshotCleared: false })
     renderBanner()
 
     await clickRestore()
@@ -100,7 +100,7 @@ describe('RecoveryBanner', () => {
   })
 
   it('keeps the offer up when the restore fails', async () => {
-    mockRestoreFromRecovery.mockReturnValue({ success: false, error: 'storage is blocked' })
+    mockRestoreFromRecovery.mockResolvedValue({ success: false, error: 'storage is blocked' })
     renderBanner()
 
     await clickRestore()
@@ -109,6 +109,38 @@ describe('RecoveryBanner', () => {
       description: 'storage is blocked',
     })
     expect(screen.getByTestId('recovery-banner')).toBeDefined()
+  })
+
+  it('disables the trigger while a restore is in flight and re-enables after a failure', async () => {
+    let release!: (value: { success: false; error: string }) => void
+    mockRestoreFromRecovery.mockReturnValue(
+      new Promise((resolve) => {
+        release = resolve
+      }),
+    )
+    renderBanner()
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Restore it' }))
+    })
+    // Confirming inside the dialog starts the async restore.
+    const confirmButtons = screen.getAllByRole('button', { name: 'Restore it' })
+    await act(async () => {
+      fireEvent.click(confirmButtons[confirmButtons.length - 1])
+    })
+
+    const triggers = screen.getAllByRole('button', { name: 'Restore it' })
+    expect(triggers[0]?.getAttribute('disabled')).not.toBeNull()
+    // A disabled trigger cannot start a duplicate restore (jsdom suppresses
+    // clicks on disabled buttons).
+    await act(async () => {
+      fireEvent.click(triggers[0] as HTMLButtonElement)
+    })
+    expect(mockRestoreFromRecovery).toHaveBeenCalledTimes(1)
+
+    release({ success: false, error: 'still blocked' })
+    await act(async () => {})
+    expect(screen.getByRole('button', { name: 'Restore it' }).getAttribute('disabled')).toBeNull()
   })
 
   it('hides the offer for the session without touching the snapshot', async () => {

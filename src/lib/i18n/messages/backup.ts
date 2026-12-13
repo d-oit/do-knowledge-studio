@@ -48,6 +48,26 @@ const messages = {
   'backup.appliedBody': (entities: string, claims: string) => `${entities} entities and ${claims} claims applied atomically.`,
   'backup.applyFailed': 'Backup restore failed',
   'backup.close': 'Close backup preview',
+  // Applied-but-no-recovery-copy outcome (#1333): the archive genuinely applied,
+  // so the title must say that AND say the previous library has no safety copy.
+  'backup.appliedNoBackupTitle': 'Backup applied — but no recovery copy was kept',
+  // Screen-reader announcements for the restore outcome (#1333).
+  'backup.announceApplied': (entities: string, claims: string) =>
+    `Backup restored: ${entities} entities and ${claims} claims applied.`,
+  'backup.announceAppliedNoBackup': (entities: string, claims: string) =>
+    `Backup restored ${entities} entities and ${claims} claims, but no recovery copy of the previous library was kept.`,
+  'backup.announceApplyFailed': 'Backup restore failed',
+  // Pre-apply guard (#1333): a replacement whose recovery snapshot is a known
+  // exclusion offers a manual backup before the user commits.
+  'backup.preApplyNoRecoveryCopyTitle': 'No automatic recovery copy would be kept',
+  'backup.preApplyNoRecoveryCopyEncrypted':
+    'This workspace is encrypted, so recovery copies are never kept in this browser. Download a manual backup of the current library first if you may want it back.',
+  'backup.preApplyNoRecoveryCopyTooLarge':
+    'The current library is estimated too large for this browser to keep as a recovery copy. Download a manual backup first if you may want the current library back.',
+  'backup.preApplyNoRecoveryCopyUnserializable':
+    'The current library could not be serialized for a recovery copy. Download a manual backup first if you may want it back.',
+  'backup.preApplyDownloadFirst': 'Download a manual backup first',
+  'backup.preApplyDownloading': 'Building manual backup…',
 } as const
 
 /** Typed `translate` helper bound to the backup message scope. */

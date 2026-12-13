@@ -136,7 +136,7 @@ describe('Studio Store — graph/mindMap/links/tags state', () => {
   })
 
   describe('restoreFromRecovery', () => {
-    it('restores pre-import graph, mindMap, links, and tags from a recovery snapshot', () => {
+    it('restores pre-import graph, mindMap, links, and tags from a recovery snapshot', async () => {
       const graph = makeGraph()
       const mindMap = makeMindMap()
       const links = makeLinks()
@@ -159,7 +159,7 @@ describe('Studio Store — graph/mindMap/links/tags state', () => {
 
       // Reset state, then restore from the recovery snapshot
       resetStore()
-      const result = restoreFromRecovery()
+      const result = await restoreFromRecovery()
 
       expect(result.success).toBe(true)
       const state = useStudioStore.getState()
@@ -169,8 +169,8 @@ describe('Studio Store — graph/mindMap/links/tags state', () => {
       expect(state.tags).toEqual(tags)
     })
 
-    it('returns error when no recovery snapshot exists', () => {
-      const result = restoreFromRecovery()
+    it('returns error when no recovery snapshot exists', async () => {
+      const result = await restoreFromRecovery()
       expect(result.success).toBe(false)
     })
   })
