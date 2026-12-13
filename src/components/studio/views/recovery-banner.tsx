@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { History, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAnnouncer } from '@/lib/a11y/announcer'
@@ -50,28 +50,39 @@ export const RecoveryBanner = ({ summary }: { summary: RecoverySnapshotSummary }
   const announce = useAnnouncer()
   const [hidden, setHidden] = useState(false)
   const [showConfirm, setShowConfirm] = useState(false)
+  const [restoring, setRestoring] = useState(false)
+  /** Re-entry guard: two clicks in one task would both read stale state. */
+  const restoreInFlight = useRef(false)
 
-  const handleRestoreConfirm = useCallback(() => {
+  const handleRestoreConfirm = useCallback(async () => {
+    if (restoreInFlight.current) return
+    restoreInFlight.current = true
+    setRestoring(true)
     setShowConfirm(false)
-    const result = restoreFromRecovery()
-    if (result.success) {
-      if (result.snapshotCleared) {
-        announce(t('announce.restoreSucceeded'))
-        toast.success(t('announce.restoreSucceeded'))
+    try {
+      const result = await restoreFromRecovery()
+      if (result.success) {
+        if (result.snapshotCleared) {
+          announce(t('announce.restoreSucceeded'))
+          toast.success(t('announce.restoreSucceeded'))
+        } else {
+          // The swap landed but storage kept the snapshot, so the offer returns
+          // after a reload and a second restore would replace the library with
+          // that older copy. Reporting a plain success here is exactly the false
+          // claim the typed result exists to prevent (GitNexus on PR #925).
+          announce(t('announce.restoreSucceededSnapshotKept'))
+          toast.warning(t('announce.restoreSucceededSnapshotKept'), {
+            description: t('announce.restoreSnapshotKeptHint'),
+          })
+        }
+        setHidden(true)
       } else {
-        // The swap landed but storage kept the snapshot, so the offer returns
-        // after a reload and a second restore would replace the library with
-        // that older copy. Reporting a plain success here is exactly the false
-        // claim the typed result exists to prevent (GitNexus on PR #925).
-        announce(t('announce.restoreSucceededSnapshotKept'))
-        toast.warning(t('announce.restoreSucceededSnapshotKept'), {
-          description: t('announce.restoreSnapshotKeptHint'),
-        })
+        announce(t('announce.restoreFailed'))
+        toast.error(t('announce.restoreFailed'), { description: result.error })
       }
-      setHidden(true)
-    } else {
-      announce(t('announce.restoreFailed'))
-      toast.error(t('announce.restoreFailed'), { description: result.error })
+    } finally {
+      restoreInFlight.current = false
+      setRestoring(false)
     }
   }, [announce])
 
@@ -134,6 +145,8 @@ export const RecoveryBanner = ({ summary }: { summary: RecoverySnapshotSummary }
           <button
             type="button"
             onClick={() => { setShowConfirm(true) }}
+            disabled={restoring}
+            aria-busy={restoring}
             className={ACTION_CLASS}
           >
             {t('announce.restoreAction')}

@@ -4,7 +4,8 @@
  * Zustand remains the in-memory UI store. This module supplies the
  * `PersistStorage` adapter that keeps the large `{ state, version }` envelope in
  * IndexedDB via structured clone, plus a small localStorage metadata envelope
- * for boot diagnostics and schema-version checks.
+ * for boot diagnostics and schema-version checks. The write path, per-write
+ * results, and record utilities live in `canonical-storage-write.ts`.
  *
  * The legacy localStorage envelope is moved once, atomically:
  *   1. read and parse the legacy envelope;
@@ -26,9 +27,8 @@
  * plaintext. A wrong key, a tampered envelope, or an unsupported version throws,
  * which is what routes the refusal through the store's fail-closed path.
  */
-import type { PersistStorage, StateStorage, StorageValue } from 'zustand/middleware'
+import type { PersistStorage, StorageValue } from 'zustand/middleware'
 import { STUDIO_STORAGE_KEY } from './hydration'
-import { getGuardedStorage, isSyncBlocked } from './hydration-guard'
 import {
   CANONICAL_DB_NAME,
   CANONICAL_OBJECT_STORE,
@@ -36,134 +36,59 @@ import {
   deleteCanonicalDatabase,
   deleteIndexedEnvelope,
   readIndexedRawRecord,
-  writeIndexedRawRecord,
 } from './canonical-storage-idb'
-import {
-  AtRestWriteBlockedError,
-  decodeCanonicalRecord,
-  encodeCanonicalRecord,
-  sameJson,
-  verifyCanonicalRecord,
-} from './canonical-storage-at-rest'
+import { decodeCanonicalRecord } from './canonical-storage-at-rest'
 import {
   CANONICAL_META_FORMAT_VERSION,
   CANONICAL_META_KEY,
   getSafeLocalStorage,
   readMetadata,
-  writeMetadata,
 } from './canonical-storage-meta'
 import {
   CANONICAL_MIGRATION_BACKUP_KEY,
   migrateLegacyEnvelope,
   parseLegacyEnvelope,
-  removeLegacyAfterVerifiedWrite,
 } from './canonical-storage-legacy'
-import { isAtRestEnvelope } from './at-rest-crypto'
 import { hasAtRestSessionKey, isAtRestEncryptionEnabled } from './at-rest-session'
 import { quarantinePayload } from './hydration-quarantine'
 import { logger } from '@/lib/logging/logger'
+import { setStatus } from './canonical-storage-status'
+import {
+  cacheRawEnvelope,
+  enqueueCanonicalWrite,
+  readLegacyRaw,
+  resetCanonicalWriteRoutingForTests,
+  resetLockedWriteWarning,
+  setLegacyPreferred,
+} from './canonical-storage-write'
 
 export { CANONICAL_DB_NAME, CANONICAL_OBJECT_STORE, CANONICAL_RECORD_KEY }
 export { CANONICAL_META_KEY, CANONICAL_MIGRATION_BACKUP_KEY, CANONICAL_META_FORMAT_VERSION }
+export { getCanonicalStorageStatus, subscribeToCanonicalStorageStatus } from './canonical-storage-status'
+export type { CanonicalStorageMode, CanonicalStorageStatus } from './canonical-storage-status'
 export type { CanonicalMetadata } from './canonical-storage-meta'
+export {
+  deleteCanonicalRecord,
+  getCanonicalRawEnvelope,
+  hasCanonicalStoredEnvelope,
+  persistCanonicalEnvelope,
+  readCanonicalEnvelope,
+  readCanonicalPersistedEnvelope,
+  retryCanonicalPersist,
+  whenCanonicalWriteSettles,
+  writeCanonicalPlaintextRecord,
+} from './canonical-storage-write'
+export type { CanonicalWriteResult } from './canonical-storage-write'
 
 /** Subsystem tag for canonical-storage logs. */
 const log = logger.child({ area: 'store' })
-
-/** Where the current session's canonical writes are going. */
-export type CanonicalStorageMode =
-  | 'indexeddb'
-  | 'legacy-fallback'
-  | 'unavailable'
-  | 'write-failed'
-  | 'locked'
-
-/** Snapshot of the adapter's last known mode and failure reason. */
-export interface CanonicalStorageStatus {
-  mode: CanonicalStorageMode
-  reason: string | null
-}
-
-let cachedRaw: string | null = null
-let hasCachedEnvelope = false
-let mode: CanonicalStorageMode = 'unavailable'
-let failureReason: string | null = null
-/**
- * Sticky legacy routing for a session where IndexedDB is unavailable or a
- * migration failed. A version-mismatch read is NOT sticky: zustand's migration
- * path runs next and its successful write must move the envelope to IDB.
- */
-let preferLegacy = false
-/**
- * Log the locked-workspace write refusal once per lock, not once per keystroke.
- * Reset when a write succeeds, which can only happen with a key installed.
- */
-let lockedWriteWarned = false
-const statusListeners = new Set<() => void>()
-
-/** The most recent read/migration outcome, for diagnostics and tests. */
-export const getCanonicalStorageStatus = (): CanonicalStorageStatus => ({
-  mode,
-  reason: failureReason,
-})
-
-/** Subscribes to canonical-storage mode changes; returns an unsubscribe. */
-export const subscribeToCanonicalStorageStatus = (listener: () => void): (() => void) => {
-  statusListeners.add(listener)
-  return () => {
-    statusListeners.delete(listener)
-  }
-}
-
-const setStatus = (nextMode: CanonicalStorageMode, reason: string | null = null): void => {
-  mode = nextMode
-  failureReason = reason
-  for (const listener of statusListeners) {
-    try {
-      listener()
-    } catch (error) {
-      log.error('Canonical storage status listener failed', { error })
-    }
-  }
-}
-
-/** Read the legacy Zustand envelope verbatim. */
-const readLegacyRaw = (): string | null => {
-  const storage = getSafeLocalStorage()
-  if (storage === null) return null
-  // A read failure is deliberately propagated: zustand turns it into the
-  // store's fail-closed refusal path instead of treating blocked storage as a
-  // first run that is safe to overwrite.
-  return storage.getItem(STUDIO_STORAGE_KEY)
-}
-
-/** Persist writes to the legacy key through the fail-closed guard. */
-const legacyStorage = (): StateStorage | null => {
-  try {
-    return getGuardedStorage()
-  } catch {
-    return null
-  }
-}
-
-/**
- * Cache raw bytes for the synchronous quarantine path.
- *
- * A refused record has no value but DOES have bytes worth preserving — the
- * refusal path reads them back to quarantine them. Dropping `raw` whenever the
- * value is null would silently lose the only copy this page could offer.
- */
-const cache = (value: StorageValue<unknown> | null, raw: string | null): void => {
-  hasCachedEnvelope = value !== null
-  cachedRaw = raw ?? (value === null ? null : JSON.stringify(value))
-}
 
 /** Run the legacy migration with this module's routing hooks. */
 const runLegacyMigration = (raw: string): Promise<StorageValue<unknown> | null> =>
   migrateLegacyEnvelope(raw, {
     onStatus: (nextMode, reason = null) => setStatus(nextMode, reason),
     onLegacyFallback: () => {
-      preferLegacy = true
+      setLegacyPreferred(true)
     },
   })
 
@@ -171,10 +96,10 @@ const runLegacyMigration = (raw: string): Promise<StorageValue<unknown> | null> 
  * Canonical Zustand storage adapter.
  *
  * `getItem` is async; zustand's persist middleware supports promise-returning
- * storage. `setItem` deliberately catches and reports failures instead of
- * rejecting an unobserved promise: IndexedDB transactions are atomic, so the
- * previous record remains the last good corpus and is never overwritten by a
- * partial write.
+ * storage. `setItem` deliberately reports failures through the write path's
+ * status and per-write result instead of rejecting an unobserved promise:
+ * IndexedDB transactions are atomic, so the previous record remains the last
+ * good corpus and is never overwritten by a partial write.
  */
 export const canonicalStudioStorage: PersistStorage<unknown> = {
   getItem: async (name: string): Promise<StorageValue<unknown> | null> => {
@@ -189,8 +114,8 @@ export const canonicalStudioStorage: PersistStorage<unknown> = {
     // setItem guard below; nothing here may touch the encrypted record.
     const encrypted = isAtRestEncryptionEnabled()
     if (encrypted && !hasAtRestSessionKey()) {
-      lockedWriteWarned = false
-      cache(null, null)
+      resetLockedWriteWarning()
+      cacheRawEnvelope(null, null)
       setStatus('locked', 'the encrypted workspace is locked')
       return null
     }
@@ -209,7 +134,7 @@ export const canonicalStudioStorage: PersistStorage<unknown> = {
       // condition, not a fresh install. Let zustand surface the read failure so
       // the store blocks writes and the UI reports the refusal.
       if (metadata !== null) throw error
-      preferLegacy = true
+      setLegacyPreferred(true)
       log.warn('IndexedDB is unavailable; using the legacy studio store', { error })
     }
 
@@ -221,13 +146,13 @@ export const canonicalStudioStorage: PersistStorage<unknown> = {
         // Preserving the refusal here matters: the store's own refusal path runs
         // after this throws, and it needs a copy whose bytes are ciphertext, not
         // a decrypted corpus (ADR 048 §5).
-        cache(null, outcome.quarantineRaw)
+        cacheRawEnvelope(null, outcome.quarantineRaw)
         if (outcome.quarantineRaw !== null) {
           quarantinePayload(outcome.message, outcome.quarantineRaw)
         }
         throw new Error(outcome.message)
       }
-      cache(outcome.value, outcome.quarantineRaw)
+      cacheRawEnvelope(outcome.value, outcome.quarantineRaw)
       setStatus('indexeddb')
       return outcome.value
     }
@@ -235,7 +160,7 @@ export const canonicalStudioStorage: PersistStorage<unknown> = {
     if (encrypted) {
       // A genuinely empty encrypted workspace: no record to decrypt. Not a
       // refusal (there is nothing to protect) and never a plaintext fallback.
-      cache(null, null)
+      cacheRawEnvelope(null, null)
       setStatus('indexeddb')
       return null
     }
@@ -243,23 +168,23 @@ export const canonicalStudioStorage: PersistStorage<unknown> = {
     if (legacyRaw !== null) {
       const migrated = await runLegacyMigration(legacyRaw)
       if (migrated !== null) {
-        cache(migrated, legacyRaw)
+        cacheRawEnvelope(migrated, legacyRaw)
         return migrated
       }
       try {
         const parsed = parseLegacyEnvelope(legacyRaw)
-        cache(parsed, legacyRaw)
+        cacheRawEnvelope(parsed, legacyRaw)
         setStatus('legacy-fallback', 'legacy envelope left in localStorage')
         return parsed
       } catch (error) {
         // Mirror createJSONStorage's behavior: unreadable bytes reject the
         // hydration chain, which the store records as a fail-closed refusal.
-        cache(null, legacyRaw)
+        cacheRawEnvelope(null, legacyRaw)
         throw error
       }
     }
 
-    cache(null, null)
+    cacheRawEnvelope(null, null)
     setStatus(
       typeof indexedDB === 'undefined' ? 'legacy-fallback' : 'indexeddb',
       typeof indexedDB === 'undefined' ? 'IndexedDB unavailable; using localStorage' : null,
@@ -268,83 +193,11 @@ export const canonicalStudioStorage: PersistStorage<unknown> = {
   },
 
   setItem: async (_name: string, value: StorageValue<unknown>): Promise<void> => {
-    if (isSyncBlocked()) {
-      log.warn(
-        'Studio is not saving: your stored library could not be loaded, so the ' +
-          'temporary workspace is left in memory only.',
-      )
-      return
-    }
-
-    const encrypted = isAtRestEncryptionEnabled()
-    if (encrypted && !hasAtRestSessionKey()) {
-      if (!lockedWriteWarned) {
-        log.warn(
-          'Studio is not saving: the encrypted workspace is locked, so this ' +
-            'session holds no key. Unlock it to save changes; the encrypted ' +
-            'library on disk is untouched.',
-        )
-        lockedWriteWarned = true
-      }
-      setStatus('locked', 'the encrypted workspace is locked')
-      return
-    }
-
-    const legacy = encrypted ? null : legacyStorage()
-    const legacyRaw = JSON.stringify(value)
-
-    if (typeof indexedDB !== 'undefined' && !preferLegacy) {
-      try {
-        const record = await encodeCanonicalRecord(value)
-        await writeIndexedRawRecord(record)
-        // Read back and verify BEFORE removing any plaintext copy. A migration
-        // whose ciphertext cannot be decrypted is not a migration.
-        const readBack = await readIndexedRawRecord()
-        if (!(await verifyCanonicalRecord(value, readBack))) {
-          throw new Error('IndexedDB read-back did not match the written record')
-        }
-        writeMetadata(value)
-        removeLegacyAfterVerifiedWrite()
-        cache(value, isAtRestEnvelope(record) ? JSON.stringify(record) : legacyRaw)
-        lockedWriteWarned = false
-        setStatus('indexeddb')
-        return
-      } catch (error) {
-        if (error instanceof AtRestWriteBlockedError) {
-          log.warn('Studio is not saving: the encrypted workspace is locked')
-          setStatus('locked', error.message)
-          return
-        }
-        log.error('Failed to write the canonical studio envelope to IndexedDB', { error })
-        preferLegacy = true
-        setStatus('write-failed', error instanceof Error ? error.message : 'IndexedDB write failed')
-        // Do not fall through to localStorage when IndexedDB was the canonical
-        // store: the old IDB record is still the last good corpus, and a
-        // localStorage copy would silently win on a later fallback read. The
-        // same holds for an encrypted workspace, where a plaintext fallback
-        // would defeat the setting outright.
-        return
-      }
-    }
-
-    if (encrypted) {
-      setStatus(
-        'write-failed',
-        'IndexedDB is unavailable, and an encrypted workspace will not fall back to plaintext',
-      )
-      return
-    }
-
-    try {
-      if (legacy !== null) {
-        legacy.setItem(STUDIO_STORAGE_KEY, legacyRaw)
-      }
-      cache(value, legacyRaw)
-      setStatus('legacy-fallback')
-    } catch (error) {
-      log.error('Failed to write the legacy studio envelope', { error })
-      setStatus('write-failed', error instanceof Error ? error.message : 'localStorage write failed')
-    }
+    // The result is deliberately dropped here: zustand never observes this
+    // promise, and an unobserved rejection would be a crash-in-waiting.
+    // Failures surface through the storage status and the per-write result API,
+    // which restore verification and the retry banner consume (#1326, #1327).
+    await enqueueCanonicalWrite(value)
   },
 
   removeItem: async (name: string): Promise<void> => {
@@ -361,70 +214,14 @@ export const canonicalStudioStorage: PersistStorage<unknown> = {
     } catch (error) {
       log.warn('Failed to remove legacy studio storage keys', { error })
     }
-    cache(null, null)
+    cacheRawEnvelope(null, null)
     setStatus('indexeddb')
   },
-}
-
-/** Last-read canonical envelope bytes, for quarantine without a second read. */
-export const getCanonicalRawEnvelope = (): string | null => cachedRaw
-
-/** Whether hydration read a canonical or legacy envelope for this page. */
-export const hasCanonicalStoredEnvelope = (): boolean => hasCachedEnvelope
-
-/** Read and decode the canonical envelope (tests, diagnostics, migrations). */
-export const readCanonicalEnvelope = async (): Promise<StorageValue<unknown> | null> => {
-  try {
-    const record = await readIndexedRawRecord()
-    if (record === null) return null
-    const outcome = await decodeCanonicalRecord(record)
-    if (!outcome.ok) {
-      log.warn('Failed to read the canonical envelope directly', {
-        reason: outcome.failure,
-      })
-      return null
-    }
-    return outcome.value
-  } catch (error) {
-    log.warn('Failed to read the canonical envelope directly', { error })
-    return null
-  }
-}
-
-/**
- * Writes a PLAINTEXT canonical record and verifies the read-back.
- *
- * Used only by the disable-encryption migration, which must land the readable
- * copy before clearing the flag, and by the enable rollback, which must put the
- * readable corpus back when encryption could not be verified. It deliberately
- * ignores the session key; no other caller may use it.
- */
-export const writeCanonicalPlaintextRecord = async (
-  value: StorageValue<unknown>,
-): Promise<void> => {
-  await writeIndexedRawRecord(value, true)
-  const readBack = await readIndexedRawRecord()
-  if (!sameJson(readBack, value)) {
-    throw new Error('IndexedDB read-back did not match the plaintext record')
-  }
-}
-
-/**
- * Removes the canonical record without touching metadata (migration rollback).
- *
- * A removed record is not a backup: callers hold the value in memory and write
- * it back before reporting a failure to the user.
- */
-export const deleteCanonicalRecord = async (): Promise<void> => {
-  await deleteIndexedEnvelope()
 }
 
 /** Delete the canonical database and clear adapter state (tests only). */
 export const resetCanonicalStorageForTests = async (): Promise<void> => {
   await deleteCanonicalDatabase()
-  cachedRaw = null
-  hasCachedEnvelope = false
-  preferLegacy = false
-  lockedWriteWarned = false
+  resetCanonicalWriteRoutingForTests()
   setStatus('unavailable')
 }
