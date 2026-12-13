@@ -474,7 +474,11 @@ test.describe('At-rest encryption durability', () => {
       const dialog = restored.getByRole('dialog');
       await expect(dialog).toContainText('Restore preview', { timeout: 60_000 });
       await dialog.getByRole('button', { name: 'Replace library' }).click();
-      await expect(restored.getByText('Backup restored')).toBeVisible({ timeout: 60_000 });
+      // The announce live region and the success toast share the phrase;
+      // assert the toast itself.
+      await expect(
+        restored.locator('[data-sonner-toast]').getByText('Backup restored'),
+      ).toBeVisible({ timeout: 60_000 });
 
       // The restored corpus is the source corpus, readable on the new profile.
       await expect

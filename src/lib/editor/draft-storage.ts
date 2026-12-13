@@ -8,6 +8,19 @@ const log = logger.child({ area: 'editor' })
 /** localStorage key prefix for draft records. */
 const DRAFT_KEY_PREFIX = 'draft:'
 
+/**
+ * Explicit outcome of a draft write attempt.
+ *
+ * Draft persistence has states the editor UI must report honestly (#1336): a
+ * written draft is recoverable, a skipped write under at-rest encryption is
+ * deliberate, and a failed write (quota, validation) must surface as an error
+ * instead of pretending the draft was saved.
+ */
+export type DraftSaveResult =
+  | { status: 'written' }
+  | { status: 'skipped-encrypted' }
+  | { status: 'error' }
+
 /** Build the full localStorage key for a draft ID. */
 function getDraftKey(id: string): string {
   return `${DRAFT_KEY_PREFIX}${id}`
@@ -19,20 +32,22 @@ function getDraftKey(id: string): string {
  * Drafts are a synchronous localStorage surface holding raw entity text, so
  * while the workspace is encrypted they are not written at all (ADR 048 §5).
  * The in-editor draft still works; only crash recovery across a reload is
- * unavailable, which the settings copy states.
+ * unavailable, which the settings copy states. Never throws: the caller
+ * reports the returned result.
  */
-export function saveDraft(draft: EditorDraft): void {
+export function saveDraft(draft: EditorDraft): DraftSaveResult {
   if (isAtRestEncryptionEnabled()) {
     log.warn('Editor drafts are not persisted while the workspace is encrypted')
-    return
+    return { status: 'skipped-encrypted' }
   }
   try {
     const parsed = EditorDraftSchema.parse(draft)
     localStorage.setItem(getDraftKey(parsed.id), JSON.stringify(parsed))
+    return { status: 'written' }
   } catch (error) {
-    // Storage quota exceeded or validation failure — caller handles via error return
+    // Storage quota exceeded or validation failure — reported via the result
     log.error('Failed to save draft', { error })
-    throw error
+    return { status: 'error' }
   }
 }
 

@@ -26,6 +26,8 @@
  *   stale for months before Plans 222 and 226 backfilled it);
  * - each register row's status agrees with the ADR's own status line, so the
  *   index cannot call a record "Proposed" after it was accepted;
+ * - PRODUCT.md's "## Feature status" bullets agree with the ADR records they
+ *   cite, so a shipped feature cannot be documented as a prototype (Plan 236);
  * - every plan file the INDEX names exists (a row pointing at a deleted plan
  *   reads as delivered work);
  * - the dks CLI commands documented in `packages/dks-cli/README.md` match
@@ -44,6 +46,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { basename, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { readTextFile } from './lib/read-text.mjs'
+import { checkAdrAndPlanConsistency } from './lib/adr-consistency.mjs'
 
 // Resolve repository-relative literals from this script's location, not the
 // caller's working directory.
@@ -66,19 +69,6 @@ const resolveDocPath = (repoRelative, allowPattern) => {
   if (!isWithin(REPO_ROOT, resolved)) return null
   if (resolved !== AGENTS_FILE && !isWithin(DOCS_ROOT, resolved)) return null
   return resolved
-}
-
-// ADR register rows are index-derived too, so they get the same treatment as
-// lesson links: shape first, then containment, then a read through the one
-// reviewed reader (`readTextFile` documents why a bare fs call cannot pass
-// security/detect-non-literal-fs-filename even after validation).
-const ADR_DIR_ROOT = resolve(REPO_ROOT, 'plans/ADRs')
-const ADR_INDEX_PATH_PATTERN = /^plans\/ADRs\/\d{2,3}-[A-Za-z0-9][A-Za-z0-9_.-]*\.md$/
-const resolveAdrPath = (repoRelative) => {
-  if (typeof repoRelative !== 'string' || repoRelative.includes('\0')) return null
-  if (!ADR_INDEX_PATH_PATTERN.test(repoRelative)) return null
-  const resolved = resolve(REPO_ROOT, repoRelative)
-  return isWithin(ADR_DIR_ROOT, resolved) ? resolved : null
 }
 
 /** Directory entries by name, so symlinked files can be refused before a read. */
@@ -420,93 +410,10 @@ for (const skill of skillDirs) {
   }
 }
 
-// --- ADR register consistency ---------------------------------------------------
-// A decision record nobody can find is not a decision record. The register is two
-// hand-maintained tables split at the 2026-07-25 reconciliation, and both drift the
-// moment an ADR is written and the table is not touched — Plan 222 found 041–057
-// missing and Plan 226 found 029–038 plus the whole pre-reconciliation era. Every
-// record on disk therefore needs a row; there is no floor to hide behind.
-const ADR_REGISTER_HEADINGS = [
-  '## ADRs before the 2026-07-25 reconciliation',
-  '## ADRs recorded since the 2026-07-25 reconciliation',
-]
-// Two-digit numbers are accepted because ADR 06 predates the three-digit scheme
-// and coexists with ADR 006; the row number is normalised before comparison.
-const ADR_ROW_PATTERN = /^\|\s*(\d{2,3})\s*\|.*\|\s*([^|]+?)\s*\|\s*(plans\/ADRs\/[^|\s]+\.md)\s*\|$/
-// Records use three header styles (`**Status**: X`, `- Status: X`, and a
-// `## Status` section), so all three are read; only the leading word is compared,
-// because the prose after it legitimately differs between a one-line index row
-// and the record.
-const adrStatusLine = (text) =>
-  text.match(/^\*\*Status\*\*:\s*(.+)$/m)?.[1] ??
-  text.match(/^-\s*Status:\s*(.+)$/m)?.[1] ??
-  text.match(/^## Status\s*\n+(.+)$/m)?.[1] ??
-  null
-const statusWord = (value) => value.replace(/[*`]/g, '').match(/^[A-Za-z]+/)?.[0].toLowerCase() ?? ''
-const planIndex = readFileSync('plans/INDEX.md', 'utf8')
-const adrFiles = readdirSync('plans/ADRs', { withFileTypes: true })
-  .filter((entry) => entry.isFile() && !entry.isSymbolicLink())
-  .map((entry) => entry.name)
-  .filter((file) => /^\d+-[^/]+\.md$/.test(file))
-const adrNumber = (file) => String(Number.parseInt(file, 10)).padStart(3, '0')
-const registered = new Set()
-for (const heading of ADR_REGISTER_HEADINGS) {
-  const registerStart = planIndex.indexOf(heading)
-  if (registerStart === -1) {
-    fail(`plans/INDEX.md is missing the ADR register heading: ${heading}`)
-    continue
-  }
-  const registerEnd = planIndex.indexOf('\n## ', registerStart + heading.length)
-  const register = planIndex.slice(registerStart, registerEnd === -1 ? undefined : registerEnd)
-  for (const line of register.split('\n')) {
-    const row = line.match(ADR_ROW_PATTERN)
-    if (row === null) continue
-    const [, number, status, path] = row
-    const file = path.slice('plans/ADRs/'.length)
-    if (!adrFiles.includes(file)) {
-      fail(`plans/INDEX.md ADR register points at a missing file: ${path}`)
-      continue
-    }
-    if (registered.has(file)) fail(`plans/INDEX.md registers ${path} twice`)
-    registered.add(file)
-    const normalised = String(Number(number)).padStart(3, '0')
-    if (normalised !== adrNumber(file)) {
-      fail(`plans/INDEX.md registers ADR ${number} against a different-numbered file: ${path}`)
-      continue
-    }
-    const resolvedAdr = resolveAdrPath(path)
-    const ownStatus = resolvedAdr === null ? null : adrStatusLine(await readTextFile(resolvedAdr))
-    if (resolvedAdr === null) {
-      fail(`plans/INDEX.md ADR register has a malformed or escaping path: ${path}`)
-    } else if (ownStatus === null) {
-      fail(`plans/ADRs/${file} has no "**Status**:" or "- Status:" line`)
-    } else if (statusWord(ownStatus) !== statusWord(status)) {
-      fail(
-        `plans/INDEX.md calls ADR ${number} "${statusWord(status)}" but the record says "${statusWord(ownStatus)}"`,
-      )
-    }
-  }
-}
-for (const file of adrFiles) {
-  if (!registered.has(file)) fail(`plans/ADRs/${file} has no row in the plans/INDEX.md ADR register`)
-}
-
-// --- Plan file references -------------------------------------------------------
-// The index names a plan file for every landed row; a row pointing at a deleted
-// or renamed plan reads as delivered work nobody can inspect. Both forms count:
-// `plans/NNN-slug.md` in table cells and prose, and `NNN-slug.md` as a link
-// target written relative to `plans/`.
-const planFiles = new Set(readdirSync('plans').filter((file) => file.endsWith('.md')))
-for (const match of planIndex.matchAll(/plans\/(\d+-[A-Za-z0-9._-]+\.md)/g)) {
-  if (!planFiles.has(match[1])) {
-    fail(`plans/INDEX.md references a missing plan file: plans/${match[1]}`)
-  }
-}
-for (const match of planIndex.matchAll(/\]\((\d+-[A-Za-z0-9._-]+\.md)\)/g)) {
-  if (!planFiles.has(match[1])) {
-    fail(`plans/INDEX.md links to a missing plan file: ${match[1]}`)
-  }
-}
+// ADR register, plan-file references, and PRODUCT.md feature-status checks
+// live in scripts/lib/adr-consistency.mjs (shared validation + the one
+// reviewed dynamic reader).
+await checkAdrAndPlanConsistency({ fail })
 
 if (process.exitCode !== 1) {
   console.log('✓ Public documentation consistency checks passed')

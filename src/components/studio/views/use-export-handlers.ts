@@ -12,16 +12,8 @@ import { buildExportSummary, exportLibraryJson } from './export-library-json'
 import { useAnnouncer } from '@/lib/a11y/announcer'
 import { translate as announceT } from '@/lib/i18n/messages/announce'
 import { translate as exportT } from '@/lib/i18n/messages/export'
-import type { RecoveryPersistFailure } from '@/lib/studio/recovery-helpers'
 import { isNonJsonPick, stagePickedNonJsonFiles } from './import-staging'
-
-/** Refused-backup copy per reason, read from the export message scope. */
-const NO_BACKUP_COPY: Record<RecoveryPersistFailure, string> = {
-  'too-large': exportT('export.import.noBackupTooLarge'),
-  unserializable: exportT('export.import.noBackupUnserializable'),
-  'storage-unavailable': exportT('export.import.noBackupStorageUnavailable'),
-  encrypted: exportT('export.import.noBackupEncrypted'),
-}
+import { announceImportOutcome } from './import-outcome-feedback'
 
 
 /**
@@ -311,47 +303,24 @@ export const useExportHandlers = ({
       importPreview.claims,
       { graph: importPreview.graph, mindMap: importPreview.mindMap, links: importPreview.links, tags: importPreview.tags },
     )
-    if (result.success) {
-      // An import silently replaces the entire library, so the count is the
-      // only way a screen reader user can confirm the scale of the change.
-      announce(
-        announceT(
-          'announce.importSucceeded',
-          String(importPreview.entityCount),
-          importPreview.entityCount === 1 ? 'entity' : 'entities',
-          String(importPreview.claimCount),
-          importPreview.claimCount === 1 ? 'claim' : 'claims',
-        ),
-      )
-      const summary = buildExportSummary({
+    // The shared outcome handler (#1333) keeps the announce + toast pair for
+    // success, applied-without-backup, and failure identical across both
+    // import surfaces.
+    announceImportOutcome({
+      flow: 'import',
+      outcome: result,
+      entityCount: importPreview.entityCount,
+      claimCount: importPreview.claimCount,
+      successSummary: buildExportSummary({
         entities: importPreview.entities,
         claims: importPreview.claims,
         graph: importPreview.graph,
         mindMap: importPreview.mindMap,
         links: importPreview.links,
         tags: importPreview.tags,
-      })
-      // The import succeeded either way, but a missing backup changes what that
-      // success means: there is no way back to the corpus that was replaced.
-      // The same green toast in both cases would be a false claim.
-      if (result.backupPersisted === false) {
-        toast.warning(exportT('export.import.noBackupTitle'), {
-          // A map keyed by the reason, not a ternary chain: the copy lives in the
-          // message scope (#i18n rule) and an unknown reason falls back to the
-          // storage refusal, which is what a refused write means.
-          description: NO_BACKUP_COPY[result.backupFailure ?? 'storage-unavailable'],
-        })
-      } else {
-        toast.success(exportT('export.import.successTitle'), {
-          description: exportT('export.import.successBody', summary),
-        })
-      }
-    } else {
-      // The failed path is the one that must never be silent: the library
-      // looked replaced for a moment before rolling back.
-      announce(announceT('announce.importFailed'))
-      toast.error(exportT('export.import.failedTitle'), { description: result.error })
-    }
+      }),
+      announce,
+    })
     setImportPreview(null)
   }
 

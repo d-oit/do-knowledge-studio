@@ -20,6 +20,7 @@ import { EditorTemplatePicker } from './editor-template-picker'
 import { useEditorAliases, useEditorProperties, useTemplateApplier } from './use-editor-draft-fields'
 import { useEditorCommit } from './use-editor-commit'
 import { removeDraft } from '@/lib/editor'
+import { useEditorDraft } from '../use-editor-draft'
 
 import {
   EditorMentionPicker,
@@ -27,7 +28,6 @@ import {
 } from './editor-mention-picker'
 import { useMentionAutocomplete } from './use-mention-autocomplete'
 import {
-  useEditorDraft,
   useEditorKeyboardShortcuts,
   EditorModeSelector,
   EditorStatusBar,
@@ -45,9 +45,9 @@ export const EditorView = () => {
   const pendingEntityName = useStudioStore((s) => s.pendingEntityName)
   const clearPendingEntityName = useStudioStore((s) => s.clearPendingEntityName)
   const commitEntities = useStudioStore((s) => s.commitEntities)
+  const startEdit = useStudioStore((s) => s.startEdit)
   const announce = useAnnouncer()
   const finishEditing = useStudioStore((s) => s.finishEditing)
-  const navigateToView = useStudioStore((s) => s.navigateToView)
   const claims = useStudioStore((s) => s.claims)
   const addClaim = useStudioStore((s) => s.addClaim)
   const addClaims = useStudioStore((s) => s.addClaims)
@@ -92,7 +92,7 @@ export const EditorView = () => {
   // Caret position driving the mention trigger (updated on change/click/keys).
   const [caret, setCaret] = useState(0)
 
-  const { draftStatus, draftIdRef } = useEditorDraft({
+  const { draftStatus, forgetDraft } = useEditorDraft({
     editing,
     name,
     content,
@@ -111,6 +111,9 @@ export const EditorView = () => {
     setAliases,
     setProperties,
   })
+  // A create adopts its committed id: the editor binds to the new entity
+  // instead of navigating away, so a second save updates rather than
+  // duplicates (#1335).
   const { handleSave, renameOffer, confirmRenameOffer, declineRenameOffer } = useEditorCommit({
     editing,
     entities,
@@ -124,9 +127,8 @@ export const EditorView = () => {
     properties,
     setContent,
     commitEntities,
-    finishEditing,
-    navigateToView,
-    draftIdRef,
+    adoptCommittedEntity: startEdit,
+    forgetDraft,
     announce,
   })
 
@@ -168,6 +170,7 @@ export const EditorView = () => {
       editing.description !== description ||
       (editing.sourceUrl || '') !== sourceUrl ||
       JSON.stringify(editing.tags) !== JSON.stringify(tags) ||
+      JSON.stringify(editing.aliases ?? []) !== JSON.stringify(aliases) ||
       JSON.stringify(editing.properties ?? {}) !== JSON.stringify(properties)
     : name.trim() !== '' || content.trim() !== ''
 
@@ -220,7 +223,10 @@ export const EditorView = () => {
   }, [content])
 
   const discardDraft = () => {
-    if (draftIdRef.current) removeDraft(draftIdRef.current)
+    // Invalidate the draft id first: the outgoing editor instance's flush
+    // must not resurrect the discarded draft (#1336).
+    const forgottenId = forgetDraft()
+    if (forgottenId) removeDraft(forgottenId)
     finishEditing()
     setShowDiscardConfirm(false)
   }

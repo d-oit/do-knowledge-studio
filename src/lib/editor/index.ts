@@ -3,3 +3,4 @@ export type { MarkdownRange, MarkdownSelection, MarkdownCommandResult, MarkdownC
 export { EditorDraftSchema, CURRENT_DRAFT_VERSION } from './draft-schema'
 export type { EditorDraft } from './draft-schema'
 export { saveDraft, loadDraft, removeDraft, generateDraftId, listAllDrafts, listDraftKeys } from './draft-storage'
+export type { DraftSaveResult } from './draft-storage'

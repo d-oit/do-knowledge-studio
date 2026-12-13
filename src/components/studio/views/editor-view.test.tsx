@@ -64,6 +64,7 @@ Object.defineProperty(window, 'matchMedia', {
 })
 
 vi.mock('@/lib/editor', () => ({
+  CURRENT_DRAFT_VERSION: 1,
   applyBold: vi.fn((_c: string, s: { range: { start: number; end: number } }) => ({ text: 'bold', selection: s.range })),
   applyItalic: vi.fn((_c: string, s: { range: { start: number; end: number } }) => ({ text: 'italic', selection: s.range })),
   applyHeading: vi.fn((_c: string, s: { range: { start: number; end: number } }) => ({ text: 'heading', selection: s.range })),
@@ -73,7 +74,7 @@ vi.mock('@/lib/editor', () => ({
   applyInlineCode: vi.fn((_c: string, s: { range: { start: number; end: number } }) => ({ text: 'code', selection: s.range })),
   applyLink: vi.fn((_c: string, s: { range: { start: number; end: number } }) => ({ text: 'link', selection: s.range })),
   generateDraftId: vi.fn(() => 'draft-test-id'),
-  saveDraft: vi.fn(),
+  saveDraft: vi.fn(() => ({ status: 'written' })),
   loadDraft: vi.fn(() => null),
   removeDraft: vi.fn(),
 }))
@@ -110,6 +111,7 @@ const mockCommitEntities = vi.fn()
 const mockSaveEntity = vi.fn()
 const mockFinishEditing = vi.fn()
 const mockNavigateToView = vi.fn()
+const mockStartEdit = vi.fn()
 const mockAddClaim = vi.fn()
 const mockUpdateClaim = vi.fn()
 const mockDeleteClaim = vi.fn()
@@ -165,6 +167,7 @@ vi.mock('@/lib/studio/store', () => ({
       clearPendingEntityName: mockClearPendingEntityName,
       commitEntities: mockCommitEntities,
       saveEntity: mockSaveEntity,
+      startEdit: mockStartEdit,
       finishEditing: mockFinishEditing,
       navigateToView: mockNavigateToView,
       claims: [],
@@ -370,9 +373,40 @@ describe('EditorView @mention linking', () => {
     const backlinked = batch[1]
     expect(backlinked.id).toBe('ent-2')
     expect(backlinked.links).toContainEqual({ targetId: 'ent-1', relation: 'mentioned-in' })
-    // The entity mentions someone → save finishes editing and lands on library.
-    expect(mockFinishEditing).toHaveBeenCalledTimes(1)
-    expect(mockNavigateToView).toHaveBeenCalledWith('library')
+    // The editor stays open after a save — with or without mentions (#1335).
+    expect(mockFinishEditing).not.toHaveBeenCalled()
+    expect(mockNavigateToView).not.toHaveBeenCalled()
+    expect(mockStartEdit).not.toHaveBeenCalled()
+  })
+
+  it('binds a new note to its committed id so a second save does not duplicate it', () => {
+    currentEditingEntityId = null
+    render(<EditorView />)
+    fireEvent.change(screen.getByPlaceholderText('Entity name…'), { target: { value: 'Fresh Note' } })
+    fireEvent.click(screen.getByText('Save to library'))
+
+    expect(mockCommitEntities).toHaveBeenCalledTimes(1)
+    const createdId = mockCommitEntities.mock.calls[0][0][0].id
+    expect(mockStartEdit).toHaveBeenCalledWith(createdId)
+
+    fireEvent.click(screen.getByText('Save to library'))
+    expect(mockCommitEntities).toHaveBeenCalledTimes(2)
+    expect(mockCommitEntities.mock.calls[1][0][0].id).toBe(createdId)
+  })
+
+  it('binds a created note with mentions to the editor instead of navigating away', () => {
+    currentEditingEntityId = null
+    render(<EditorView />)
+    fireEvent.change(screen.getByPlaceholderText('Entity name…'), { target: { value: 'Mention Note' } })
+    const textarea = screen.getByLabelText('Editor content')
+    const value = `See ${buildMentionToken('ent-2', 'Alice Entity')}`
+    fireEvent.change(textarea, { target: { value, selectionStart: value.length, selectionEnd: value.length } })
+    fireEvent.click(screen.getByText('Save to library'))
+
+    expect(mockCommitEntities).toHaveBeenCalledTimes(1)
+    expect(mockStartEdit).toHaveBeenCalledWith(mockCommitEntities.mock.calls[0][0][0].id)
+    expect(mockFinishEditing).not.toHaveBeenCalled()
+    expect(mockNavigateToView).not.toHaveBeenCalled()
   })
 
   it('does not write a mention link when the token text was removed before saving', () => {

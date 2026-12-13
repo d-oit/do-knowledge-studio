@@ -343,6 +343,12 @@ export const RecoverySnapshotSchema = z.object({
     mindMap: MindMapSchema.optional(),
     links: z.array(LinkSchema).optional(),
     tags: z.array(TagSchema).optional(),
+    // Saved views and custom type definitions travel with the corpus (#1332).
+    // Optional so legacy snapshots written before these fields existed still
+    // parse: a restore without the keys keeps the store's current values,
+    // while new snapshots always carry both (even empty).
+    graphViews: SavedGraphViewsSchema.optional(),
+    customEntityTypes: z.array(CustomTypeDefSchema).optional(),
   }),
   timestamp: z.number(),
   ttl: z.number().optional(),

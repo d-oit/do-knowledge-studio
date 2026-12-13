@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { ShieldCheck, Upload, Download, AlertTriangle, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import packageJson from '../../../../package.json'
@@ -10,6 +10,10 @@ import type { ImportOutcome } from '@/lib/studio/store-types'
 import type { SavedGraphView } from '@/lib/studio/graph-views'
 import type { CustomTypeDef } from '@/lib/studio/custom-types'
 import { Overlay } from '@/components/studio/ui/shared-primitives'
+import { useAnnouncer } from '@/lib/a11y/announcer'
+import type { RecoveryPersistFailure } from '@/lib/studio/recovery-helpers'
+import { estimateRecoverySnapshotExclusion } from '@/lib/studio/recovery-snapshot-store'
+import { announceImportOutcome } from './import-outcome-feedback'
 import { downloadBlob, todayStamp } from './export-types'
 import { writeLastBackupAt } from '@/lib/studio/auto-backup'
 import { translate } from '@/lib/i18n/messages/backup'
@@ -34,6 +38,21 @@ interface BackupPanelProps {
   }) => ImportOutcome
 }
 
+/** Exclusions a pre-apply estimate can know before the replacement runs. */
+type PreApplyExclusion = Exclude<RecoveryPersistFailure, 'storage-unavailable'>
+
+/** Pre-apply copy per known exclusion, read from the backup message scope. */
+const preApplyCopy = (reason: PreApplyExclusion): string => {
+  switch (reason) {
+    case 'encrypted':
+      return translate('backup.preApplyNoRecoveryCopyEncrypted')
+    case 'too-large':
+      return translate('backup.preApplyNoRecoveryCopyTooLarge')
+    case 'unserializable':
+      return translate('backup.preApplyNoRecoveryCopyUnserializable')
+  }
+}
+
 /** Download and restore the verifiable `.dksb` backup format. */
 export const BackupPanel = ({
   entities,
@@ -47,6 +66,7 @@ export const BackupPanel = ({
   importWithRollback,
 }: BackupPanelProps) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const announce = useAnnouncer()
   const [passphrase, setPassphrase] = useState('')
   const [restorePassphrase, setRestorePassphrase] = useState('')
   const [busy, setBusy] = useState(false)
@@ -57,6 +77,10 @@ export const BackupPanel = ({
   const [mode, setMode] = useState<RestoreMode>('replace')
   const [duplicatePolicy, setDuplicatePolicy] = useState<RestoreOptions['duplicatePolicy']>('skip')
 
+  /**
+   * Builds and downloads a .dksb of the CURRENT corpus. Serves both the
+   * download control and the pre-apply manual-backup offer (#1333).
+   */
   const handleDownload = async () => {
     setBusy(true)
     try {
@@ -166,21 +190,45 @@ export const BackupPanel = ({
       graphViews: composed.graphViews,
       customEntityTypes: composed.customEntityTypes,
     })
-    if (!result.success) {
-      toast.error(translate('backup.applyFailed'), { description: result.error })
-      return
-    }
-    toast.success(translate('backup.applied'), {
-      description: translate(
-        'backup.appliedBody',
-        String(composed.entities.length),
-        String(composed.claims.length),
-      ),
+    // The shared outcome handler states whether the archive applied AND
+    // whether the previous library can still be recovered — a green success
+    // alone would hide a missing safety copy (#1333).
+    announceImportOutcome({
+      flow: 'backupRestore',
+      outcome: result,
+      entityCount: composed.entities.length,
+      claimCount: composed.claims.length,
+      announce,
     })
+    if (!result.success) return
     setPreview(null)
     setRawArchive(null)
     setRestorePassphrase('')
   }
+
+  /**
+   * Known recovery-copy exclusion for the corpus this replacement would leave
+   * behind, computed while a preview is armed. The estimate covers the corpus
+   * the panel holds; the persisted snapshot also carries undo history, so the
+   * real size can be larger — the import outcome remains the authoritative
+   * report (#1333). Storage availability cannot be probed without a side
+   * effect, so it is not part of the estimate.
+   */
+  const manualBackupNeeded = useMemo<PreApplyExclusion | null>(() => {
+    if (preview === null) return null
+    return estimateRecoverySnapshotExclusion({
+      entities,
+      claims,
+      entityHistory: [],
+      historyIndex: -1,
+      graph,
+      mindMap,
+      links,
+      tags,
+      graphViews,
+      customEntityTypes,
+    })
+  }, [preview, entities, claims, graph, mindMap, links, tags, graphViews, customEntityTypes])
 
   return (
     <section aria-labelledby="backup-panel-title" className="mb-8 rounded-lg border border-border bg-card p-5">
@@ -336,6 +384,29 @@ export const BackupPanel = ({
                   {translate('backup.duplicateOverwrite')}
                 </label>
               </fieldset>
+            )}
+            {manualBackupNeeded !== null && (
+              <div
+                role="alert"
+                data-testid="manual-backup-suggestion"
+                className="mb-4 rounded-md border border-saffron/40 bg-saffron-soft/30 p-3"
+              >
+                <p className="flex items-center gap-2 text-label font-semibold text-ink">
+                  <AlertTriangle aria-hidden="true" className="h-4 w-4 shrink-0 text-saffron-deep" />
+                  {translate('backup.preApplyNoRecoveryCopyTitle')}
+                </p>
+                <p className="mt-1 text-caption text-ink-mute">{preApplyCopy(manualBackupNeeded)}</p>
+                <button
+                  type="button"
+                  onClick={() => { void handleDownload() }}
+                  disabled={busy}
+                  className="mt-2 min-h-touch rounded-md border border-saffron bg-saffron-soft px-3 py-1.5 text-label-lg font-medium text-saffron-deep transition-colors hover:bg-saffron/20 focus-ring disabled:opacity-60"
+                >
+                  {busy
+                    ? translate('backup.preApplyDownloading')
+                    : translate('backup.preApplyDownloadFirst')}
+                </button>
+              </div>
             )}
             <div className="flex justify-end gap-2">
               <button

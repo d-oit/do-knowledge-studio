@@ -78,11 +78,6 @@ the evidence named.
    skills distilled (`plans-index-hygiene`, `e2e-environment-hygiene`),
    catalogs regenerated at 53 skills, and PRODUCT.md's stale at-rest status
    corrected.
-5. **`ws` dependency advisory (high)** — GHSA-37g9-w4hg-h9qr via `y-webrtc`
-   fails the Dependency Advisory Audit on `main`, with the Security Scan
-   Summary failing as its knock-on (Plan 235 closure run). Remediation:
-   bump or replace the signaling dependency. Filed in
-   [Plan 236](236-improvement-analysis-skill-distillation-2026-12-02.md).
 6. **`multi-device-sync` `waitForPeer` defect** — the core sync exchange spec
    times out waiting for "Peers connected" with a fresh Playwright-spawned
    signaling server; the isolated rerun in Plan 235's follow-up disproved
@@ -92,11 +87,18 @@ the evidence named.
    fails under the `mobile`/`tablet` projects in both recent full runs
    (Plans 235/214); Plan 214's wave-11 independent security review also
    remains open.
-8. **PRODUCT.md guard gap** — `docs:check` passed while PRODUCT.md called
-   shipped at-rest encryption a prototype; the guard does not cross-check
-   feature-status lines against ADR statuses. Extend
-   `scripts/check-doc-consistency.mjs`. Filed in
-   [Plan 236](236-improvement-analysis-skill-distillation-2026-12-02.md).
+
+### Resolved since the 2026-12-02 refresh
+
+- **Item 5 (`ws` dependency advisory, GHSA-37g9-w4hg-h9qr)** — resolved on
+  `main` by the PR #1248 squash commit (1b39cb93): the override
+  `"ws@<8.23.0": ^8.23.1` in `pnpm-workspace.yaml` forces the fixed release.
+  `pnpm audit --audit-level=high` is green locally and the Security Scan
+  workflow is green on `main` (run 49110389690, 2026-12-13). The list above
+  had gone stale, not the tree.
+- **Item 8 (PRODUCT.md guard gap)** — [Plan 249](249-product-feature-status-adr-guard-2026-12-13.md)
+  extended `docs:check` to cross-check PRODUCT.md "## Feature status" bullets
+  against the ADR records they cite; both injected drifts fail the guard.
 
 ### Not tracked here
 

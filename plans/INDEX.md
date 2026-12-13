@@ -1,6 +1,6 @@
 # Plans Index
 
-**Updated**: 2026-12-09
+**Updated**: 2026-12-13
 **Method**: GOAP (Goal-Oriented Action Planning) with ADRs
 
 Plan records are filed as `plans/NNN-slug.md`, where `NNN` is the plan number used
@@ -11,6 +11,35 @@ merged as a squash is cited by its squash commit, because the branch commits it
 carried no longer exist.
 
 ## Active work
+
+### Plan 249 — PRODUCT.md feature-status ↔ ADR status guard (2026-12-13)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | `docs:check` cross-checks PRODUCT.md "## Feature status" against cited ADRs | Done | Unshipped-claim/shipped-claim contradictions and inline status mismatches fail; missing ADR citations fail |
+| 2 | ADR register + plan-reference checks extracted to `scripts/lib/adr-consistency.mjs` | Done | `check-doc-consistency.mjs` 513 → 418 LOC (was already over the 500-LOC rule) |
+| 3 | LESSON-041 verification | Done | Both injected drifts fail; clean tree green |
+| 4 | GOAL.md truth: item 5 (`ws` advisory) already resolved by #1248; item 8 closed by this plan | Done | `pnpm audit --audit-level=high` green; Security Scan green on `main` |
+
+See [Plan 249](249-product-feature-status-adr-guard-2026-12-13.md).
+
+### Plan 248 — Canonical storage authority, verified restore, import-outcome honesty (2026-12-13)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | Write path: per-write results, retry, no legacy latch on failure (#1326) | Done | Failed saves stay on IndexedDB with a persistent write-failed banner (retry/export); null adapter = `unavailable` |
+| 2 | Verified async restore (#1327) | Done | Restore awaits its own write, verifies record content, keeps the snapshot on failure/mismatch/supersession |
+| 3 | Snapshot completeness (#1332) | Done | graphViews + customEntityTypes travel, restore, registry re-sync; rollback restores graphViews |
+| 4 | Import-outcome honesty (#1333) | Done | Shared outcome handler; backup panel warns without a recovery copy and offers a manual backup first |
+
+See [Plan 248](248-storage-authority-verified-restore-2026-12-13.md).
+
+### Plan 250 — Editor commit and draft-correctness fixes (2026-12-13)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | #1335 create binding: adopt the committed id, ref-guard repeated saves, stay in the editor with or without mentions, accurate create/update announcements | Done | See [Plan 250](250-editor-draft-commit-correctness-2026-12-13.md) |
+| 2 | #1336 draft lifecycle: pristine baseline, dependency-free flush, forget-before-remove, honest encrypted/quota statuses | Done | Unit + targeted e2e green; LESSON-041 re-injections recorded in the plan |
 
 ### Plan 247 — Auto-backup scheduling, rotation, and signature gates (2026-12-13)
 
@@ -721,3 +750,4 @@ To preserve link stability across external discussions, commits, and PRs, files 
 | **162** | `plans/162-roadmap-progress-and-next-work-2026-10-05.md` | Roadmap progress and forward work track. |
 | **246** | `plans/246-do-harness-lint-skill-without-sensor-warnings-2026-12-09.md` | Follow-up for 53 pre-existing `do-harness lint` `skill-without-sensor` warnings; sensor↔skill mapping plan. |
 | **245** | `plans/245-vercel-preview-e2e-2026-12-09.md` | Vercel preview full-E2E harness (PREVIEW_URL mode, bypass header, preview-incompatible spec exclusions) with failure-group triage. |
+| **250** | `plans/250-editor-draft-commit-correctness-2026-12-13.md` | Editor commit and draft-correctness fixes (#1335/#1336): created notes bind the editor to their committed id; baseline-based debounced drafts with a resurrection-proof flush and honest encrypted/quota statuses. |
