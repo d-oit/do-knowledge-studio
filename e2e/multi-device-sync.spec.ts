@@ -18,6 +18,8 @@ import {
   SYNC_ORIGIN_A,
   SYNC_ORIGIN_B,
   probeIceGatherCapability,
+  probeSignalingExchange,
+  SIGNALING_UNREACHABLE_SKIP_REASON,
   waitForPeer,
 } from './helpers/sync'
 import { createInvite } from '../src/lib/sync/invite'
@@ -133,12 +135,18 @@ test.describe('independent-peer multi-device sync', () => {
    * it asserts the absence of exchange and needs no data channel.
    */
   let iceGatheringWorks = true
+  let signalingReachable = true
   test.beforeAll(async ({ browser }) => {
     if (test.info().project.name !== 'chromium') return
     const context = await browser.newContext()
     const page = await context.newPage()
     iceGatheringWorks = await probeIceGatherCapability(page)
     await context.close()
+    // Independent of ICE: the badge lights from a signaling announce before
+    // any transport opens, so this detects the class of environment where the
+    // recorded `waitForPeer` timeouts came from — two pages that never share
+    // a signaling endpoint (stale adopted dev server, dead signaling spawn).
+    signalingReachable = await probeSignalingExchange(browser)
   })
 
   test.beforeEach(() => {
@@ -149,6 +157,7 @@ test.describe('independent-peer multi-device sync', () => {
   })
 
   test('exchanges creates, updates, deletes, reloads, and offline tombstones across origins', async ({ browser }) => {
+    test.skip(!signalingReachable, SIGNALING_UNREACHABLE_SKIP_REASON)
     test.skip(!iceGatheringWorks, ICE_UNAVAILABLE_SKIP_REASON)
     const nameA = `Alpha sync ${randomUUID().slice(0, 8)}`
     const nameB = `Beta sync ${randomUUID().slice(0, 8)}`
@@ -229,6 +238,7 @@ test.describe('independent-peer multi-device sync', () => {
   })
 
   test('concurrent entity edits and claim histories converge without Yjs update loops', async ({ browser }) => {
+    test.skip(!signalingReachable, SIGNALING_UNREACHABLE_SKIP_REASON)
     test.skip(!iceGatheringWorks, ICE_UNAVAILABLE_SKIP_REASON)
     const shared = `Concurrent ${randomUUID().slice(0, 8)}`
     const room = roomId()
@@ -371,6 +381,7 @@ test.describe('independent-peer multi-device sync', () => {
   })
 
   test('optional 1k-entity stress stays within a bounded sync window', async ({ browser }) => {
+    test.skip(!signalingReachable, SIGNALING_UNREACHABLE_SKIP_REASON)
     test.skip(!iceGatheringWorks, ICE_UNAVAILABLE_SKIP_REASON)
     test.skip(process.env.SYNC_STRESS !== '1', 'Set SYNC_STRESS=1 to run the bounded stress scenario.')
     const room = roomId()

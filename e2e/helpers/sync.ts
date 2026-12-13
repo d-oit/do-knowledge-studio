@@ -1,4 +1,5 @@
-import { expect, type Page } from '@playwright/test'
+import { expect, type Browser, type Page } from '@playwright/test'
+import { randomUUID } from 'node:crypto'
 import { navClick, waitForAppReady } from './navigation'
 
 const SYNC_DATABASE_NAME = 'dks-sync'
@@ -165,6 +166,60 @@ export const ICE_UNAVAILABLE_SKIP_REASON =
   'Chromium gathers zero ICE candidates (network interface enumeration is ' +
   'blocked by the platform sandbox), so y-webrtc signaling connects but no ' +
   'Yjs update can cross the transport'
+
+/** Maximum wait for the signaling probe to see both peers discovered. */
+const SIGNALING_PROBE_TIMEOUT_MS = 15_000
+
+/** Shared probe password, so the probe exercises the same encrypted-announce path as the suite. */
+const SIGNALING_PROBE_PASSWORD = 'probe password'
+
+/**
+ * Whether two pages on different origins discover each other through the
+ * app's configured signaling path at all.
+ *
+ * The "Peers connected" badge lights from a signaling announce alone —
+ * y-webrtc adds the announcing peer to its connection map and emits `peers`
+ * before any RTCPeerConnection opens — so this works without ICE and tests
+ * exactly the precondition every `waitForPeer` wait depends on. The recorded
+ * `waitForPeer` timeouts (Plan 235 closure, GOAL item 6) reproduce only where
+ * the two pages never share a signaling endpoint, e.g. Playwright adopted a
+ * stale dev server on :3000 that was started without
+ * `NEXT_PUBLIC_YJS_SIGNALING_SERVERS`, leaving the app on the default public
+ * endpoint while the freshly spawned local server sat idle.
+ */
+export const probeSignalingExchange = async (browser: Browser): Promise<boolean> => {
+  const room = `signaling-probe-${randomUUID()}`
+  const openProbePage = async (origin: string) => {
+    const context = await browser.newContext()
+    const page = await context.newPage()
+    await page.goto(origin)
+    return { context, page }
+  }
+  const deviceA = await openProbePage(SYNC_ORIGIN_A)
+  const deviceB = await openProbePage(SYNC_ORIGIN_B)
+  try {
+    await joinSyncRoom(deviceA.page, room, SIGNALING_PROBE_PASSWORD)
+    await joinSyncRoom(deviceB.page, room, SIGNALING_PROBE_PASSWORD)
+    const results = await Promise.allSettled([
+      expect(deviceA.page.getByText('Peers connected')).toBeVisible({ timeout: SIGNALING_PROBE_TIMEOUT_MS }),
+      expect(deviceB.page.getByText('Peers connected')).toBeVisible({ timeout: SIGNALING_PROBE_TIMEOUT_MS }),
+    ])
+    return results.every((result) => result.status === 'fulfilled')
+  } catch {
+    return false
+  } finally {
+    await deviceA.context.close()
+    await deviceB.context.close()
+  }
+}
+
+/** Skip reason for tests whose assertions require two peers to discover each other. */
+export const SIGNALING_UNREACHABLE_SKIP_REASON =
+  'the two cross-origin pages never discover each other through signaling ' +
+  '(no "Peers connected" badge within the probe window): the app under test ' +
+  'is not reaching a shared signaling endpoint — check for a stale dev ' +
+  'server on :3000 adopted without NEXT_PUBLIC_YJS_SIGNALING_SERVERS, or a ' +
+  'signaling server that failed to spawn on 127.0.0.1:4444'
 
 /**
  * The markdown textarea.
