@@ -107,7 +107,7 @@ describe('Studio Store branch coverage', () => {
       expect(result.current.map((e) => e.id)).toEqual(['e-3'])
     })
 
-    it('preserves BM25 relevance score order and supports sortDir reversal when search query is set', () => {
+    it('keeps BM25 relevance order regardless of the direction control while a query is active (#1337)', () => {
       const eA = makeEntity({
         id: 'e-a',
         name: 'Topic Alpha',
@@ -131,6 +131,36 @@ describe('Studio Store branch coverage', () => {
 
       act(() => {
         useStudioStore.getState().setSortDir('asc')
+      })
+      // Relevance no longer inverts with the direction control; browse sorts
+      // (no query) are unchanged.
+      expect(result.current.map((e) => e.id)).toEqual(['e-a', 'e-b'])
+    })
+
+    it('sorts returned matches by an explicit search field when a query is active (#1337)', () => {
+      const eA = makeEntity({
+        id: 'e-a',
+        name: 'Topic Alpha',
+        description: 'quantum computing quantum algorithms',
+      })
+      const eB = makeEntity({
+        id: 'e-b',
+        name: 'Topic Beta',
+        description: 'quantum physics intro',
+      })
+      useStudioStore.setState({
+        entities: [eA, eB],
+        claims: [],
+        typeFilter: 'all',
+        searchQuery: 'quantum',
+        sortDir: 'asc',
+      })
+      const { result } = renderHook(() => useFilteredEntities('name'))
+      // Name ascending, applied to the matches rather than relevance order.
+      expect(result.current.map((e) => e.id)).toEqual(['e-a', 'e-b'])
+
+      act(() => {
+        useStudioStore.getState().setSortDir('desc')
       })
       expect(result.current.map((e) => e.id)).toEqual(['e-b', 'e-a'])
     })

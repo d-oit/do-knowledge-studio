@@ -1,10 +1,12 @@
 'use client'
 
-import { memo, useCallback, useMemo } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef } from 'react'
+import type { Ref } from 'react'
 import { format } from 'date-fns'
-import { CalendarDays, Clock, FileText, Quote } from 'lucide-react'
+import { CalendarDays, Clock, FileText, Filter, Quote, X } from 'lucide-react'
 import { useStudioStore } from '@/lib/studio/store'
 import { getEntityTypeMeta, type EntityTypeMeta } from '@/lib/studio/entity-types'
+import { listTypeFilterOptions } from '@/lib/studio/entity-types'
 import { cn } from '@/lib/utils'
 import type { AnyEntityType } from '@/lib/studio/types'
 import { translate } from '@/lib/i18n/messages/timeline'
@@ -50,6 +52,43 @@ const RowTypeBadge = ({ meta }: { meta: EntityTypeMeta | null }) =>
       {translate('timeline.claimBadge')}
     </span>
   )
+
+/**
+ * Empty state for an active type filter that excludes every entry (#1339):
+ * names the filtered type and offers to clear the shared filter, distinct
+ * from a genuinely empty corpus. `actionRef` lets the view move focus to the
+ * stable clear action when the timeline transitions to zero results.
+ */
+const TimelineFilteredEmptyState = ({
+  typeLabel,
+  onClearFilter,
+  actionRef,
+}: {
+  typeLabel: string
+  onClearFilter: () => void
+  actionRef: Ref<HTMLButtonElement>
+}) => (
+  <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card/50 px-6 py-12 text-center">
+    <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-saffron-soft">
+      <Filter aria-hidden="true" className="h-6 w-6 text-saffron" />
+    </div>
+    <h3 className="font-serif text-lg font-semibold text-ink">
+      {translate('timeline.filteredEmpty.title', typeLabel)}
+    </h3>
+    <p className="mx-auto mt-1 max-w-sm text-body-sm text-ink-mute">
+      {translate('timeline.filteredEmpty.body', typeLabel)}
+    </p>
+    <button
+      ref={actionRef}
+      type="button"
+      onClick={onClearFilter}
+      className="mt-4 flex min-h-touch items-center gap-1.5 rounded-md bg-primary px-4 text-body-sm font-semibold text-primary-foreground shadow-sm transition-all hover:opacity-90 press-scale focus-ring"
+    >
+      <X aria-hidden="true" className="h-4 w-4" />
+      {translate('timeline.filteredEmpty.action')}
+    </button>
+  </div>
+)
 
 /**
  * Single interactive timeline row — an entity or claim marker.
@@ -115,6 +154,27 @@ export const TimelineView = () => {
     [visibleEntities, visibleClaims],
   )
 
+  // A genuinely empty corpus and a filter that excludes everything are
+  // different dead ends (#1339): only the former invites entity creation.
+  const corpusEmpty = entities.length === 0 && claims.length === 0
+  const filterZeroResults = typeFilter !== 'all' && !corpusEmpty && groups.length === 0
+  const filteredTypeLabel =
+    listTypeFilterOptions(customEntityTypes).find((option) => option.id === typeFilter)?.label ??
+    typeFilter
+  const totalItemCount = groups.reduce((sum, group) => sum + monthItemCount(group), 0)
+
+  // Moving focus lands keyboard and screen-reader users on the stable clear
+  // action when a filter change empties the timeline; the status region
+  // announces the refreshed count. Transitions only — no focus steal on mount.
+  const clearFilterRef = useRef<HTMLButtonElement>(null)
+  const zeroResultHistory = useRef<'initial' | 'had-results' | 'zero'>('initial')
+  useEffect(() => {
+    if (filterZeroResults && zeroResultHistory.current === 'had-results') {
+      clearFilterRef.current?.focus()
+    }
+    zeroResultHistory.current = filterZeroResults ? 'zero' : 'had-results'
+  }, [filterZeroResults])
+
   const handleOpen = useCallback(
     (item: TimelineItem) => {
       const targetId = item.kind === 'claim' ? item.entityId : item.id
@@ -127,6 +187,11 @@ export const TimelineView = () => {
     },
     [startEdit],
   )
+
+  /** Clears the shared type filter so Library reflects it too (#1339). */
+  const clearTypeFilter = useCallback(() => {
+    setTypeFilter('all')
+  }, [setTypeFilter])
 
   return (
     <div className={cn(VIEW_CONTAINER_CLASS, 'max-w-5xl')}>
@@ -141,7 +206,20 @@ export const TimelineView = () => {
         <TypeFilterButtons value={typeFilter} onChange={setTypeFilter} customTypes={customEntityTypes} />
       </div>
 
-      {groups.length === 0 ? (
+      {/* Refreshed marker count, announced politely on every filter change. */}
+      <p role="status" aria-live="polite" className="sr-only">
+        {translate('timeline.itemCountAnnouncement', String(totalItemCount))}
+      </p>
+
+      {/* An empty corpus always yields zero groups, so one creation-prompt
+          branch covers both it and the undated-corpus edge (#1339). */}
+      {filterZeroResults ? (
+        <TimelineFilteredEmptyState
+          typeLabel={filteredTypeLabel}
+          onClearFilter={clearTypeFilter}
+          actionRef={clearFilterRef}
+        />
+      ) : groups.length === 0 ? (
         <ViewEmptyState
           icon={CalendarDays}
           title={translate('timeline.empty.title')}

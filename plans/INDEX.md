@@ -34,6 +34,13 @@ See [Plan 249](249-product-feature-status-adr-guard-2026-12-13.md).
 
 See [Plan 248](248-storage-authority-verified-restore-2026-12-13.md).
 
+### Plan 251 — Library and timeline UI fixes (2026-12-13)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1–3 | Issues #1337/#1338/#1339: search-time Relevance default with working field sorts, narrow-width property disclosure, filtered-timeline empty state | Done | See [Plan 251](251-library-timeline-ui-fixes-2026-12-13.md) |
+| 4 | Verification | Done | lint/typecheck/test/build green, 46 targeted e2e tests pass, LESSON-041 re-injection recorded |
+
 ### Plan 250 — Editor commit and draft-correctness fixes (2026-12-13)
 
 | Wave | Goal | Status | Outcome |
@@ -751,3 +758,4 @@ To preserve link stability across external discussions, commits, and PRs, files 
 | **246** | `plans/246-do-harness-lint-skill-without-sensor-warnings-2026-12-09.md` | Follow-up for 53 pre-existing `do-harness lint` `skill-without-sensor` warnings; sensor↔skill mapping plan. |
 | **245** | `plans/245-vercel-preview-e2e-2026-12-09.md` | Vercel preview full-E2E harness (PREVIEW_URL mode, bypass header, preview-incompatible spec exclusions) with failure-group triage. |
 | **250** | `plans/250-editor-draft-commit-correctness-2026-12-13.md` | Editor commit and draft-correctness fixes (#1335/#1336): created notes bind the editor to their committed id; baseline-based debounced drafts with a resurrection-proof flush and honest encrypted/quota statuses. |
+| **251** | `plans/251-library-timeline-ui-fixes-2026-12-13.md` | Library and timeline UI fixes (#1337/#1338/#1339): explicit Relevance default with working field sorts during search, narrow-width property disclosure, filtered-timeline empty state with a shared-filter clear action. |

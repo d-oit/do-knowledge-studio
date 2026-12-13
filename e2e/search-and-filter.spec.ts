@@ -64,6 +64,13 @@ test.describe('Search and filter', () => {
   });
 
   test('control buttons expose matching tooltips', async ({ page }) => {
+    // The direction toggle announces what activation will do (#1337): the
+    // store defaults to descending order, so activating sorts ascending.
+    const sortBtn = page.getByRole('button', { name: /sort (ascending|descending)/i });
+    await expect(sortBtn).toHaveAttribute('title', 'Sort ascending');
+    await sortBtn.click();
+    await expect(sortBtn).toHaveAttribute('title', 'Sort descending');
+
     const searchInput = page.getByRole('searchbox', { name: /search library/i });
     await searchInput.fill('something');
 
@@ -71,12 +78,31 @@ test.describe('Search and filter', () => {
     await expect(page.getByRole('button', { name: /grid view/i })).toHaveAttribute('title', 'Grid view');
     await expect(page.getByRole('button', { name: /list view/i })).toHaveAttribute('title', 'List view');
 
-    // The sort toggle's tooltip tracks its state, matching the aria-label.
-    // The store defaults to descending order on first load.
-    const sortBtn = page.getByRole('button', { name: /sort (ascending|descending)/i });
-    await expect(sortBtn).toHaveAttribute('title', 'Sort descending');
-    await sortBtn.click();
-    await expect(sortBtn).toHaveAttribute('title', 'Sort ascending');
+    // While a query ranks by relevance, the direction toggle is inert and
+    // names the reason instead of announcing a direction (#1337).
+    await expect(
+      page.getByRole('button', { name: /Relevance order is always highest first/i }),
+    ).toBeDisabled();
+  });
+
+  test('sort selector offers relevance during search and restores the browse sort (#1337)', async ({ page }) => {
+    const sortSelect = page.getByRole('combobox', { name: 'Sort by' });
+    // Browse default from the store: Updated.
+    await expect(sortSelect).toHaveValue('updated');
+
+    const searchInput = page.getByRole('searchbox', { name: /search library/i });
+    await searchInput.fill('test');
+    await expect(sortSelect).toHaveValue('relevance');
+
+    // Field sorts still apply to the returned matches and re-enable the
+    // direction toggle.
+    await sortSelect.selectOption('name');
+    await expect(sortSelect).toHaveValue('name');
+    await expect(page.getByRole('button', { name: /sort (ascending|descending)/i })).toBeEnabled();
+
+    await page.getByRole('button', { name: /clear search/i }).click();
+    // The browse sort was never overwritten by the search-time choice.
+    await expect(sortSelect).toHaveValue('updated');
   });
 
   test('search and filter work together', async ({ page }) => {

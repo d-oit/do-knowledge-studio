@@ -32,6 +32,37 @@ const BETA_ENTITY: Entity = {
   updatedAt: '2026-01-01T00:00:00.000Z',
 }
 
+/**
+ * Corpus for the search-ordering tests (#1337): term frequency drives
+ * relevance (rel-1 > rel-2 > rel-3) while the name and created orders differ,
+ * so every ordering under test is distinguishable.
+ */
+const RELEVANCE_FIRST: Entity = {
+  ...MOCK_ENTITY,
+  id: 'rel-1',
+  name: 'Alpha',
+  description: 'quantum quantum quantum',
+  createdAt: '2026-03-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z',
+}
+const RELEVANCE_SECOND: Entity = {
+  ...MOCK_ENTITY,
+  id: 'rel-2',
+  name: 'Zeta',
+  description: 'quantum quantum',
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-03-01T00:00:00.000Z',
+}
+const RELEVANCE_THIRD: Entity = {
+  ...MOCK_ENTITY,
+  id: 'rel-3',
+  name: 'Mid',
+  description: 'quantum',
+  createdAt: '2026-02-01T00:00:00.000Z',
+  updatedAt: '2026-02-01T00:00:00.000Z',
+}
+const SEARCH_ORDER_CORPUS = [RELEVANCE_FIRST, RELEVANCE_SECOND, RELEVANCE_THIRD]
+
 describe('useFilteredEntities', () => {
   beforeEach(() => {
     // Reset store to a clean state
@@ -142,6 +173,83 @@ describe('useFilteredEntities', () => {
     })
     await waitFor(() => {
       expect(result.current.map((entity) => entity.id)).toEqual(['alpha-1', 'beta-1'])
+    })
+  })
+
+  it('keeps relevance order regardless of the direction control while a query is active (#1337)', async () => {
+    useStudioStore.setState({
+      entities: SEARCH_ORDER_CORPUS,
+      claims: [],
+      searchQuery: 'quantum',
+      typeFilter: 'all',
+      sortBy: 'updated',
+      sortDir: 'desc',
+    })
+    const { result } = renderHook(() => useFilteredEntities())
+    await waitFor(() => {
+      expect(result.current.map((entity) => entity.id)).toEqual(['rel-1', 'rel-2', 'rel-3'])
+    })
+
+    act(() => {
+      useStudioStore.getState().setSortDir('asc')
+    })
+    await waitFor(() => {
+      expect(result.current.map((entity) => entity.id)).toEqual(['rel-1', 'rel-2', 'rel-3'])
+    })
+  })
+
+  it('sorts returned matches by an explicit search field (#1337)', async () => {
+    useStudioStore.setState({
+      entities: SEARCH_ORDER_CORPUS,
+      claims: [],
+      searchQuery: 'quantum',
+      typeFilter: 'all',
+      sortBy: 'updated',
+      sortDir: 'desc',
+    })
+    let searchField: 'name' | undefined = 'name'
+    const { result, rerender } = renderHook(() => useFilteredEntities(searchField))
+    // Name descending: Zeta, Mid, Alpha.
+    await waitFor(() => {
+      expect(result.current.map((entity) => entity.id)).toEqual(['rel-2', 'rel-3', 'rel-1'])
+    })
+
+    act(() => {
+      useStudioStore.getState().setSortDir('asc')
+    })
+    await waitFor(() => {
+      expect(result.current.map((entity) => entity.id)).toEqual(['rel-1', 'rel-3', 'rel-2'])
+    })
+
+    // Dropping the override returns to relevance order without touching the
+    // browse preferences.
+    searchField = undefined
+    rerender()
+    await waitFor(() => {
+      expect(result.current.map((entity) => entity.id)).toEqual(['rel-1', 'rel-2', 'rel-3'])
+    })
+  })
+
+  it('restores the browse sort after the query is cleared (#1337)', async () => {
+    useStudioStore.setState({
+      entities: SEARCH_ORDER_CORPUS,
+      claims: [],
+      searchQuery: 'quantum',
+      typeFilter: 'all',
+      sortBy: 'created',
+      sortDir: 'desc',
+    })
+    const { result } = renderHook(() => useFilteredEntities('name'))
+    await waitFor(() => {
+      expect(result.current.map((entity) => entity.id)).toEqual(['rel-2', 'rel-3', 'rel-1'])
+    })
+
+    act(() => {
+      useStudioStore.getState().setSearchQuery('')
+    })
+    await waitFor(() => {
+      // Browse sort (created, descending) — not the search-time name sort.
+      expect(result.current.map((entity) => entity.id)).toEqual(['rel-1', 'rel-3', 'rel-2'])
     })
   })
 })
