@@ -289,7 +289,11 @@ test.describe('At-rest workspace encryption', () => {
     await createMarkerNote(page);
     await openSettings(page);
     // The irreversible-loss warning is shown before the passphrase is set.
-    await expect(page.getByRole('note')).toContainText(/There is no recovery key/i);
+    // Scoped by text: the settings view also renders the auto-backup panel,
+    // whose unencrypted-folder disclosure is its own note.
+    await expect(
+      page.getByRole('note').filter({ hasText: /There is no recovery key/i }),
+    ).toContainText(/There is no recovery key/i);
     await enableEncryption(page);
     await expectPassphrasesNeverLogged(logs);
 
