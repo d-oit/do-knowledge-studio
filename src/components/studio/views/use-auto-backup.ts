@@ -74,6 +74,12 @@ export function useAutoBackup(): void {
     // Bumped whenever workspace state changes, so an in-flight run that
     // spans the change (directory access is async) abandons its results.
     let generation = 0
+    // Read through an opaque accessor: TypeScript carries the initial
+    // `false`/`0` into the async continuation and flags the inlined re-checks
+    // as always-false, while the subscriptions and cleanup below really do
+    // reassign both.
+    const isStaleRun = (startedGeneration: number): boolean =>
+      disposed || generation !== startedGeneration
 
     const runOnce = async (): Promise<void> => {
       if (running || disposed) return
@@ -86,7 +92,7 @@ export function useAutoBackup(): void {
         const handle = await loadBackupDirectory()
         // The workspace may have hydrated, refused, or locked while the
         // directory access was pending; a stale run must not publish.
-        if (disposed || generation !== startedGeneration || !isWorkspaceReadyForBackup()) return
+        if (isStaleRun(startedGeneration) || !isWorkspaceReadyForBackup()) return
         if (handle === null) return
         const runSettings = rebaselineForDestination(settings, handle.name)
         const state = useStudioStore.getState()
@@ -103,7 +109,7 @@ export function useAutoBackup(): void {
         const outcome = await runAutoBackup(runSettings, corpus, handle, defaultAutoBackupDeps(), {
           isReady: isWorkspaceReadyForBackup,
         })
-        if (disposed || generation !== startedGeneration) return
+        if (isStaleRun(startedGeneration)) return
         if (outcome.ran) {
           if (outcome.cleanupFailed === true && !cleanupToastedRef.current) {
             cleanupToastedRef.current = true
@@ -112,7 +118,7 @@ export function useAutoBackup(): void {
           // Late-completion guard: a run that finished against folder A must
           // not mark folder B as backed up (issue #1331).
           const currentHandle: DirectoryHandle | null = await loadBackupDirectory()
-          if (disposed || generation !== startedGeneration) return
+          if (isStaleRun(startedGeneration)) return
           if (currentHandle === null || currentHandle.name !== outcome.destination) return
           const now = new Date()
           const latest = loadAutoBackupSettings()
