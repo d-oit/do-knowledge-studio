@@ -30,7 +30,9 @@ describe('LibraryView filters', () => {
     expect(screen.getByRole('button', { name: 'Clear search' })).toHaveAttribute('title', 'Clear search')
     expect(screen.getByRole('button', { name: 'Grid view' })).toHaveAttribute('title', 'Grid view')
     expect(screen.getByRole('button', { name: 'List view' })).toHaveAttribute('title', 'List view')
-    expect(screen.getByRole('button', { name: 'Sort ascending' })).toHaveAttribute('title', 'Sort ascending')
+    // While a query ranks by relevance (#1337), the direction toggle is inert
+    // and its name says why instead of announcing a direction.
+    expect(screen.getByRole('button', { name: /Relevance order is always highest first/ })).toBeDisabled()
   })
 
   it('updates the search query and clears an active search', () => {
@@ -105,8 +107,32 @@ describe('LibraryView filters', () => {
     })
     expect(mockSetSortBy).toHaveBeenCalledWith('name')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Sort ascending' }))
+    // The direction toggle announces what activation will do (#1337): with an
+    // ascending browse sort, activating applies descending.
+    fireEvent.click(screen.getByRole('button', { name: 'Sort descending' }))
     expect(mockSetSortDir).toHaveBeenCalledWith('desc')
+  })
+
+  it('defaults the search sort to relevance and keeps the browse sort after clearing (#1337)', () => {
+    libraryViewState.currentSearchQuery = 'alpha'
+    const { rerender } = render(<LibraryView />)
+    const sortSelect = screen.getByRole('combobox', { name: 'Sort by' })
+    expect(sortSelect).toHaveValue('relevance')
+
+    // Field sorts still exist for the returned matches, and choosing one
+    // re-enables the direction toggle without touching the browse preference.
+    fireEvent.change(sortSelect, { target: { value: 'name' } })
+    expect(sortSelect).toHaveValue('name')
+    expect(screen.getByRole('button', { name: 'Sort descending' })).toBeEnabled()
+    expect(mockSetSortBy).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }))
+    expect(mockSetSearchQuery).toHaveBeenCalledWith('')
+    libraryViewState.currentSearchQuery = ''
+    rerender(<LibraryView />)
+    expect(sortSelect).toHaveValue('updated')
+    fireEvent.change(sortSelect, { target: { value: 'created' } })
+    expect(mockSetSortBy).toHaveBeenCalledWith('created')
   })
 
   it('advanced filters disclosure is collapsed by default', () => {
