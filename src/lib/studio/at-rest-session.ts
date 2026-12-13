@@ -40,6 +40,10 @@ export type AtRestSessionStatus = 'off' | 'transitioning' | 'locked' | 'unlocked
 let sessionKey: CryptoKey | null = null
 let sessionSalt: Uint8Array | null = null
 let migrationOwnerToken: string | null = null
+/** True between unlock-key install and verified rehydration (see setter). */
+let unlockInFlight = false
+/** Warned once that Web Locks are missing and the shared write lock is off. */
+let writeLockDegradedWarned = false
 const sessionListeners = new Set<() => void>()
 
 /** Notifies every listener; a throwing listener cannot stop the others. */
@@ -108,7 +112,18 @@ export const beginAtRestMigration = (): boolean => {
 /** Holds a shared Web Lock so normal writes cannot race an exclusive migration. */
 export const withAtRestWriteLock = <T>(operation: () => Promise<T>): Promise<T> => {
   if (isAtRestMigrationOwner()) return operation()
-  if (typeof navigator === 'undefined' || navigator.locks === undefined) return operation()
+  if (typeof navigator === 'undefined' || navigator.locks === undefined) {
+    // Unlike the exclusive migration lock (which refuses), a degraded write
+    // lock still leaves encryption state correct; say so once per session.
+    if (!writeLockDegradedWarned) {
+      writeLockDegradedWarned = true
+      log.warn(
+        'Web Locks are unavailable: encryption migrations in other tabs are not ' +
+          'serialized against writes in this tab.',
+      )
+    }
+    return operation()
+  }
   return navigator.locks.request(MIGRATION_LOCK_NAME, { mode: 'shared' }, () => operation())
 }
 
@@ -320,6 +335,20 @@ export const getAtRestSessionKey = (): CryptoKey | null => sessionKey
 
 /** The in-memory corpus salt, or null when locked. */
 export const getAtRestSessionSalt = (): Uint8Array | null => sessionSalt
+
+/**
+ * Marks the window between installing an unlock key and finishing rehydrate.
+ *
+ * While set, canonical writes are refused: the live store still holds the
+ * locked (empty) workspace, and persisting it as ciphertext would overwrite
+ * the real encrypted library before it has been reloaded.
+ */
+export const setAtRestUnlockInFlight = (inFlight: boolean): void => {
+  unlockInFlight = inFlight
+}
+
+/** Whether an unlock is between key install and verified rehydration. */
+export const isAtRestUnlockInFlight = (): boolean => unlockInFlight
 
 /** The session's encryption state, for the UI and the lock gate. */
 export const getAtRestSessionStatus = (): AtRestSessionStatus => {

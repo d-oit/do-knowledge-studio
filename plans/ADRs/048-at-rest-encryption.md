@@ -128,7 +128,6 @@ it, so a stale plaintext write cannot land after encryption commits. Other tabs
 treat the marker as encryption-active and suppress corpus sync. The marker is
 cleared after verified cleanup, verified rollback, or a no-change refusal;
 otherwise the workspace remains in transition for recovery.
-corpus or key material.
 
 1. Validate passphrase (≥ 16 characters, confirmation match).
 2. If the stored record is already an envelope — an interrupted setup — finish it

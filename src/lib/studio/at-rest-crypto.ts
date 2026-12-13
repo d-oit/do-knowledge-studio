@@ -1,12 +1,10 @@
 /**
- * At-rest envelope codec for the canonical corpus (ADR 048 prototype).
+ * At-rest envelope codec for the canonical corpus (ADR 048, accepted and
+ * implemented).
  *
- * This module is deliberately NOT wired into `canonical-storage.ts`. ADR 048
- * keeps the decision at Proposed: encrypting the live corpus is a persistence
- * migration that needs an unlock UI, a plaintext-surface inventory for the Yjs
- * replica and recovery snapshots, and shadow/canary evidence in a real browser.
- * What exists here is the cryptographic half, isolated so it can be reviewed and
- * tested without touching the store the app loads at boot.
+ * The cryptographic half is isolated here so it can be reviewed and tested
+ * without touching the store the app loads at boot; the session, storage and
+ * workspace modules wire it into the live canonical path.
  *
  * Contract:
  * - AES-256-GCM with a random 12-byte IV per envelope.
@@ -51,7 +49,7 @@ export interface AtRestEnvelope {
 }
 
 /** Why decryption refused to produce a value. */
-export type AtRestFailureReason = 'format' | 'version' | 'decrypt'
+export type AtRestFailureReason = 'format' | 'version' | 'kdf' | 'decrypt'
 
 /** Discriminated decrypt outcome; failures never mutate caller state. */
 export type AtRestDecryptResult =
@@ -227,7 +225,7 @@ export const decryptAtRestWithKey = async (
   if (envelope.iterations !== AT_REST_KDF_ITERATIONS) {
     return {
       ok: false,
-      reason: 'format',
+      reason: 'kdf',
       message: `unsupported KDF iteration count: ${envelope.iterations}`,
     }
   }
