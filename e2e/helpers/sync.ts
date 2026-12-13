@@ -171,7 +171,9 @@ export const ICE_UNAVAILABLE_SKIP_REASON =
 const SIGNALING_PROBE_TIMEOUT_MS = 15_000
 
 /** Shared probe password, so the probe exercises the same encrypted-announce path as the suite. */
-const SIGNALING_PROBE_PASSWORD = 'probe password'
+// Per-run random password: both probe pages share it within the run, and a
+// throwaway probe credential is not a secret worth fixing in the source.
+const SIGNALING_PROBE_PASSWORD = `probe-${randomUUID()}`
 
 /**
  * Whether two pages on different origins discover each other through the
