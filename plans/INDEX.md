@@ -1,6 +1,6 @@
 # Plans Index
 
-**Updated**: 2026-12-09
+**Updated**: 2026-12-13
 **Method**: GOAP (Goal-Oriented Action Planning) with ADRs
 
 Plan records are filed as `plans/NNN-slug.md`, where `NNN` is the plan number used
@@ -40,6 +40,13 @@ See [Plan 248](248-storage-authority-verified-restore-2026-12-13.md).
 | --- | --- | --- | --- |
 | 1–3 | Issues #1337/#1338/#1339: search-time Relevance default with working field sorts, narrow-width property disclosure, filtered-timeline empty state | Done | See [Plan 251](251-library-timeline-ui-fixes-2026-12-13.md) |
 | 4 | Verification | Done | lint/typecheck/test/build green, 46 targeted e2e tests pass, LESSON-041 re-injection recorded |
+
+### Plan 250 — Editor commit and draft-correctness fixes (2026-12-13)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | #1335 create binding: adopt the committed id, ref-guard repeated saves, stay in the editor with or without mentions, accurate create/update announcements | Done | See [Plan 250](250-editor-draft-commit-correctness-2026-12-13.md) |
+| 2 | #1336 draft lifecycle: pristine baseline, dependency-free flush, forget-before-remove, honest encrypted/quota statuses | Done | Unit + targeted e2e green; LESSON-041 re-injections recorded in the plan |
 
 ### Plan 247 — Auto-backup scheduling, rotation, and signature gates (2026-12-13)
 
@@ -750,3 +757,5 @@ To preserve link stability across external discussions, commits, and PRs, files 
 | **162** | `plans/162-roadmap-progress-and-next-work-2026-10-05.md` | Roadmap progress and forward work track. |
 | **246** | `plans/246-do-harness-lint-skill-without-sensor-warnings-2026-12-09.md` | Follow-up for 53 pre-existing `do-harness lint` `skill-without-sensor` warnings; sensor↔skill mapping plan. |
 | **245** | `plans/245-vercel-preview-e2e-2026-12-09.md` | Vercel preview full-E2E harness (PREVIEW_URL mode, bypass header, preview-incompatible spec exclusions) with failure-group triage. |
+| **250** | `plans/250-editor-draft-commit-correctness-2026-12-13.md` | Editor commit and draft-correctness fixes (#1335/#1336): created notes bind the editor to their committed id; baseline-based debounced drafts with a resurrection-proof flush and honest encrypted/quota statuses. |
+| **251** | `plans/251-library-timeline-ui-fixes-2026-12-13.md` | Library and timeline UI fixes (#1337/#1338/#1339): explicit Relevance default with working field sorts during search, narrow-width property disclosure, filtered-timeline empty state with a shared-filter clear action. |

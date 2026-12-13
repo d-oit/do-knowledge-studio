@@ -25,6 +25,9 @@ test.describe('Editor @mention entity linking', () => {
 
     // Save — the reciprocal backlink write (saveEntity) lands on the library.
     await page.getByRole('button', { name: /save to library/i }).click();
+    // Saving keeps the editor open for continuous writing, so the library is
+    // checked explicitly rather than relying on the old auto-navigation.
+    await navClick(page, /library/i);
     await expect(
       page.getByRole('heading', { name: 'Mentions Note', exact: true }),
     ).toBeVisible();
@@ -54,6 +57,8 @@ test.describe('Editor @mention entity linking', () => {
     await expect(editor).toHaveValue(/\[@Genrich Altshuller\]\(dks:\/\/entity\/e2\)/);
 
     await page.getByRole('button', { name: /save to library/i }).click();
+    // Same post-save contract as the @-mention flow: the editor stays open.
+    await navClick(page, /library/i);
     await expect(
       page.getByRole('heading', { name: 'Wikilink Note', exact: true }),
     ).toBeVisible();

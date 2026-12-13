@@ -1,0 +1,251 @@
+'use client'
+
+/**
+ * Editor draft persistence (#1336).
+ *
+ * Extracted from `editor-hooks.tsx` so the debounced writer, the pristine
+ * baseline and the unmount flush can be reasoned about (and tested) on their
+ * own. Contracts:
+ *
+ * - A pristine editor never writes. Every field is compared against a
+ *   baseline of what storage already reflects — the loaded draft, the stored
+ *   entity, or the values a commit just wrote through — so mounting, binding
+ *   a created note, or closing an untouched editor writes nothing.
+ * - The unmount flush is registered once with an empty dependency list and
+ *   reads the latest values through refs, so a keystroke can never re-arm it
+ *   and flush only genuinely pending edits.
+ * - A discarded or committed draft cannot be resurrected by the outgoing
+ *   flush: the caller invalidates the draft id with `forgetDraft` before
+ *   removing it.
+ * - Encrypted workspaces never receive a draft write and report a distinct
+ *   `session-only` status instead of pretending the draft was saved.
+ */
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { AnyEntityType, Entity } from '@/lib/studio/types'
+import { CURRENT_DRAFT_VERSION, generateDraftId, loadDraft, saveDraft, type EditorDraft } from '@/lib/editor'
+
+/** Milliseconds to debounce draft auto-save writes to localStorage. */
+export const DRAFT_DEBOUNCE_MS = 500
+
+/** Draft persistence states surfaced in the editor status region. */
+export type EditorDraftStatus = 'saved' | 'session-only' | 'error' | null
+
+/** Every editor form field a draft carries, as one comparable snapshot. */
+export interface EditorFieldValues {
+  name: string
+  content: string
+  description: string
+  type: AnyEntityType
+  sourceUrl: string
+  tags: string[]
+  aliases: string[]
+  properties: Record<string, string>
+}
+
+interface UseEditorDraftParams {
+  editing: Entity | null
+  name: string
+  content: string
+  description: string
+  type: AnyEntityType
+  sourceUrl: string
+  tags: string[]
+  aliases: string[]
+  properties: Record<string, string>
+  setName: (name: string) => void
+  setContent: (content: string) => void
+  setDescription: (desc: string) => void
+  setType: (type: AnyEntityType) => void
+  setSourceUrl: (url: string) => void
+  setTags: (tags: string[]) => void
+  setAliases: (aliases: string[]) => void
+  setProperties: (properties: Record<string, string>) => void
+}
+
+/** Field-level equality: scalars directly, collections structurally. */
+const valuesEqual = (a: EditorFieldValues, b: EditorFieldValues): boolean =>
+  a.name === b.name &&
+  a.content === b.content &&
+  a.description === b.description &&
+  a.type === b.type &&
+  a.sourceUrl === b.sourceUrl &&
+  JSON.stringify(a.tags) === JSON.stringify(b.tags) &&
+  JSON.stringify(a.aliases) === JSON.stringify(b.aliases) &&
+  JSON.stringify(a.properties) === JSON.stringify(b.properties)
+
+/** Builds a draft record from the current field values. */
+const buildDraft = (draftId: string, editing: Entity | null, values: EditorFieldValues): EditorDraft => ({
+  id: draftId,
+  entityId: editing?.id || null,
+  name: values.name,
+  content: values.content,
+  description: values.description,
+  type: values.type,
+  sourceUrl: values.sourceUrl,
+  tags: values.tags,
+  aliases: values.aliases,
+  properties: values.properties,
+  createdAt: editing?.createdAt || new Date().toISOString(),
+  updatedAt: new Date().toISOString(),
+  version: CURRENT_DRAFT_VERSION,
+})
+
+/** Baseline captured from the stored entity when no draft exists yet. */
+const baselineFromEntity = (entity: Entity): EditorFieldValues => ({
+  name: entity.name,
+  content: entity.content,
+  description: entity.description,
+  type: entity.type,
+  sourceUrl: entity.sourceUrl || '',
+  tags: entity.tags,
+  aliases: entity.aliases ?? [],
+  properties: entity.properties ?? {},
+})
+
+/** Baseline captured from a restored draft: storage already holds it. */
+const baselineFromDraft = (draft: EditorDraft): EditorFieldValues => ({
+  name: draft.name,
+  content: draft.content,
+  description: draft.description,
+  type: draft.type as AnyEntityType,
+  sourceUrl: draft.sourceUrl,
+  tags: draft.tags,
+  aliases: draft.aliases ?? [],
+  properties: draft.properties ?? {},
+})
+
+/** Auto-saves editor drafts to localStorage with debounced persistence. */
+export const useEditorDraft = ({
+  editing,
+  name,
+  content,
+  description,
+  type,
+  sourceUrl,
+  tags,
+  aliases,
+  properties,
+  setName,
+  setContent,
+  setDescription,
+  setType,
+  setSourceUrl,
+  setTags,
+  setAliases,
+  setProperties,
+}: UseEditorDraftParams) => {
+  const draftIdRef = useRef('')
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [draftStatus, setDraftStatus] = useState<EditorDraftStatus>(null)
+  // Values storage already reflects: writes happen only past this point.
+  const savedBaselineRef = useRef<EditorFieldValues | null>(null)
+  // Latest committed values, read by the dependency-free unmount flush.
+  const latestRef = useRef<{ values: EditorFieldValues; editing: Entity | null } | null>(null)
+
+  const currentValues: EditorFieldValues = { name, content, description, type, sourceUrl, tags, aliases, properties }
+
+  // Latest-value ref pattern: refreshed after every commit, so the unmount
+  // flush reads current fields without depending on them.
+  useEffect(() => {
+    latestRef.current = { values: currentValues, editing }
+  })
+
+  // Initialize the draft id on mount and on an entity switch; restores a
+  // stored draft once per entity, never on field changes.
+  useEffect(() => {
+    // The entity object is read through the latest-value ref: only the id is
+    // a dependency, so a commit or revision restore that keeps the same id
+    // never re-triggers a draft load over fresher form state.
+    const currentEditing = latestRef.current?.editing ?? null
+    if (currentEditing?.id) {
+      draftIdRef.current = `draft-${currentEditing.id}`
+      const existing = loadDraft(draftIdRef.current)
+      if (existing) {
+        setName(existing.name)
+        setContent(existing.content)
+        setDescription(existing.description)
+        setType(existing.type as AnyEntityType)
+        setSourceUrl(existing.sourceUrl)
+        setTags(existing.tags)
+        setAliases(existing.aliases ?? [])
+        setProperties(existing.properties ?? {})
+        savedBaselineRef.current = baselineFromDraft(existing)
+        setDraftStatus('saved')
+      } else {
+        savedBaselineRef.current = baselineFromEntity(currentEditing)
+      }
+    } else {
+      draftIdRef.current = generateDraftId()
+      savedBaselineRef.current = latestRef.current?.values ?? null
+    }
+    // Setters are stable state setters; values flow through latestRef so
+    // ordinary typing never re-runs this initialization.
+  }, [editing?.id, setName, setContent, setDescription, setType, setSourceUrl, setTags, setAliases, setProperties])
+
+  // Debounced draft persistence: arms on field/entity changes, writes only
+  // what diverges from the baseline.
+  useEffect(() => {
+    // After a commit the store hands back a new entity object (and a created
+    // note binds its id): re-derive a forgotten draft id and re-baseline to
+    // the committed values so the just-saved state is not rewritten.
+    const latest = latestRef.current
+    if (editing?.id && !draftIdRef.current) {
+      draftIdRef.current = `draft-${editing.id}`
+      savedBaselineRef.current = latest?.values ?? null
+    }
+    if (!draftIdRef.current) return
+    const timer = setTimeout(() => {
+      const current = latestRef.current
+      const baseline = savedBaselineRef.current
+      if (!draftIdRef.current || !baseline || !current) return
+      if (valuesEqual(current.values, baseline)) return
+      const result = saveDraft(buildDraft(draftIdRef.current, current.editing, current.values))
+      if (result.status === 'written') {
+        savedBaselineRef.current = current.values
+        setDraftStatus('saved')
+      } else if (result.status === 'skipped-encrypted') {
+        setDraftStatus('session-only')
+      } else {
+        setDraftStatus('error')
+      }
+    }, DRAFT_DEBOUNCE_MS)
+    return () => { clearTimeout(timer) }
+  }, [name, content, description, type, sourceUrl, tags, aliases, properties, editing])
+
+  // Flush draft on unmount. Registered once; reads refs, so field changes
+  // never tear it down and re-run it.
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) {
+        clearTimeout(timerRef.current)
+        timerRef.current = null
+      }
+      const draftId = draftIdRef.current
+      const latest = latestRef.current
+      const baseline = savedBaselineRef.current
+      if (!draftId || !latest || !baseline) return
+      if (valuesEqual(latest.values, baseline)) return
+      saveDraft(buildDraft(draftId, latest.editing, latest.values))
+    }
+  }, [])
+
+  /**
+   * Invalidates the outgoing draft before a discard or commit removes it, so
+   * the unmount flush cannot resurrect it. Returns the forgotten id for the
+   * caller to delete from storage.
+   */
+  const forgetDraft = useCallback(() => {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
+    const forgottenId = draftIdRef.current
+    draftIdRef.current = ''
+    savedBaselineRef.current = null
+    latestRef.current = null
+    setDraftStatus(null)
+    return forgottenId
+  }, [])
+
+  return { draftStatus, forgetDraft }
+}
