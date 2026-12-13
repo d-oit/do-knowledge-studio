@@ -1,4 +1,4 @@
-# Plan 249 — Library and timeline UI bug fixes (#1337, #1338, #1339)
+# Plan 251 — Library and timeline UI bug fixes (#1337, #1338, #1339)
 
 **Issues**: #1337, #1338, #1339 · **Status**: In review
 
