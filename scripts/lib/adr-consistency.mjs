@@ -154,7 +154,10 @@ export const checkAdrAndPlanConsistency = async ({ fail }) => {
   for (const line of section.split('\n')) {
     if (!/^- /.test(line)) continue
     const claim = line.match(/^- \*\*([A-Za-z]+)/)?.[1]?.toLowerCase() ?? null
-    for (const match of line.matchAll(/ADR (\d{2,3})/g)) {
+    // One pass over the citations so each optional inline status word
+    // (`ADR 048 Accepted`) is paired with its own citation — a line citing
+    // two ADRs must compare each word against its own record.
+    for (const match of line.matchAll(/ADR (\d{2,3})(?:\s+([A-Za-z]+))?/g)) {
       const number = String(Number(match[1])).padStart(3, '0')
       const file = adrFiles.find((candidate) => adrNumber(candidate) === number)
       if (file === undefined) {
@@ -172,10 +175,9 @@ export const checkAdrAndPlanConsistency = async ({ fail }) => {
       if (claim !== null && CLAIM_WORDS.shipped.includes(claim) && ADR_NOT_SHIPPED_STATUSES.includes(status)) {
         fail(`PRODUCT.md feature status says "${claim}" but ADR ${match[1]} says "${status}" (plans/ADRs/${file})`)
       }
-      const inline = line.match(/ADR (\d{2,3})\s+([A-Za-z]+)/)
-      const inlineWord = inline === null ? '' : statusWord(inline[2])
-      if (inline !== null && KNOWN_ADR_STATUSES.has(inlineWord) && inlineWord !== status) {
-        fail(`PRODUCT.md feature status calls ADR ${inline[1]} "${inlineWord}" but the record says "${status}"`)
+      const inlineWord = statusWord(match[2] ?? '')
+      if (KNOWN_ADR_STATUSES.has(inlineWord) && inlineWord !== status) {
+        fail(`PRODUCT.md feature status calls ADR ${match[1]} "${inlineWord}" but the record says "${status}"`)
       }
     }
   }

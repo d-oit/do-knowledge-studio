@@ -23,6 +23,7 @@ records. No app code, no persistence, no CI change. Depth: docs-level
 | 2 | Extract ADR register + plan-reference checks into `scripts/lib/adr-consistency.mjs` | Done | `check-doc-consistency.mjs` 513 → 418 LOC (was already over the 500 rule) |
 | 3 | LESSON-041 verification | Done | Injected defect fails; restored tree green |
 | 4 | Bookkeeping: GOAL.md items 5 (ws advisory) and 8 (guard gap) | Done | See "GOAL.md truth fixes" |
+| 5 | PR-review fix (PR Lens #1347): inline status word paired with its own citation | Done | Single `matchAll` over `ADR NNN (word)?`; a line citing two ADRs compares each word against its own record (was: first inline word vs every citation's record) |
 
 ## Check design (wave 1)
 
