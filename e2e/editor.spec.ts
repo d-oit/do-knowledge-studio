@@ -88,4 +88,27 @@ test.describe('Editor view', () => {
     // Editor should remain open — entity wasn't saved with empty name
     await expect(nameInput).toBeVisible();
   });
+
+  test('resumed draft keeps its storage id: saving consumes the record', async ({ page }) => {
+    await page.locator('#entity-name').fill('Resumed note');
+    await page.locator('[aria-label="Editor content"]').fill('Draft body kept across resume');
+    await navClick(page, /home/i);
+    const section = page.getByTestId('resume-drafts-section');
+    await expect(section).toBeVisible();
+
+    await section.getByRole('button', { name: 'Resume', exact: true }).click();
+    await expect(page.locator('#entity-name')).toHaveValue('Resumed note');
+    await expect(page.locator('[aria-label="Editor content"]')).toHaveValue('Draft body kept across resume');
+
+    // The commit flow forgets the draft before removing it, so the resumed
+    // record is consumed exactly once and never resurrected.
+    await page.getByRole('button', { name: /save|commit/i }).click();
+    const draftKeys = await page.evaluate(() =>
+      Object.keys(localStorage).filter((key) => key.startsWith('draft:')),
+    );
+    expect(draftKeys).toEqual([]);
+
+    await navClick(page, /home/i);
+    await expect(page.getByTestId('resume-drafts-section')).toHaveCount(0);
+  });
 });

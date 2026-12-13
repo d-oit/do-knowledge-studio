@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { viewHeading, waitForAppReady } from './helpers/navigation';
+import { navClick, viewHeading, waitForAppReady } from './helpers/navigation';
 
 test.describe('Command palette', () => {
   test.beforeEach(async ({ page }) => {
@@ -92,5 +92,24 @@ test.describe('Command palette', () => {
     const dialog = page.getByRole('dialog', { name: /command/i });
     await expect(dialog).toBeVisible();
     await expect(dialog).toHaveAttribute('role', 'dialog');
+  });
+
+  test('lists an unfinished draft and resumes it into the editor', async ({ page }) => {
+    // Write a draft, then leave the editor so the unmount flush persists it.
+    await navClick(page, /editor/i);
+    await page.locator('#entity-name').fill('Palette draft note');
+    await page.locator('[aria-label="Editor content"]').fill('Body kept for the palette');
+    await navClick(page, /home/i);
+    await expect(page.getByTestId('resume-drafts-section')).toBeVisible();
+
+    await page.keyboard.press('Control+k');
+    const dialog = page.getByRole('dialog', { name: /command/i });
+    await expect(dialog).toBeVisible();
+
+    const draftOption = dialog.getByRole('option', { name: /Palette draft note/ });
+    await expect(draftOption).toBeVisible();
+    await draftOption.click();
+    await expect(dialog).toBeHidden();
+    await expect(page.locator('#entity-name')).toHaveValue('Palette draft note');
   });
 });

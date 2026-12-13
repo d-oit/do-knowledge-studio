@@ -22,6 +22,8 @@ import { EntityIcon } from '../entity-type-icon'
 import { ViewEmptyState, ViewHeader, VIEW_CONTAINER_CLASS } from '../ui/shared-primitives'
 import { translate as homeT } from '@/lib/i18n/messages/home'
 import { translate as navT } from '@/lib/i18n/messages/nav'
+import { ResumeDraftsSection } from './resume-drafts-section'
+import { formatRelativeTime } from './relative-time'
 
 const LOCALE = 'en-US'
 
@@ -30,40 +32,6 @@ const dateFormatter = new Intl.DateTimeFormat(LOCALE, {
   month: 'long',
   day: 'numeric',
 })
-
-const shortDateFormatter = new Intl.DateTimeFormat(LOCALE, {
-  month: 'short',
-  day: 'numeric',
-})
-
-const relativeTimeFormatter = new Intl.RelativeTimeFormat(LOCALE, {
-  numeric: 'auto',
-})
-
-const RELATIVE_DIVISIONS: [number, Intl.RelativeTimeFormatUnit][] = [
-  [60, 'second'],
-  [60, 'minute'],
-  [24, 'hour'],
-  [7, 'day'],
-  [4.34524, 'week'],
-  [12, 'month'],
-  [Number.POSITIVE_INFINITY, 'year'],
-]
-
-/** Converts an ISO date string into a human-readable relative time (e.g. "3 hours ago"). */
-const formatRelativeTime = (dateStr: string): string => {
-  const diffSeconds = Math.round(
-    (new Date(dateStr).getTime() - Date.now()) / 1000,
-  )
-  let duration = diffSeconds
-  for (const [amount, unit] of RELATIVE_DIVISIONS) {
-    if (Math.abs(duration) < amount) {
-      return relativeTimeFormatter.format(Math.round(duration), unit)
-    }
-    duration /= amount
-  }
-  return shortDateFormatter.format(new Date(dateStr))
-}
 
 const RECENT_LIMIT = 6
 
@@ -236,6 +204,9 @@ export const HomeView = () => {
           </button>
         </div>
       </section>
+
+      {/* 1.5 Unfinished new-note drafts (renders only when one exists) */}
+      <ResumeDraftsSection />
 
       {/* 2. Recent work */}
       <section className="mb-8 animate-in fade-in duration-300 motion-reduce:animate-none">

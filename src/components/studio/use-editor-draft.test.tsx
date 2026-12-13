@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { StrictMode } from 'react'
 import { renderHook, act } from '@testing-library/react'
 import type { Entity } from '@/lib/studio/types'
-import { saveDraft } from '@/lib/editor'
+import { saveDraft, type EditorDraft } from '@/lib/editor'
 import { useEditorDraft } from './use-editor-draft'
 
 vi.mock('@/lib/editor', async (importOriginal) => {
@@ -47,6 +47,8 @@ const makeSetters = () => ({
 // The component's setters are stable across renders; the shared identity keeps
 // the draft hook's initialization effect from re-running on value changes.
 const setters = makeSetters()
+// The store's clear action is a stable identity, like the setters.
+const clearPendingResumeDraft = vi.fn()
 
 const baseProps = (overrides: Partial<Parameters<typeof useEditorDraft>[0]> = {}) => ({
   editing: null as Entity | null,
@@ -58,9 +60,26 @@ const baseProps = (overrides: Partial<Parameters<typeof useEditorDraft>[0]> = {}
   tags: [] as string[],
   aliases: [] as string[],
   properties: {} as Record<string, string>,
+  resumeDraft: null,
+  onResumeConsumed: clearPendingResumeDraft,
   ...setters,
   ...overrides,
 })
+
+/** A validated new-note draft record, as Home's list would hand over. */
+const RESUME_DRAFT: EditorDraft = {
+  id: 'resume-draft-1',
+  entityId: null,
+  name: 'Resumed title',
+  content: 'Resumed body',
+  description: '',
+  type: 'note',
+  sourceUrl: '',
+  tags: [],
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-02T00:00:00.000Z',
+  version: 1,
+}
 
 describe('useEditorDraft', () => {
   beforeEach(() => {
@@ -219,5 +238,85 @@ describe('useEditorDraft', () => {
     expect(result.current.draftStatus).toBe('session-only')
     expect(result.current.draftStatus).not.toBe('saved')
     expect(localStorage.getItem('draft:ent-1')).toBeNull()
+  })
+
+  it('adopts a resume selection: every field applied, autosave stays pristine', () => {
+    const { rerender } = renderHook((p) => useEditorDraft(p), {
+      initialProps: baseProps({ resumeDraft: RESUME_DRAFT }),
+    })
+
+    expect(setters.setName).toHaveBeenCalledWith('Resumed title')
+    expect(setters.setContent).toHaveBeenCalledWith('Resumed body')
+    expect(setters.setType).toHaveBeenCalledWith('note')
+    expect(clearPendingResumeDraft).toHaveBeenCalled()
+
+    // The component adopts the record's values; the settled form state then
+    // matches the draft baseline, so adoption never rewrites the record.
+    rerender(baseProps({
+      name: 'Resumed title',
+      content: 'Resumed body',
+    }))
+    act(() => { vi.advanceTimersByTime(600) })
+    expect(saveDraft).not.toHaveBeenCalled()
+  })
+
+  it('keeps autosave on the resumed draft id, so commit removes that record', () => {
+    const { result, rerender } = renderHook((p) => useEditorDraft(p), {
+      initialProps: baseProps({ resumeDraft: RESUME_DRAFT }),
+    })
+
+    rerender(baseProps({
+      resumeDraft: RESUME_DRAFT,
+      name: 'Edited title',
+      content: 'Resumed body',
+    }))
+    act(() => { vi.advanceTimersByTime(500) })
+
+    expect(saveDraft).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(saveDraft).mock.calls[0]?.[0]).toMatchObject({
+      id: 'resume-draft-1',
+      entityId: null,
+      name: 'Edited title',
+    })
+    // The editor's commit/discard paths forget before removing; the resumed
+    // id must be the one they invalidate.
+    expect(result.current.forgetDraft()).toBe('resume-draft-1')
+  })
+
+  it('adopts a resume raised while the editor is already mounted', () => {
+    const { rerender } = renderHook((p) => useEditorDraft(p), {
+      initialProps: baseProps(),
+    })
+
+    rerender(baseProps({ resumeDraft: RESUME_DRAFT }))
+    expect(setters.setName).toHaveBeenCalledWith('Resumed title')
+    expect(clearPendingResumeDraft).toHaveBeenCalled()
+
+    rerender(baseProps({ name: 'Resumed title', content: 'Resumed body' }))
+    act(() => { vi.advanceTimersByTime(600) })
+    expect(saveDraft).not.toHaveBeenCalled()
+  })
+
+  it("flushes the outgoing editor's pending tail into its own draft before adopting", () => {
+    const { rerender } = renderHook((p) => useEditorDraft(p), {
+      initialProps: baseProps(),
+    })
+
+    rerender(baseProps({ name: 'in-progress', content: 'typed tail' }))
+    // Resume arrives inside the debounce window: the outgoing draft id is the
+    // hook-minted random one, and its pending tail must land there. Field
+    // state persists across the store-driven re-render, as in the app.
+    rerender(baseProps({ resumeDraft: RESUME_DRAFT, name: 'in-progress', content: 'typed tail' }))
+
+    expect(saveDraft).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(saveDraft).mock.calls[0]?.[0]).toMatchObject({
+      name: 'in-progress',
+      content: 'typed tail',
+    })
+    expect(vi.mocked(saveDraft).mock.calls[0]?.[0].id).not.toBe('resume-draft-1')
+
+    rerender(baseProps({ name: 'Resumed title', content: 'Resumed body' }))
+    act(() => { vi.advanceTimersByTime(600) })
+    expect(saveDraft).toHaveBeenCalledTimes(1)
   })
 })

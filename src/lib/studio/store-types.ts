@@ -14,6 +14,7 @@ import type { SavedGraphView } from './graph-views'
 import type { ValidatedGraph, ValidatedMindMap, ValidatedLink, ValidatedTag } from './schema'
 import type { HistorySnapshot } from './history-snapshot'
 import type { RecoveryPersistFailure } from './recovery-helpers'
+import type { EditorDraft } from '@/lib/editor'
 
 /** Optional graph/mindmap metadata attached to an import operation. */
 export interface ImportOptions {
@@ -63,6 +64,15 @@ export interface StudioState {
    * editor's title field via {@link StudioState.pendingEntityName}. */
   startNew: (name?: string) => void
   clearPendingEntityName: () => void
+  /** One-shot draft selection handed to the editor by a Resume action
+   * (#1340). The editor adopts the record — including its original storage
+   * id — once on read; see {@link StudioState.startResumeDraft}. */
+  pendingResumeDraft: EditorDraft | null
+  /** Opens the editor on an unfinished new-note draft, keeping the draft's
+   * original id so autosave and the commit flow keep addressing the same
+   * record. Consumed once by the editor's draft hook. */
+  startResumeDraft: (draft: EditorDraft) => void
+  clearPendingResumeDraft: () => void
   saveEntity: (e: Entity) => void
   commitEntity: (e: Entity) => void
   /** Writes a stored revision back as the current entity (undoable, #1060). */
