@@ -1,12 +1,14 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { FolderOpen, FolderSync, HardDriveDownload, Unlink } from 'lucide-react'
+import { FolderOpen, FolderSync, HardDriveDownload, Lock, Unlink } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   corpusSignature,
   loadAutoBackupSettings,
+  rebaselineForDestination,
   saveAutoBackupSettings,
+  SUGGESTED_AUTO_BACKUP_CADENCE,
   writeLastBackupAt,
   type AutoBackupSettings,
   type BackupCadence,
@@ -24,6 +26,7 @@ import {
   saveBackupDirectory,
   type DirectoryHandle,
 } from '@/lib/backup/auto-backup-store'
+import { isWorkspaceReadyForBackup } from './use-auto-backup'
 import { translate as t } from '@/lib/i18n/messages/auto-backup'
 import { cn } from '@/lib/utils'
 
@@ -49,20 +52,57 @@ const LABEL_CLASS = 'text-label-lg font-medium text-ink-soft'
 const CONTROL_CLASS =
   'mt-1 rounded-md border border-border bg-background px-3 py-2 text-label-lg text-ink focus-ring'
 
+/** Shared action-button styling for the panel's folder and run controls. */
+const ACTION_BUTTON_CLASS =
+  'flex min-h-touch items-center gap-1.5 rounded-md border border-border bg-background px-3 py-2 text-label-lg font-medium text-ink-soft transition-colors hover:border-saffron/40 focus-ring disabled:cursor-not-allowed disabled:opacity-60'
+
+/** Inline save-failure warning styling (issue #1334). */
+const SAVE_WARNING_CLASS = 'mt-2 text-caption text-clay dark:text-rose-300'
+
 /**
  * Settings section for automatic rotating backups (ADR 059, issue #1136).
  *
  * Folder choice persists a FileSystemDirectoryHandle in IndexedDB; permission
  * re-request is an explicit button because browsers require a user gesture.
+ * Schedule state is destination-specific (issue #1331): choosing a folder the
+ * schedule never ran against re-baselines it, and a manual run always shows a
+ * visible outcome.
  */
 export const AutoBackupPanel = () => {
   const [settings, setSettings] = useState<AutoBackupSettings>(loadAutoBackupSettings())
   const [folder, setFolder] = useState<FolderState>({ kind: 'none' })
   const [busy, setBusy] = useState(false)
+  const [saveFailed, setSaveFailed] = useState(false)
   const supported = isAutoBackupSupported()
   // Live flag for the async folder probe: a mutable ref survives closure
   // re-entry without being narrowed away by control-flow analysis.
   const probeAliveRef = useRef(false)
+  // Mirror of the settings state so async callbacks merge patches without
+  // racing a pending React commit.
+  const settingsRef = useRef(settings)
+
+  useEffect(() => {
+    settingsRef.current = settings
+  }, [settings])
+
+  /**
+   * Applies a settings change and surfaces a persist failure inline and as a
+   * toast — including when disabling (issue #1334).
+   */
+  const applySettings = useCallback((next: AutoBackupSettings) => {
+    settingsRef.current = next
+    setSettings(next)
+    const saved = saveAutoBackupSettings(next)
+    setSaveFailed(!saved)
+    if (!saved) toast.warning(t('autoBackup.settingsSaveFailed'))
+  }, [])
+
+  const updateSettings = useCallback(
+    (patch: Partial<AutoBackupSettings>) => {
+      applySettings({ ...settingsRef.current, ...patch })
+    },
+    [applySettings],
+  )
 
   useEffect(() => {
     if (!supported) {
@@ -88,20 +128,15 @@ export const AutoBackupPanel = () => {
     }
   }, [supported])
 
-  const updateSettings = useCallback((patch: Partial<AutoBackupSettings>) => {
-    setSettings((current) => {
-      const next = { ...current, ...patch }
-      saveAutoBackupSettings(next)
-      return next
-    })
-  }, [])
-
   const chooseFolder = useCallback(async () => {
     const picker = (window as PickerWindow).showDirectoryPicker
     if (picker === undefined) return
     try {
       const handle = await picker({ mode: 'readwrite' })
       await saveBackupDirectory(handle)
+      // A cancelled picker keeps prior settings; a chosen folder the schedule
+      // never ran against re-baselines its run state (issue #1331).
+      applySettings(rebaselineForDestination(loadAutoBackupSettings(), handle.name))
       setFolder({ kind: 'connected', name: handle.name })
     } catch (error) {
       // AbortError is the user cancelling the picker; anything else is real.
@@ -110,7 +145,7 @@ export const AutoBackupPanel = () => {
         description: error instanceof Error ? error.message : String(error),
       })
     }
-  }, [])
+  }, [applySettings])
 
   const reconnect = useCallback(async () => {
     const handle = await loadBackupDirectory()
@@ -128,6 +163,11 @@ export const AutoBackupPanel = () => {
     setBusy(true)
     try {
       const handle = await loadBackupDirectory()
+      if (handle === null) {
+        toast.info(t('autoBackup.noFolderForManual'))
+        return
+      }
+      const runSettings = rebaselineForDestination(loadAutoBackupSettings(), handle.name)
       const state = useStudioStore.getState()
       const corpus = {
         entities: state.entities,
@@ -139,29 +179,60 @@ export const AutoBackupPanel = () => {
         graphViews: state.graphViews,
         customEntityTypes: state.customEntityTypes,
       }
-      const outcome = await runAutoBackup(settings, corpus, handle, defaultAutoBackupDeps(), {
+      const outcome = await runAutoBackup(runSettings, corpus, handle, defaultAutoBackupDeps(), {
         ignoreSchedule: true,
+        ignoreUnchanged: true,
+        isReady: isWorkspaceReadyForBackup,
       })
-      if (outcome.ran && outcome.fileName !== undefined) {
-        const now = new Date()
-        const next = {
-          ...settings,
-          lastRunAt: now.toISOString(),
-          lastSignature: corpusSignature(corpus),
+      if (outcome.ran) {
+        // Late-completion guard: never mark a folder that is no longer
+        // connected as backed up (issue #1331).
+        const currentHandle = await loadBackupDirectory()
+        if (currentHandle === null || currentHandle.name !== outcome.destination) {
+          toast.info(t('autoBackup.destinationChangedDuringRun'))
+          return
         }
-        saveAutoBackupSettings(next)
-        setSettings(next)
+        const now = new Date()
+        applySettings({
+          ...loadAutoBackupSettings(),
+          lastRunAt: now.toISOString(),
+          lastSignature: outcome.signature ?? corpusSignature(corpus),
+          lastRunDestination: outcome.destination ?? null,
+        })
         writeLastBackupAt(now)
-        toast.success(t('autoBackup.backupDone', outcome.fileName))
-      } else if (outcome.reason === 'not-due') {
-        toast.info(t('autoBackup.notDue'))
-      } else if (outcome.reason !== 'unchanged') {
-        toast.error(t('autoBackup.backupFailed'))
+        toast.success(t('autoBackup.backupDone', outcome.fileName ?? ''))
+        if (outcome.cleanupFailed === true) toast.warning(t('autoBackup.cleanupFailed'))
+        return
+      }
+      // Every manual run gets a visible outcome (issue #1331): success,
+      // skip-with-reason, or failure — never a silent no-op.
+      switch (outcome.reason) {
+        case 'no-directory':
+          toast.info(t('autoBackup.noFolderForManual'))
+          break
+        case 'no-permission':
+          toast.info(t('autoBackup.needsReconnectManual'))
+          break
+        case 'empty-corpus':
+          toast.info(t('autoBackup.emptyCorpusManual'))
+          break
+        case 'unchanged':
+          toast.info(t('autoBackup.unchangedManual'))
+          break
+        case 'not-ready':
+          toast.info(t('autoBackup.notReadyManual'))
+          break
+        default:
+          toast.error(t('autoBackup.backupFailed'))
       }
     } finally {
       setBusy(false)
     }
-  }, [settings])
+  }, [applySettings])
+
+  const openEncryptedExport = useCallback(() => {
+    useStudioStore.getState().setView('export')
+  }, [])
 
   const cadenceLabel = (cadence: BackupCadence): string =>
     cadence === 'off'
@@ -187,6 +258,12 @@ export const AutoBackupPanel = () => {
         </div>
       </div>
 
+      {saveFailed ? (
+        <p role="alert" className={SAVE_WARNING_CLASS}>
+          {t('autoBackup.settingsSaveFailed')}
+        </p>
+      ) : null}
+
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label htmlFor="auto-backup-cadence" className={LABEL_CLASS}>
@@ -206,6 +283,11 @@ export const AutoBackupPanel = () => {
               </option>
             ))}
           </select>
+          {settings.cadence === 'off' ? (
+            <p className="mt-1 text-caption text-ink-faint">
+              {t('autoBackup.cadenceSuggested', cadenceLabel(SUGGESTED_AUTO_BACKUP_CADENCE))}
+            </p>
+          ) : null}
         </div>
         <div>
           <label htmlFor="auto-backup-keep-last" className={LABEL_CLASS}>
@@ -292,6 +374,23 @@ export const AutoBackupPanel = () => {
         </div>
       </div>
 
+      <div
+        role="note"
+        className="mt-4 rounded-md border border-border bg-muted/40 p-3"
+      >
+        <p className="flex items-start gap-2 text-caption text-ink-mute">
+          <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>{t('autoBackup.folderUnencryptedWarning')}</span>
+        </p>
+        <button
+          type="button"
+          onClick={openEncryptedExport}
+          className="mt-2 min-h-touch rounded-md px-2 py-1 text-caption font-medium text-ink-soft underline-offset-2 transition-colors hover:text-ink hover:underline focus-ring"
+        >
+          {t('autoBackup.openEncryptedExport')}
+        </button>
+      </div>
+
       <p className="mt-3 text-caption text-ink-faint">
         {t('autoBackup.lastRun')}:{' '}
         {settings.lastRunAt ?? t('autoBackup.never')}
@@ -299,8 +398,3 @@ export const AutoBackupPanel = () => {
     </section>
   )
 }
-
-/** Shared action-button styling for the panel's folder and run controls. */
-const ACTION_BUTTON_CLASS =
-  'flex min-h-touch items-center gap-1.5 rounded-md border border-border bg-background px-3 py-2 text-label-lg font-medium text-ink-soft transition-colors hover:border-saffron/40 focus-ring disabled:cursor-not-allowed disabled:opacity-60'
-

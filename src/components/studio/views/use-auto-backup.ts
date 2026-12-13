@@ -3,67 +3,144 @@
 import { useEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import {
+  rebaselineForDestination,
   corpusSignature,
   loadAutoBackupSettings,
   saveAutoBackupSettings,
   writeLastBackupAt,
+  type AutoBackupSettings,
 } from '@/lib/studio/auto-backup'
 import { useStudioStore } from '@/lib/studio/store'
-import { defaultAutoBackupDeps, runAutoBackup } from '@/lib/backup/auto-backup-runner'
-import { loadBackupDirectory } from '@/lib/backup/auto-backup-store'
+import { getHydrationRefusal, subscribeToHydrationRefusal } from '@/lib/studio/hydration-guard'
+import {
+  getAtRestSessionStatus,
+  subscribeToAtRestSession,
+  type AtRestSessionStatus,
+} from '@/lib/studio/at-rest-session'
+import { defaultAutoBackupDeps, runAutoBackup, type AutoBackupOutcome } from '@/lib/backup/auto-backup-runner'
+import { loadBackupDirectory, type DirectoryHandle } from '@/lib/backup/auto-backup-store'
+import { logger } from '@/lib/logging/logger'
 import { translate as t } from '@/lib/i18n/messages/auto-backup'
 
 /** Delay before the first scheduled check so hydration and the corpus load finish. */
 const AUTO_BACKUP_START_DELAY_MS = 5_000
 
+/** Subsystem tag for auto-backup scheduling logs. */
+const log = logger.child({ area: 'backup' })
+
+/** Session statuses that allow a backup: encryption off, or unlocked. */
+const isSessionReady = (status: AtRestSessionStatus): boolean =>
+  status === 'off' || status === 'unlocked'
+
+/**
+ * Workspace readiness for a backup run (issue #1328, ADR 059 §4): the store
+ * must have finished hydrating, hydration must not have been refused (a
+ * refused workspace holds temporary seed data), and an encrypted session must
+ * not be locked or mid-migration — archiving under any of those states would
+ * write demo/seed data over a valid archive and rotate it away.
+ */
+export const isWorkspaceReadyForBackup = (): boolean =>
+  useStudioStore.persist.hasHydrated() &&
+  getHydrationRefusal() === null &&
+  isSessionReady(getAtRestSessionStatus())
+
+/** Skips a scheduled outcome that must stay quiet (ADR 059 §7). */
+const isIgnorableSkip = (reason: AutoBackupOutcome['reason']): boolean =>
+  reason === 'off' ||
+  reason === 'not-due' ||
+  reason === 'unchanged' ||
+  reason === 'empty-corpus' ||
+  reason === 'no-directory' ||
+  reason === 'not-ready'
+
 /**
  * Runs the scheduled auto-backup (ADR 059 §4): once shortly after mount and
- * again whenever the tab is hidden. Successes advance the settings and the
- * shared last-backup timestamp; failures toast once per session and leave
- * `lastRunAt` untouched so the next trigger retries.
+ * again whenever the tab is hidden, hydration completes, a refusal clears, or
+ * the at-rest session unlocks. Every run is gated on workspace readiness
+ * (issue #1328) before and after the async directory access, and the runner
+ * re-checks readiness immediately before writing. Successes advance the
+ * destination-specific settings and the shared last-backup timestamp only
+ * when the run's destination still matches the connected folder (issue
+ * #1331); failures toast once per session and leave `lastRunAt` untouched so
+ * the next trigger retries.
  */
 export function useAutoBackup(): void {
   const failureToastedRef = useRef(false)
+  const cleanupToastedRef = useRef(false)
 
   useEffect(() => {
     let disposed = false
+    let running = false
+    // Bumped whenever workspace state changes, so an in-flight run that
+    // spans the change (directory access is async) abandons its results.
+    let generation = 0
+    // Read through an opaque accessor: TypeScript carries the initial
+    // `false`/`0` into the async continuation and flags the inlined re-checks
+    // as always-false, while the subscriptions and cleanup below really do
+    // reassign both.
+    const isStaleRun = (startedGeneration: number): boolean =>
+      disposed || generation !== startedGeneration
 
     const runOnce = async (): Promise<void> => {
+      if (running || disposed) return
       const settings = loadAutoBackupSettings()
       if (settings.cadence === 'off') return
-      const state = useStudioStore.getState()
-      const corpus = {
-        entities: state.entities,
-        claims: state.claims,
-        graph: state.graph,
-        mindMap: state.mindMap,
-        links: state.links,
-        tags: state.tags,
-        graphViews: state.graphViews,
-        customEntityTypes: state.customEntityTypes,
-      }
-      const handle = await loadBackupDirectory()
-      const outcome = await runAutoBackup(settings, corpus, handle, defaultAutoBackupDeps())
-      if (disposed) return
-      if (outcome.ran) {
-        const now = new Date()
-        saveAutoBackupSettings({
-          ...settings,
-          lastRunAt: now.toISOString(),
-          lastSignature: corpusSignature(corpus),
+      if (!isWorkspaceReadyForBackup()) return
+      running = true
+      const startedGeneration = generation
+      try {
+        const handle = await loadBackupDirectory()
+        // The workspace may have hydrated, refused, or locked while the
+        // directory access was pending; a stale run must not publish.
+        if (isStaleRun(startedGeneration) || !isWorkspaceReadyForBackup()) return
+        if (handle === null) return
+        const runSettings = rebaselineForDestination(settings, handle.name)
+        const state = useStudioStore.getState()
+        const corpus = {
+          entities: state.entities,
+          claims: state.claims,
+          graph: state.graph,
+          mindMap: state.mindMap,
+          links: state.links,
+          tags: state.tags,
+          graphViews: state.graphViews,
+          customEntityTypes: state.customEntityTypes,
+        }
+        const outcome = await runAutoBackup(runSettings, corpus, handle, defaultAutoBackupDeps(), {
+          isReady: isWorkspaceReadyForBackup,
         })
-        writeLastBackupAt(now)
-        return
-      }
-      const ignorable =
-        outcome.reason === 'not-due' ||
-        outcome.reason === 'unchanged' ||
-        outcome.reason === 'empty-corpus' ||
-        outcome.reason === 'no-directory' ||
-        outcome.reason === 'off'
-      if (!ignorable && !failureToastedRef.current) {
-        failureToastedRef.current = true
-        toast.error(t('autoBackup.backupFailed'))
+        if (isStaleRun(startedGeneration)) return
+        if (outcome.ran) {
+          if (outcome.cleanupFailed === true && !cleanupToastedRef.current) {
+            cleanupToastedRef.current = true
+            toast.warning(t('autoBackup.cleanupFailed'))
+          }
+          // Late-completion guard: a run that finished against folder A must
+          // not mark folder B as backed up (issue #1331).
+          const currentHandle: DirectoryHandle | null = await loadBackupDirectory()
+          if (isStaleRun(startedGeneration)) return
+          if (currentHandle === null || currentHandle.name !== outcome.destination) return
+          const now = new Date()
+          const latest = loadAutoBackupSettings()
+          const next: AutoBackupSettings = {
+            ...latest,
+            lastRunAt: now.toISOString(),
+            lastSignature: outcome.signature ?? corpusSignature(corpus),
+            lastRunDestination: outcome.destination ?? null,
+          }
+          if (!saveAutoBackupSettings(next)) {
+            log.warn('Auto-backup run state could not be saved after a successful run')
+          }
+          writeLastBackupAt(now)
+          return
+        }
+        const ignorable = isIgnorableSkip(outcome.reason)
+        if (!ignorable && !failureToastedRef.current) {
+          failureToastedRef.current = true
+          toast.error(t('autoBackup.backupFailed'))
+        }
+      } finally {
+        running = false
       }
     }
 
@@ -74,10 +151,28 @@ export function useAutoBackup(): void {
       if (document.visibilityState === 'hidden') void runOnce()
     }
     document.addEventListener('visibilitychange', onVisibilityChange)
+    // Workspace state changes invalidate in-flight runs and, when readiness
+    // is regained (hydration finished, refusal cleared by verified recovery,
+    // session unlocked), trigger a due check (issue #1328).
+    const unsubscribeHydration = useStudioStore.persist.onFinishHydration(() => {
+      generation += 1
+      void runOnce()
+    })
+    const unsubscribeRefusal = subscribeToHydrationRefusal(() => {
+      generation += 1
+      if (getHydrationRefusal() === null) void runOnce()
+    })
+    const unsubscribeSession = subscribeToAtRestSession(() => {
+      generation += 1
+      if (isSessionReady(getAtRestSessionStatus())) void runOnce()
+    })
     return () => {
       disposed = true
       window.clearTimeout(startTimer)
       document.removeEventListener('visibilitychange', onVisibilityChange)
+      unsubscribeHydration()
+      unsubscribeRefusal()
+      unsubscribeSession()
     }
   }, [])
 }

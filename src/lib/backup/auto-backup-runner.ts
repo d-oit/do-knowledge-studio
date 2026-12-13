@@ -14,6 +14,9 @@ import {
   backupFileName,
   corpusSignature,
   isBackupDue,
+  isManagedArchiveName,
+  reserveArchiveName,
+  rotationVictims,
   type AutoBackupSettings,
 } from '@/lib/studio/auto-backup'
 import {
@@ -23,11 +26,6 @@ import {
 
 /** Subsystem tag for auto-backup logs. */
 const log = logger.child({ area: 'backup' })
-
-/** Prefix shared by every archive this feature writes (rotation filter). */
-export const AUTO_BACKUP_FILE_PREFIX = 'dks-backup-'
-/** Extension written by this feature (manual downloads use the same format). */
-export const AUTO_BACKUP_FILE_SUFFIX = '.dksb'
 
 /** Corpus snapshot the runner needs: the archive builder's source minus appVersion. */
 export type AutoBackupCorpus = Omit<BackupSource, 'appVersion'>
@@ -46,11 +44,41 @@ export interface AutoBackupDeps {
   removeArchive: (dir: DirectoryHandle, name: string) => Promise<void>
 }
 
+/** Why a run skipped writing. */
+export type AutoBackupSkipReason =
+  | 'off'
+  | 'not-due'
+  | 'no-directory'
+  | 'no-permission'
+  | 'unchanged'
+  | 'empty-corpus'
+  | 'not-ready'
+
 /** Outcome of one runner invocation; drives toasts and panel status. */
 export interface AutoBackupOutcome {
   ran: boolean
-  reason?: 'off' | 'not-due' | 'no-directory' | 'no-permission' | 'unchanged' | 'empty-corpus'
+  reason?: AutoBackupSkipReason
   fileName?: string
+  /** Versioned corpus signature computed once for this invocation (issue #1330). */
+  signature?: string
+  /** Folder name the run targeted, for destination-aware settings updates (issue #1331). */
+  destination?: string
+  /** True when the write succeeded but rotation cleanup failed (issue #1329). */
+  cleanupFailed?: boolean
+}
+
+/** Options for one runner invocation. */
+export interface AutoBackupOptions {
+  /** Manual runs bypass the schedule gates; folder and corpus gates stay. */
+  ignoreSchedule?: boolean
+  /** Explicit runs write even when the stored signature matches (issue #1331). */
+  ignoreUnchanged?: boolean
+  /**
+   * Workspace readiness (hydration, refusal, lock), re-checked immediately
+   * before the write/rotation phase so a mid-run lock or refusal never
+   * publishes an archive (issue #1328).
+   */
+  isReady?: () => boolean
 }
 
 /** Default File System Access side effects. */
@@ -68,7 +96,7 @@ export const defaultAutoBackupDeps = (): AutoBackupDeps => ({
       names.push(name)
     }
     return names
-      .filter((name) => name.startsWith(AUTO_BACKUP_FILE_PREFIX) && name.endsWith(AUTO_BACKUP_FILE_SUFFIX))
+      .filter(isManagedArchiveName)
       .sort()
       .reverse()
   },
@@ -84,24 +112,29 @@ export const defaultAutoBackupDeps = (): AutoBackupDeps => ({
 })
 
 /**
- * Deletes every archived name beyond `keepLast` (input is newest first).
- * Deletion failures are logged, never fatal: an unremovable old archive must
- * not stop the new backup from existing.
+ * Deletes the rotation victims (input newest first). Deletion failures are
+ * logged and reported — never fatal: an unremovable old archive must not stop
+ * the new backup from existing, but the UI must say the cleanup failed
+ * (issue #1329).
  */
 const rotate = async (
   deps: AutoBackupDeps,
   dir: DirectoryHandle,
   names: string[],
   keepLast: number,
-): Promise<void> => {
-  const victims = names.slice(Math.max(0, keepLast))
+  protectedNames: readonly string[],
+): Promise<boolean> => {
+  const victims = rotationVictims(names, keepLast, protectedNames)
+  let cleanupFailed = false
   for (const name of victims) {
     try {
       await deps.removeArchive(dir, name)
     } catch (error) {
+      cleanupFailed = true
       log.warn('Old auto-backup archive could not be removed', { error, name })
     }
   }
+  return cleanupFailed
 }
 
 /**
@@ -114,8 +147,7 @@ export const runAutoBackup = async (
   corpus: AutoBackupCorpus,
   dir: DirectoryHandle | null,
   deps: AutoBackupDeps,
-  /** Manual runs bypass the schedule gates; the folder and corpus gates stay. */
-  options: { ignoreSchedule?: boolean } = {},
+  options: AutoBackupOptions = {},
 ): Promise<AutoBackupOutcome> => {
   const nowDate = deps.now()
   if (!options.ignoreSchedule) {
@@ -126,19 +158,45 @@ export const runAutoBackup = async (
   if ((await queryBackupPermission(dir)) !== 'granted') {
     return { ran: false, reason: 'no-permission' }
   }
+  // Computed once, only when a run is due; the outcome carries it so the
+  // caller advances settings without recomputing (issue #1330).
   const signature = corpusSignature(corpus)
-  if (signature === settings.lastSignature) return { ran: false, reason: 'unchanged' }
+  const destination = dir.name
+  // The stored signature belongs to lastRunDestination only: after a folder
+  // switch it must not suppress the first run into the new folder (#1331).
+  const destinationMatches = settings.lastRunDestination === destination
+  if (
+    !options.ignoreUnchanged &&
+    destinationMatches &&
+    signature === settings.lastSignature
+  ) {
+    return { ran: false, reason: 'unchanged', signature, destination }
+  }
   if (corpus.entities.length === 0 && corpus.claims.length === 0) {
     return { ran: false, reason: 'empty-corpus' }
+  }
+  if (options.isReady !== undefined && !options.isReady()) {
+    return { ran: false, reason: 'not-ready' }
   }
 
   try {
     const raw = await deps.buildArchive(corpus)
-    const fileName = `${backupFileName(nowDate).replace(/\.json$/, '')}${AUTO_BACKUP_FILE_SUFFIX}`
+    // List before writing so a same-second or clock-rollback collision is
+    // resolved by reserving a fresh `-N` name; an existing archive is never
+    // truncated (issue #1329).
+    const stampBase = backupFileName(nowDate).replace(/\.json$/, '')
+    const existing = (await deps.listArchives(dir)).filter(isManagedArchiveName)
+    const fileName = reserveArchiveName(stampBase, existing)
     await deps.writeArchive(dir, fileName, raw)
+    // Rotation re-lists so concurrent archives are counted, but only strictly
+    // generated names are eligible and the just-written file reserves one
+    // retention slot (issue #1329).
     const names = await deps.listArchives(dir)
-    await rotate(deps, dir, names, settings.keepLast)
-    return { ran: true, fileName }
+    const managed = names.filter(isManagedArchiveName)
+    const cleanupFailed = await rotate(deps, dir, managed, settings.keepLast, [fileName])
+    return cleanupFailed
+      ? { ran: true, fileName, signature, destination, cleanupFailed: true }
+      : { ran: true, fileName, signature, destination }
   } catch (error) {
     log.error('Automatic backup failed', { error })
     return { ran: false }

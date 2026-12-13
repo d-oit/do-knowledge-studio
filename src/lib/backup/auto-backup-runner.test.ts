@@ -14,12 +14,18 @@ import {
 import type { DirectoryHandle } from './auto-backup-store'
 
 /**
- * Corpus fixture: only `updatedAt` feeds the gates here (buildArchive is
- * stubbed), so the full Entity shape is not needed.
+ * Corpus fixture: the full persisted shape feeds the v2 signature gates here
+ * (buildArchive is stubbed), so the full Entity shape is not needed.
  */
 const CORPUS = {
-  entities: [{ updatedAt: '2026-12-04T10:00:00.000Z' }],
+  entities: [{ id: 'e1', updatedAt: '2026-12-04T10:00:00.000Z', content: 'body' }],
   claims: [],
+  graph: { nodes: [], edges: [] },
+  mindMap: { nodes: [], edges: [] },
+  links: [],
+  tags: [],
+  graphViews: [],
+  customEntityTypes: [],
 } as unknown as AutoBackupCorpus
 
 /** Settings that make the due-gate pass immediately. */
@@ -27,7 +33,11 @@ const dueSettings: AutoBackupSettings = {
   ...DEFAULT_AUTO_BACKUP_SETTINGS,
   cadence: 'daily',
   lastRunAt: '2026-12-03T00:00:00.000Z',
+  lastRunDestination: 'Backups',
 }
+
+/** Directory handle fixture carrying the folder name (issue #1331). */
+const makeDir = (name = 'Backups'): DirectoryHandle => ({ name }) as DirectoryHandle
 
 /** Records calls and hands back canned archive listings. */
 const makeDeps = (existingNewestFirst: string[] = []): AutoBackupDeps & {
@@ -53,59 +63,186 @@ const makeDeps = (existingNewestFirst: string[] = []): AutoBackupDeps & {
 describe('runAutoBackup', () => {
   it('writes the verified archive with a sortable name', async () => {
     const deps = makeDeps()
-    const outcome = await runAutoBackup(dueSettings, CORPUS, {} as DirectoryHandle, deps)
+    const outcome = await runAutoBackup(dueSettings, CORPUS, makeDir(), deps)
 
     expect(outcome.ran).toBe(true)
     expect(outcome.fileName).toBe('dks-backup-20261204-110000.dksb')
     expect(deps.written).toEqual(['dks-backup-20261204-110000.dksb'])
   })
 
+  it('returns the computed signature and destination in the outcome (#1330, #1331)', async () => {
+    const deps = makeDeps()
+    const outcome = await runAutoBackup(dueSettings, CORPUS, makeDir('MyFolder'), deps)
+    expect(outcome.signature).toBe(corpusSignature(CORPUS))
+    expect(outcome.destination).toBe('MyFolder')
+  })
+
   it('skips when off, not due, directory-less, or corpus unchanged', async () => {
     const deps = makeDeps()
-    const off = await runAutoBackup({ ...dueSettings, cadence: 'off' }, CORPUS, {} as DirectoryHandle, deps)
+    const off = await runAutoBackup({ ...dueSettings, cadence: 'off' }, CORPUS, makeDir(), deps)
     expect(off.reason).toBe('off')
     const notDue = await runAutoBackup(
       { ...dueSettings, lastRunAt: '2026-12-04T10:59:00.000Z' },
       CORPUS,
-      {} as DirectoryHandle,
+      makeDir(),
       deps,
     )
     expect(notDue.reason).toBe('not-due')
     expect((await runAutoBackup(dueSettings, CORPUS, null, deps)).reason).toBe('no-directory')
     const unchanged = { ...dueSettings, lastSignature: corpusSignature(CORPUS) }
-    expect((await runAutoBackup(unchanged, CORPUS, {} as DirectoryHandle, deps)).reason).toBe('unchanged')
+    expect((await runAutoBackup(unchanged, CORPUS, makeDir(), deps)).reason).toBe('unchanged')
     expect(deps.buildArchive).not.toHaveBeenCalled()
+  })
+
+  it('runs once when the stored signature is legacy (pre-v2) (#1330)', async () => {
+    const deps = makeDeps()
+    const legacy = { ...dueSettings, lastSignature: '2:1:2026-12-04T10:00:00.000Z:abc:def' }
+    const outcome = await runAutoBackup(legacy, CORPUS, makeDir(), deps)
+    expect(outcome.ran).toBe(true)
+  })
+
+  it('does not skip an unchanged signature for a different destination (#1331)', async () => {
+    const deps = makeDeps()
+    const otherFolder = {
+      ...dueSettings,
+      lastSignature: corpusSignature(CORPUS),
+      lastRunDestination: 'Other Folder',
+    }
+    const outcome = await runAutoBackup(otherFolder, CORPUS, makeDir(), deps)
+    expect(outcome.ran).toBe(true)
+  })
+
+  it('bypasses the unchanged check for explicit runs (#1331)', async () => {
+    const deps = makeDeps()
+    const unchanged = {
+      ...dueSettings,
+      lastSignature: corpusSignature(CORPUS),
+      lastRunAt: new Date('2026-12-04T10:00:00Z').toISOString(),
+    }
+    const outcome = await runAutoBackup(unchanged, CORPUS, makeDir(), deps, {
+      ignoreSchedule: true,
+      ignoreUnchanged: true,
+    })
+    expect(outcome.ran).toBe(true)
+    expect(deps.written).toHaveLength(1)
   })
 
   it('does not write an empty corpus', async () => {
     const deps = makeDeps()
-    const outcome = await runAutoBackup(dueSettings, { entities: [], claims: [] }, {} as DirectoryHandle, deps)
+    const outcome = await runAutoBackup(dueSettings, { entities: [], claims: [] }, makeDir(), deps)
     expect(outcome).toEqual({ ran: false, reason: 'empty-corpus' })
   })
 
-  it('rotates beyond keepLast, newest first', async () => {
-    const deps = makeDeps(['dks-backup-20261203.dksb', 'dks-backup-20261202.dksb'])
-    await runAutoBackup({ ...dueSettings, keepLast: 2 }, CORPUS, {} as DirectoryHandle, deps)
-    expect(deps.removed).toEqual(['dks-backup-20261202.dksb'])
+  it('refuses to write when the workspace is not ready (#1328)', async () => {
+    const deps = makeDeps()
+    const outcome = await runAutoBackup(dueSettings, CORPUS, makeDir(), deps, {
+      isReady: () => false,
+    })
+    expect(outcome).toEqual({ ran: false, reason: 'not-ready' })
+    expect(deps.buildArchive).not.toHaveBeenCalled()
+    expect(deps.written).toHaveLength(0)
+    expect(deps.removed).toHaveLength(0)
   })
 
-  it('reports a write failure without throwing', async () => {
+  it('re-checks readiness right before the write phase (#1328)', async () => {
+    const deps = makeDeps()
+    const outcome = await runAutoBackup(dueSettings, CORPUS, makeDir(), deps, {
+      isReady: () => true,
+    })
+    expect(outcome.ran).toBe(true)
+    expect(deps.written).toHaveLength(1)
+  })
+
+  it('rotates beyond keepLast, newest first, protecting the just-written file', async () => {
+    const deps = makeDeps([
+      'dks-backup-20261203-090000.dksb',
+      'dks-backup-20261202-090000.dksb',
+      'dks-backup-20261201-090000.dksb',
+    ])
+    await runAutoBackup({ ...dueSettings, keepLast: 2 }, CORPUS, makeDir(), deps)
+    // The new file occupies one slot, so only one older archive is kept.
+    expect(deps.removed).toEqual([
+      'dks-backup-20261202-090000.dksb',
+      'dks-backup-20261201-090000.dksb',
+    ])
+  })
+
+  it('deletes nothing at keepLast=1 (#1329)', async () => {
+    const deps = makeDeps([
+      'dks-backup-20261203-090000.dksb',
+      'dks-backup-20261202-090000.dksb',
+    ])
+    const outcome = await runAutoBackup({ ...dueSettings, keepLast: 1 }, CORPUS, makeDir(), deps)
+    expect(outcome.ran).toBe(true)
+    expect(deps.removed).toEqual([])
+  })
+
+  it('never deletes the just-written file after clock rollback (#1329)', async () => {
+    const deps = makeDeps(['dks-backup-20261204-110000.dksb'])
+    deps.now = () => new Date('2026-12-01T11:00:00Z')
+    const rolledBack = { ...dueSettings, keepLast: 2, lastRunAt: '2026-11-20T00:00:00.000Z' }
+    const outcome = await runAutoBackup(rolledBack, CORPUS, makeDir(), deps)
+    expect(outcome.ran).toBe(true)
+    expect(deps.written).toEqual(['dks-backup-20261201-110000.dksb'])
+    // The older-stamped new file must survive the rotation pass.
+    expect(deps.removed).toEqual([])
+  })
+
+  it('reserves a fresh -N name instead of truncating on a same-second collision (#1329)', async () => {
+    const deps = makeDeps(['dks-backup-20261204-110000.dksb'])
+    const outcome = await runAutoBackup(dueSettings, CORPUS, makeDir(), deps)
+    expect(outcome.ran).toBe(true)
+    expect(deps.written).toEqual(['dks-backup-20261204-110000-1.dksb'])
+    expect(deps.removed).toEqual([])
+  })
+
+  it('reports cleanup failure separately and keeps the new backup (#1329)', async () => {
+    const deps = makeDeps([
+      'dks-backup-20261203-090000.dksb',
+      'dks-backup-20261202-090000.dksb',
+      'dks-backup-20261201-090000.dksb',
+      'dks-backup-20261130-090000.dksb',
+    ])
+    deps.removeArchive = vi.fn(async (_dir: DirectoryHandle, name: string) => {
+      void deps.removed.push(name)
+      throw new Error('locked by another process')
+    })
+    const outcome = await runAutoBackup({ ...dueSettings, keepLast: 2 }, CORPUS, makeDir(), deps)
+    expect(outcome.ran).toBe(true)
+    expect(outcome.fileName).toBe('dks-backup-20261204-110000.dksb')
+    expect(outcome.cleanupFailed).toBe(true)
+  })
+
+  it('never triggers deletion when the write fails (#1329)', async () => {
+    const deps = makeDeps(['dks-backup-20261203-090000.dksb'])
+    deps.writeArchive = vi.fn(async () => {
+      throw new Error('disk full')
+    })
+    const outcome = await runAutoBackup(dueSettings, CORPUS, makeDir(), deps)
+    expect(outcome.ran).toBe(false)
+    expect(deps.removed).toEqual([])
+  })
+
+  it('reports a build failure without throwing', async () => {
     const deps = makeDeps()
     deps.buildArchive = vi.fn(async () => {
       throw new Error('disk full')
     })
-    const outcome = await runAutoBackup(dueSettings, CORPUS, {} as DirectoryHandle, deps)
+    const outcome = await runAutoBackup(dueSettings, CORPUS, makeDir(), deps)
     expect(outcome.ran).toBe(false)
+    expect(deps.written).toHaveLength(0)
   })
 
   it('ignores the schedule gates for a manual run but keeps the others', async () => {
     const deps = makeDeps()
     const offSettings = { ...dueSettings, cadence: 'off' as const }
-    const manual = await runAutoBackup(offSettings, CORPUS, {} as DirectoryHandle, deps, {
+    const manual = await runAutoBackup(offSettings, CORPUS, makeDir(), deps, {
       ignoreSchedule: true,
     })
     expect(manual.ran).toBe(true)
-    expect((await runAutoBackup(offSettings, CORPUS, null, deps, { ignoreSchedule: true })).reason).toBe('no-directory')
+    expect(
+      (await runAutoBackup(offSettings, CORPUS, null, deps, { ignoreSchedule: true })).reason,
+    ).toBe('no-directory')
   })
 })
 
@@ -116,6 +253,24 @@ describe('defaultAutoBackupDeps.listArchives', () => {
       ['dks-backup-20261201-000000.dksb', null],
       ['notes.txt', null],
       ['dks-backup-20261202-000000.dksb', null],
+    ]
+    const dir = {
+      entries: async function* () {
+        for (const pair of fakeEntries) yield pair
+      },
+    } as unknown as DirectoryHandle
+    expect(await deps.listArchives(dir)).toEqual([
+      'dks-backup-20261202-000000.dksb',
+      'dks-backup-20261201-000000.dksb',
+    ])
+  })
+
+  it('excludes user-renamed copies from rotation candidates (#1329)', async () => {
+    const deps = defaultAutoBackupDeps()
+    const fakeEntries: [string, null][] = [
+      ['dks-backup-z.dksb', null],
+      ['dks-backup-20261202-000000.dksb', null],
+      ['dks-backup-20261201-000000.dksb', null],
     ]
     const dir = {
       entries: async function* () {

@@ -26,18 +26,32 @@ export const AutoBackupSettingsSchema = z.object({
   lastRunAt: z.string().nullable(),
   /** Corpus signature at the last successful run; skips rewriting an idle corpus. */
   lastSignature: z.string().nullable(),
+  /**
+   * Folder the last successful run wrote into, so schedule state is
+   * destination-specific (issue #1331). Optional so settings stored by
+   * earlier builds still parse; normalized to null on load.
+   */
+  lastRunDestination: z.string().nullable().optional(),
 })
 
 /** Auto-backup settings. */
 export type AutoBackupSettings = z.infer<typeof AutoBackupSettingsSchema>
 
-/** Sensible default: weekly, keep 4, never run. */
+/**
+ * Safe default: scheduling stays off unless the user opted in (issue #1334) —
+ * missing, unreadable, or malformed settings must never re-arm unencrypted
+ * scheduled exports. The panel suggests {@link SUGGESTED_AUTO_BACKUP_CADENCE}.
+ */
 export const DEFAULT_AUTO_BACKUP_SETTINGS: AutoBackupSettings = {
-  cadence: 'weekly',
+  cadence: 'off',
   keepLast: 4,
   lastRunAt: null,
   lastSignature: null,
+  lastRunDestination: null,
 }
+
+/** Cadence the panel suggests when auto-backup is off (issue #1334). */
+export const SUGGESTED_AUTO_BACKUP_CADENCE: BackupCadence = 'weekly'
 
 /** localStorage key for the schedule metadata (never corpus, ADR 059 §3). */
 export const AUTO_BACKUP_SETTINGS_KEY = 'dks-auto-backup-settings-v1'
@@ -68,7 +82,7 @@ export const readProfileSince = (storage: Storage | null = null): string | null 
   }
 }
 
-/** Parse stored settings; invalid or absent values fall back to the default. */
+/** Parse stored settings; invalid, absent, or unreadable values fall back to off (issue #1334). */
 export const loadAutoBackupSettings = (storage: Storage | null = null): AutoBackupSettings => {
   const store = storage ?? getSafeLocalStorage()
   if (store === null) return { ...DEFAULT_AUTO_BACKUP_SETTINGS }
@@ -76,27 +90,35 @@ export const loadAutoBackupSettings = (storage: Storage | null = null): AutoBack
     const raw = store.getItem(AUTO_BACKUP_SETTINGS_KEY)
     if (raw === null) return { ...DEFAULT_AUTO_BACKUP_SETTINGS }
     const parsed = AutoBackupSettingsSchema.safeParse(JSON.parse(raw))
-    return parsed.success ? parsed.data : { ...DEFAULT_AUTO_BACKUP_SETTINGS }
+    if (!parsed.success) return { ...DEFAULT_AUTO_BACKUP_SETTINGS }
+    // Settings stored before issue #1331 lack the destination field; fill it
+    // so destination comparisons always see a string-or-null.
+    return { lastRunDestination: null, ...parsed.data }
   } catch (error) {
     log.warn('Auto-backup settings could not be read; using defaults', { error })
     return { ...DEFAULT_AUTO_BACKUP_SETTINGS }
   }
 }
 
-/** Persist settings; a blocked localStorage only logs (backups stay off next session). */
+/**
+ * Persists settings and reports success (issue #1334): a blocked localStorage
+ * must surface in the UI instead of silently discarding the user's choice.
+ */
 export const saveAutoBackupSettings = (
   settings: AutoBackupSettings,
   storage: Storage | null = null,
-): void => {
+): boolean => {
   const store = storage ?? getSafeLocalStorage()
   if (store === null) {
     log.warn('Auto-backup settings could not be saved: localStorage unavailable')
-    return
+    return false
   }
   try {
     store.setItem(AUTO_BACKUP_SETTINGS_KEY, JSON.stringify(settings))
+    return true
   } catch (error) {
     log.warn('Auto-backup settings could not be saved', { error })
+    return false
   }
 }
 
@@ -138,44 +160,46 @@ const fingerprintString = (value: string): string => {
   return (hash >>> 0).toString(36)
 }
 
-/**
- * Cheap corpus-change signal for the schedule gate: record counts, the
- * newest `updatedAt` (ISO strings sort lexically), and fingerprints of the
- * custom type definitions and entity property values. A save bumps
- * `updatedAt`, so any write re-arms the gate; type/field edits touch no
- * entity timestamp, so without the fingerprints a definition-only change
- * would leave the gate disarmed and skip a backup whose canvas payload
- * actually changed (Plan 244 follow-up).
- */
-export const corpusSignature = (input: {
-  entities: { updatedAt?: string; properties?: Record<string, string> }[]
-  claims: { updatedAt?: string }[]
+/** Version prefix of the corpus-change signature (issue #1330). */
+export const CORPUS_SIGNATURE_VERSION = 'v2'
+
+/** Persisted corpus components the change signature must cover (issue #1330). */
+export interface CorpusSignatureInput {
+  entities: readonly unknown[]
+  claims: readonly unknown[]
+  graph?: unknown
+  mindMap?: unknown
+  links?: unknown
+  tags?: unknown
+  graphViews?: unknown
   customEntityTypes?: CustomTypeDef[] | null
-}): string => {
-  const newestOf = (rows: { updatedAt?: string }[]): string =>
-    rows.reduce<string>((acc, row) => {
-      const updated = row.updatedAt ?? ''
-      return updated > acc ? updated : acc
-    }, '')
-  const newest = [newestOf(input.entities), newestOf(input.claims)].reduce(
-    (acc, value) => (value > acc ? value : acc),
-    '',
-  )
-  const typeFingerprint = fingerprintString(JSON.stringify(input.customEntityTypes ?? []))
-  // Entries serialize as JSON, not `key=value` joined by commas: raw joining
-  // lets `{ a: 'x,b=y' }` and `{ a: 'x', b: 'y' }` share a fingerprint, so a
-  // property change could pass as an unchanged corpus and skip its backup.
-  const propertyFingerprint = fingerprintString(
-    JSON.stringify(
-      input.entities.map((entity) => {
-        const props = entity.properties ?? {}
-        return Object.keys(props)
-          .sort()
-          .map((key) => [key, props[key]])
-      }),
-    ),
-  )
-  return `${input.entities.length}:${input.claims.length}:${newest === '' ? 'none' : newest}:${typeFingerprint}:${propertyFingerprint}`
+}
+
+/**
+ * Versioned corpus-change signal for the schedule gate (issue #1330).
+ *
+ * Every persisted component is fingerprinted over its full JSON — full entity
+ * and claim records (catching same-timestamp replacements), graph, mind map,
+ * links, tags, saved graph views, and custom type definitions. Volatile export
+ * metadata (`exportedAt`/`appVersion`) is not part of the corpus input and
+ * never enters the fingerprint. The `v2:` prefix means a legacy signature
+ * (counts + newest `updatedAt`) never matches, so the first run after this
+ * change takes one fresh backup and re-baselines. Computed once per runner
+ * invocation, only when a run is due — never on the typing path.
+ */
+export const corpusSignature = (input: CorpusSignatureInput): string => {
+  const components = [
+    input.entities,
+    input.claims,
+    input.graph,
+    input.mindMap,
+    input.links,
+    input.tags,
+    input.graphViews,
+    input.customEntityTypes ?? [],
+  ]
+  const fingerprints = components.map((component) => fingerprintString(JSON.stringify(component ?? null)))
+  return `${CORPUS_SIGNATURE_VERSION}:${fingerprints.join(':')}`
 }
 
 /** Milliseconds per cadence step (weekly = 7 days). */
@@ -193,6 +217,31 @@ export const isBackupDue = (settings: AutoBackupSettings, now: number = Date.now
   return now - last >= CADENCE_INTERVAL_MS[settings.cadence]
 }
 
+/**
+ * Nulls the destination-specific run state when the connected folder is not
+ * the one the schedule last ran against (issue #1331), persisting the
+ * re-baseline so the next due check starts fresh in that folder. Returns the
+ * settings to run with, or the input untouched when the destination already
+ * matches.
+ */
+export const rebaselineForDestination = (
+  settings: AutoBackupSettings,
+  destination: string,
+  storage: Storage | null = null,
+): AutoBackupSettings => {
+  if (settings.lastRunDestination === destination) return settings
+  const next: AutoBackupSettings = {
+    ...settings,
+    lastRunAt: null,
+    lastSignature: null,
+    lastRunDestination: destination,
+  }
+  if (!saveAutoBackupSettings(next, storage)) {
+    log.warn('Auto-backup destination re-baseline could not be saved', { destination })
+  }
+  return next
+}
+
 /** Timestamped archive filename: `dks-backup-YYYYMMDD-HHmmss.json`. */
 export const backupFileName = (now: Date = new Date()): string => {
   const pad = (n: number): string => String(n).padStart(2, '0')
@@ -200,6 +249,59 @@ export const backupFileName = (now: Date = new Date()): string => {
   return `dks-backup-${stamp}.json`
 }
 
-/** Returns the filenames to delete so only `keepLast` newest survive. */
-export const rotationVictims = (existingNewestFirst: string[], keepLast: number): string[] =>
-  keepLast <= 0 ? [...existingNewestFirst] : existingNewestFirst.slice(keepLast)
+/** Prefix shared by every archive this feature writes (ADR 059 §5). */
+export const AUTO_BACKUP_FILE_PREFIX = 'dks-backup-'
+/** Extension written by this feature (manual downloads use the same format). */
+export const AUTO_BACKUP_FILE_SUFFIX = '.dksb'
+
+/**
+ * Strict pattern for archive names this feature generated (issue #1329):
+ * `dks-backup-YYYYMMDD-HHmmss.dksb` plus `-N` disambiguators for same-second
+ * runs. Anything else — user-renamed copies, notes, other exports — is never
+ * touched by rotation.
+ */
+export const MANAGED_ARCHIVE_PATTERN = /^dks-backup-\d{8}-\d{6}(?:-\d+)?\.dksb$/
+
+/** True only for archive names this feature generated. */
+export const isManagedArchiveName = (name: string): boolean => MANAGED_ARCHIVE_PATTERN.test(name)
+
+/** Suffix number of the first collision disambiguator (`-1`). */
+const FIRST_COLLISION_SUFFIX = 1
+
+/**
+ * Picks a non-colliding archive name for this run: the plain stamp when free,
+ * otherwise the first free `-N` disambiguator. Existing archives are never
+ * truncated by a same-second or clock-rollback collision (issue #1329).
+ */
+export const reserveArchiveName = (stampBase: string, existingNames: readonly string[]): string => {
+  const taken = new Set(existingNames)
+  const plain = `${stampBase}${AUTO_BACKUP_FILE_SUFFIX}`
+  if (!taken.has(plain)) return plain
+  let suffix = FIRST_COLLISION_SUFFIX
+  let candidate = `${stampBase}-${suffix}${AUTO_BACKUP_FILE_SUFFIX}`
+  while (taken.has(candidate)) {
+    suffix += 1
+    candidate = `${stampBase}-${suffix}${AUTO_BACKUP_FILE_SUFFIX}`
+  }
+  return candidate
+}
+
+/**
+ * Returns the filenames to delete so at most `keepLast` managed archives
+ * survive (input newest first). `protectedNames` — the just-written archive —
+ * are excluded from deletion, and each reserves one retention slot, so only
+ * `keepLast - protectedNames.length` older files are retained beyond the
+ * newest. When the reservation fills the entire budget (keepLast=1 with one
+ * protected file) rotation deletes nothing (ADR 059 §5, issue #1329).
+ */
+export const rotationVictims = (
+  existingNewestFirst: string[],
+  keepLast: number,
+  protectedNames: readonly string[] = [],
+): string[] => {
+  const protectedSet = new Set(protectedNames)
+  const candidates = existingNewestFirst.filter((name) => !protectedSet.has(name))
+  const retainedOthers = keepLast - protectedNames.length
+  if (retainedOthers <= 0) return []
+  return candidates.slice(retainedOthers)
+}
