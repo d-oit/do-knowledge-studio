@@ -254,15 +254,18 @@ const executeSync = (call, sessionId, script, args = []) =>
   call('POST', `/session/${sessionId}/execute/sync`, { script, args });
 
 const main = async (env) => {
-  if (env[DRIVER_URL_ENV] === undefined || env[DRIVER_URL_ENV] === '') {
+  // Codacy's object-injection rule rejects variable-key member access on a
+  // plain object, so the settings are read through a Map instead.
+  const settings = new Map(Object.entries(env));
+  if (settings.get(DRIVER_URL_ENV) === undefined || settings.get(DRIVER_URL_ENV) === '') {
     console.log('skipped: Ladybird driver not configured (set LADYBIRD_DRIVER_URL)');
     return 0;
   }
   let driverPort = null;
   let appUrl = DEFAULT_APP_URL;
   try {
-    driverPort = parseLoopbackUrl(env[DRIVER_URL_ENV], DRIVER_URL_ENV).port;
-    appUrl = parseLoopbackUrl(env[APP_URL_ENV] || DEFAULT_APP_URL, APP_URL_ENV).href;
+    driverPort = parseLoopbackUrl(settings.get(DRIVER_URL_ENV), DRIVER_URL_ENV).port;
+    appUrl = parseLoopbackUrl(settings.get(APP_URL_ENV) || DEFAULT_APP_URL, APP_URL_ENV).href;
   } catch (error) {
     console.error(`ladybird-smoke: ${error.message}`);
     return 1;
@@ -319,7 +322,9 @@ const main = async (env) => {
   if (appReady) {
     await runCheck(call, recorder, 'storage-apis', VERDICT.UNSUPPORTED_API, sessionId, async (client, id) => {
       const report = await execute(client, id, STORAGE_APIS_SCRIPT);
-      const missing = ['localStorageApi', 'indexedDbApi', 'workerApi'].filter((key) => !report[key]);
+      // Same injection-rule reason as the env settings: probe through a Map.
+      const probes = new Map(Object.entries(report ?? {}));
+      const missing = ['localStorageApi', 'indexedDbApi', 'workerApi'].filter((key) => !probes.get(key));
       if (missing.length > 0) {
         return { ok: false, verdict: VERDICT.UNSUPPORTED_API, reason: `missing APIs: ${missing.join(', ')}`, report };
       }
