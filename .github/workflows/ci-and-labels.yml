@@ -156,7 +156,8 @@ jobs:
   quality-gate:
     name: Quality Gate
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Structural changes run Playwright chromium+webkit inside this gate; see Plan 256.
+    timeout-minutes: 55
     needs: changes
     if: needs.changes.outputs.any_code == 'true' && github.event_name != 'schedule'
     steps:
