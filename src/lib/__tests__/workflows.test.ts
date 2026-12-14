@@ -131,7 +131,8 @@ describe('GitHub Actions Workflows', () => {
     it('should have proper timeouts', () => {
       const jobs = workflow.jobs
       expect(jobs['changes']['timeout-minutes']).toBe(10)
-      expect(jobs['quality-gate']['timeout-minutes']).toBe(15)
+      // Structural changes run the full Playwright suite inside Quality Gate (Plan 256).
+      expect(jobs['quality-gate']['timeout-minutes']).toBe(55)
       expect(jobs['unit-tests']['timeout-minutes']).toBe(15)
       // The nightly sweep runs all four Playwright projects (two of them on
       // WebKit) and takes ~31 minutes healthy (plans/149); #1260 raised the
