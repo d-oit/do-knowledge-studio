@@ -27,6 +27,7 @@ See [Plan 253](253-resume-draft-wipe-strictmode-2026-12-14.md).
 | --- | --- | --- | --- |
 | 1 | Triage the Plan 252 follow-up from the CI log | Done | Real CI failure located (run 49142869074): default 1000 ms `waitFor` timeout at `use-auto-backup.test.tsx:247` with the write completing ~1.1–1.4 s under load |
 | 2 | Determinism pass on the budget, fail-first verified | Done | `ASYNC_CHAIN_WAIT_MS = 5_000` on the unlock spec's post-unlock `waitFor`; simulated-load fail→pass cycle recorded; 6/6 clean |
+| 3 | Mandatory post-merge code review + remediation | Done | P2: every completion `waitFor` on the shared runOnce chain now uses `ASYNC_CHAIN_WAIT_MS`; P2: unlock spec given an explicit 15 s per-test timeout so the named budget binds; P3 line-citation fix |
 
 See [Plan 254](254-auto-backup-unlock-waitfor-determinism-2026-12-14.md).
 
