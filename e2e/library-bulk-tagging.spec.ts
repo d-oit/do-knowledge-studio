@@ -16,7 +16,10 @@ const makeEntities = (count: number): ValidatedEntity[] =>
     id: `seed-${i}`,
     name: `Entity ${i}`,
     type: 'note',
-    description: `Seeded entity ${i} for bulk tagging coverage`,
+    description:
+      i === 29
+        ? 'Seeded entity 29 with the unique zebra marker word'
+        : `Seeded entity ${i} for bulk tagging coverage`,
     content: '',
     tags: ['seed'],
     aliases: [],
@@ -79,7 +82,12 @@ test.describe('Library bulk tagging', () => {
     await expect(page.getByText('Will affect 30 records')).toBeVisible();
     await page.getByRole('button', { name: 'Apply tags' }).click();
     // Entity 29 is on the hidden second page; a query proves it was tagged.
-    await page.getByRole('searchbox', { name: /search library/i }).fill('Entity 29');
+    // A unique word narrows to that record — "Entity 29" itself would match
+    // every seeded name through the shared "Entity" term.
+    await page.getByRole('searchbox', { name: /search library/i }).fill('zebra');
+    // Wait for the query to narrow first: during the deferred-search window
+    // the unfiltered grid is still mounted, so the tag text is not unique yet.
+    await expect(page.getByRole('heading', { name: 'Entity 29', exact: true })).toBeVisible();
     await expect(page.getByText('#all-e2e')).toBeVisible();
   });
 
