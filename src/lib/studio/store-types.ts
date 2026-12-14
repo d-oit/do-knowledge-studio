@@ -15,6 +15,7 @@ import type { SavedSearch, SavedSearchInput, SavedSearchMutation } from './saved
 import type { ValidatedGraph, ValidatedMindMap, ValidatedLink, ValidatedTag } from './schema'
 import type { HistorySnapshot } from './history-snapshot'
 import type { RecoveryPersistFailure } from './recovery-helpers'
+import type { BulkTagChangeInput, BulkTagCommitOutcome } from './bulk-tagging'
 import type { EditorDraft } from '@/lib/editor'
 
 /** Optional graph/mindmap metadata attached to an import operation. */
@@ -84,6 +85,10 @@ export interface StudioState {
    * Use for reciprocal writes (a save plus its backlinks) so one Undo
    * restores the whole operation, not just the last write. */
   commitEntities: (entities: Entity[]) => void
+  /** Re-plans one tag change against the CURRENT corpus and commits it as a
+   * single batch (#1342). A no-op plan writes nothing and creates no history
+   * entry; the outcome carries the counts the UI announces. */
+  applyBulkTagChange: (input: BulkTagChangeInput) => BulkTagCommitOutcome
   finishEditing: () => void
   navigateToView: (v: ViewId) => void
   deleteEntity: (id: string) => void
@@ -140,6 +145,17 @@ export interface StudioState {
   /** Whether the large-list cap is lifted (persisted, so it survives a reload). */
   showAll: boolean
   setShowAll: (v: boolean) => void
+  /** Library selection mode (#1342): rows show checkboxes instead of opening.
+   * Ephemeral chrome — never persisted. */
+  bulkSelectionActive: boolean
+  /** Selected entity ids, tracked independently of mounted rows so a
+   * virtualized scroll, layout switch, or re-sort never loses them (#1342). */
+  bulkSelectedIds: ReadonlySet<string>
+  /** Enters or exits selection mode; either transition clears the selection. */
+  setBulkSelectionActive: (active: boolean) => void
+  toggleBulkSelectedId: (id: string) => void
+  setBulkSelectedIds: (ids: Iterable<string>) => void
+  clearBulkSelection: () => void
 
   // Chat
   chat: ChatMessage[]

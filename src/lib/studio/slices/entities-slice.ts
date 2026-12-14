@@ -8,6 +8,7 @@
  */
 import { removeCanvasRefs } from '../canvas-refs'
 import { recordEntityRevision } from '../revision-capture'
+import { planBulkTagChange } from '../bulk-tagging'
 import type { Entity } from '../types'
 import type { StudioState } from '../store-types'
 import type { StudioSlice } from './slice-types'
@@ -31,6 +32,7 @@ export type EntitiesSlice = Pick<
   | 'deleteEntity'
   | 'restoreEntityRevision'
   | 'mergeEntities'
+  | 'applyBulkTagChange'
 >
 
 /** Applies an upsert to the entity list, inserting new entities at the front. */
@@ -177,6 +179,20 @@ export const createEntitiesSlice: StudioSlice<EntitiesSlice> = (set, get) => ({
         previous: previousById.get(upsert.id) ?? null,
         reason: 'save',
       })
+    }
+  },
+
+  applyBulkTagChange: (input) => {
+    // Re-read the corpus at commit time: ids selected before a filter change
+    // must never resurrect stale records, and an unrelated concurrent edit to
+    // the same record survives (the plan copies the CURRENT entity).
+    const plan = planBulkTagChange(get().entities, input.ids, input.tag, input.operation)
+    // A no-op plan must not create a history entry (#1342).
+    if (plan.changed.length > 0) get().commitEntities(plan.changed)
+    return {
+      changedCount: plan.changed.length,
+      missingCount: plan.missingIds.length,
+      skippedCount: plan.unchangedIds.length,
     }
   },
 

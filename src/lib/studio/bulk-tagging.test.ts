@@ -1,0 +1,150 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import type { Entity } from './types'
+import {
+  BULK_TAG_ADD,
+  BULK_TAG_REMOVE,
+  normalizeBulkTag,
+  planBulkTagChange,
+} from './bulk-tagging'
+import { useStudioStore } from './store'
+
+const makeEntity = (id: string, tags: string[]): Entity => ({
+  id,
+  name: `Entity ${id}`,
+  type: 'note',
+  description: `Description ${id}`,
+  content: '',
+  tags,
+  createdAt: '2025-01-01T00:00:00Z',
+  updatedAt: '2025-06-15T00:00:00Z',
+  links: [],
+})
+
+describe('normalizeBulkTag', () => {
+  it('trims surrounding whitespace', () => {
+    expect(normalizeBulkTag('  research  ')).toBe('research')
+  })
+})
+
+describe('planBulkTagChange', () => {
+  it('adds the typed tag to records that lack it', () => {
+    const entities = [makeEntity('a', ['alpha']), makeEntity('b', [])]
+    const plan = planBulkTagChange(entities, ['a', 'b'], 'research', BULK_TAG_ADD)
+    expect(plan.changed.map((e) => e.id)).toEqual(['a', 'b'])
+    expect(plan.changed.every((e) => e.tags.includes('research'))).toBe(true)
+    expect(plan.missingIds).toEqual([])
+    expect(plan.unchangedIds).toEqual([])
+  })
+
+  it('skips records that already carry the tag in a different case (#1342)', () => {
+    const entities = [makeEntity('a', ['Research'])]
+    const plan = planBulkTagChange(entities, ['a'], 'research', BULK_TAG_ADD)
+    expect(plan.changed).toEqual([])
+    expect(plan.unchangedIds).toEqual(['a'])
+  })
+
+  it('removes every case variant of the tag', () => {
+    const entities = [makeEntity('a', ['Research', 'research', 'alpha'])]
+    const plan = planBulkTagChange(entities, ['a'], 'RESEARCH', BULK_TAG_REMOVE)
+    expect(plan.changed).toHaveLength(1)
+    expect(plan.changed[0]?.tags).toEqual(['alpha'])
+  })
+
+  it('skips removing from records without the tag and leaves updatedAt alone', () => {
+    const entities = [makeEntity('a', ['alpha'])]
+    const plan = planBulkTagChange(entities, ['a'], 'research', BULK_TAG_REMOVE)
+    expect(plan.changed).toEqual([])
+    expect(plan.unchangedIds).toEqual(['a'])
+  })
+
+  it('reports missing ids instead of resurrecting stale records', () => {
+    const entities = [makeEntity('a', [])]
+    const plan = planBulkTagChange(entities, ['a', 'gone'], 'research', BULK_TAG_ADD)
+    expect(plan.changed.map((e) => e.id)).toEqual(['a'])
+    expect(plan.missingIds).toEqual(['gone'])
+  })
+
+  it('dedupes repeated requested ids', () => {
+    const entities = [makeEntity('a', [])]
+    const plan = planBulkTagChange(entities, ['a', 'a'], 'research', BULK_TAG_ADD)
+    expect(plan.changed).toHaveLength(1)
+  })
+
+  it('plans nothing for a blank tag', () => {
+    const entities = [makeEntity('a', [])]
+    const plan = planBulkTagChange(entities, ['a'], '   ', BULK_TAG_ADD)
+    expect(plan.changed).toEqual([])
+    expect(plan.missingIds).toEqual([])
+  })
+
+  it('preserves unrelated fields of changed records', () => {
+    const entity = { ...makeEntity('a', []), description: 'Keep me' }
+    const plan = planBulkTagChange([entity], ['a'], 'research', BULK_TAG_ADD)
+    expect(plan.changed[0]?.description).toBe('Keep me')
+    expect(plan.changed[0]?.createdAt).toBe(entity.createdAt)
+  })
+})
+
+describe('applyBulkTagChange (store action)', () => {
+  beforeEach(() => {
+    useStudioStore.getState().resetStore()
+  })
+
+  it('commits changed records in one batch and moves updatedAt only for them', () => {
+    const store = useStudioStore.getState()
+    const [a, b] = store.entities.slice(0, 2)
+    if (!a || !b) return
+    const untouched = store.entities.find((e) => e.id !== a.id && e.id !== b.id)
+    if (!untouched) return
+    const untouchedUpdatedAt = untouched.updatedAt
+    const outcome = store.applyBulkTagChange({
+      ids: [a.id],
+      tag: 'bulk-test',
+      operation: BULK_TAG_ADD,
+    })
+    const after = useStudioStore.getState()
+    expect(outcome.changedCount).toBe(1)
+    const first = after.entities.find((e) => e.id === a.id)
+    const second = after.entities.find((e) => e.id === b.id)
+    expect(first?.tags).toContain('bulk-test')
+    expect(second?.tags).not.toContain('bulk-test')
+    const stillUntouched = after.entities.find((e) => e.id === untouched.id)
+    expect(stillUntouched?.updatedAt).toBe(untouchedUpdatedAt)
+    // The whole batch is one undo step.
+    after.undo()
+    const undone = useStudioStore.getState()
+    expect(undone.entities.find((e) => e.id === a.id)?.tags).not.toContain('bulk-test')
+  })
+
+  it('creates no history entry for a no-op batch (#1342)', () => {
+    const store = useStudioStore.getState()
+    const [a] = store.entities.slice(0, 1)
+    if (!a) return
+    store.applyBulkTagChange({ ids: [a.id], tag: a.tags[0] ?? 'seed', operation: BULK_TAG_ADD })
+    const historyAfterNoop = useStudioStore.getState().entityHistory.length
+    const outcome = store.applyBulkTagChange({
+      ids: ['definitely-missing'],
+      tag: 'anything',
+      operation: BULK_TAG_ADD,
+    })
+    expect(outcome.changedCount).toBe(0)
+    expect(outcome.missingCount).toBe(1)
+    expect(useStudioStore.getState().entityHistory.length).toBe(historyAfterNoop)
+  })
+
+  it('re-reads the corpus at commit time so concurrent edits survive (#1342)', () => {
+    const store = useStudioStore.getState()
+    const [a] = store.entities.slice(0, 1)
+    if (!a) return
+    // An unrelated concurrent edit lands between planning and commit.
+    const edited = { ...a, description: 'Concurrent edit' }
+    useStudioStore.getState().commitEntity(edited)
+    const outcome = useStudioStore
+      .getState()
+      .applyBulkTagChange({ ids: [a.id], tag: 'bulk-concurrent', operation: BULK_TAG_ADD })
+    expect(outcome.changedCount).toBe(1)
+    const after = useStudioStore.getState().entities.find((e) => e.id === a.id)
+    expect(after?.description).toBe('Concurrent edit')
+    expect(after?.tags).toContain('bulk-concurrent')
+  })
+})

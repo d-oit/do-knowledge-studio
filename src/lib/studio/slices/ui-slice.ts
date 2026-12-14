@@ -41,6 +41,12 @@ export type UiSlice = Pick<
   | 'setViewMode'
   | 'showAll'
   | 'setShowAll'
+  | 'bulkSelectionActive'
+  | 'bulkSelectedIds'
+  | 'setBulkSelectionActive'
+  | 'toggleBulkSelectedId'
+  | 'setBulkSelectedIds'
+  | 'clearBulkSelection'
   | 'rightPanelOpen'
   | 'setRightPanelOpen'
   | 'mobileDrawerOpen'
@@ -60,6 +66,8 @@ const LIBRARY_CONTROL_DEFAULTS = {
   hasDescriptionOnly: false,
   viewMode: 'grid',
   showAll: false,
+  bulkSelectionActive: false,
+  bulkSelectedIds: new Set<string>(),
   rightPanelOpen: true,
 } as const satisfies Pick<
   StudioState,
@@ -72,6 +80,8 @@ const LIBRARY_CONTROL_DEFAULTS = {
   | 'hasDescriptionOnly'
   | 'viewMode'
   | 'showAll'
+  | 'bulkSelectionActive'
+  | 'bulkSelectedIds'
   | 'rightPanelOpen'
 >
 
@@ -98,6 +108,21 @@ export const createUiSlice: StudioSlice<UiSlice> = (set) => ({
   setHasDescriptionOnly: (v) => set({ hasDescriptionOnly: v }),
   setViewMode: (m) => set({ viewMode: m }),
   setShowAll: (v) => set({ showAll: v }),
+
+  // Bulk selection (#1342). Selection-mode transitions clear the selected set
+  // so leaving the mode can never leave stale ids behind; the ids themselves
+  // are replaced (never mutated) so subscribers re-render.
+  setBulkSelectionActive: (active) =>
+    set({ bulkSelectionActive: active, bulkSelectedIds: new Set<string>() }),
+  toggleBulkSelectedId: (id) =>
+    set((state) => {
+      const next = new Set(state.bulkSelectedIds)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return { bulkSelectedIds: next }
+    }),
+  setBulkSelectedIds: (ids) => set({ bulkSelectedIds: new Set(ids) }),
+  clearBulkSelection: () => set({ bulkSelectedIds: new Set<string>() }),
 
   setRightPanelOpen: (o) => set({ rightPanelOpen: o }),
 
