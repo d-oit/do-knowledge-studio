@@ -60,4 +60,46 @@ test.describe('Graph queries', () => {
       page.getByRole('img', { name: /Knowledge graph with 1 entities and 0 connections/ }),
     ).toBeVisible()
   })
+
+  test('verified-only toggle narrows the canvas and composes with the type filter', async ({
+    page,
+  }) => {
+    await page.goto('/')
+    await navClick(page, /graph/i)
+    const toggle = page.getByRole('button', { name: /verified only/i })
+
+    // The seed corpus carries verified claims on e1, e2, and e5; the toggle
+    // keeps those three and the single e1↔e2 connection pair between them.
+    await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    await expect(
+      page.getByRole('img', { name: /Knowledge graph with 3 entities and 2 connections/ }),
+    ).toBeVisible()
+
+    // Composition: the only seeded note (e6) has no verified claim, so the
+    // verified-only toggle on top of a Note type filter empties the canvas
+    // instead of showing the note alone.
+    await page.getByRole('button', { name: /^queries$/i }).click()
+    await page.getByRole('checkbox', { name: 'Note' }).check()
+    await expect(
+      page.getByRole('img', { name: /Knowledge graph with 0 entities and 0 connections/ }),
+    ).toBeVisible()
+
+    await page.getByRole('checkbox', { name: 'Note' }).uncheck()
+    await expect(
+      page.getByRole('img', { name: /Knowledge graph with 3 entities and 2 connections/ }),
+    ).toBeVisible()
+
+    // Switching the toggle off restores the full seeded graph.
+    await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    await expect(
+      page.getByRole('img', { name: /Knowledge graph with 8 entities and 12 connections/ }),
+    ).toBeVisible()
+
+    // The toolbar button is keyboard operable: Enter alone flips it back on.
+    await toggle.focus()
+    await page.keyboard.press('Enter')
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+  })
 })

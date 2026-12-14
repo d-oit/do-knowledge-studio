@@ -72,6 +72,11 @@ const messages = {
   /** Inbound-link group heading in the right-panel inspector. */
   'graph.inspector.referencedBy': (count: string) => `Referenced by (${count})`,
 
+  /** Toolbar label for the verified-only canvas filter (Plan 260). */
+  'graph.verified.toggle': 'Verified only',
+  /** Toolbar help for the verified-only canvas filter. */
+  'graph.verified.toggleHelp': 'Show only entities with at least one verified claim',
+
   /** Toolbar label for the query and saved-view controls (#1058). */
   'graph.queries.toggle': 'Queries',
   /** Toolbar help for the query controls. */

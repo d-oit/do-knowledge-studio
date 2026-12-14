@@ -41,7 +41,9 @@ import {
   evaluateGraphQuery,
   filterGraph,
   pathEdgeKeys,
+  restrictGraphToVerified,
   undirectedEdgeKey,
+  verifiedEntityIds,
   type GraphFilter,
   type GraphPathResult,
 } from '@/lib/studio/graph-query'
@@ -96,6 +98,11 @@ export const GraphView = () => {
   const [filter, setFilter] = useState<GraphFilter>(EMPTY_GRAPH_FILTER)
   const [query, setQuery] = useState<GraphQuery>(EMPTY_GRAPH_QUERY)
   const [pathResult, setPathResult] = useState<GraphPathResult | null>(null)
+  // Verified-only is session view chrome like the flat filter: it narrows the
+  // canvas on top of whatever facet or query is active and is deliberately
+  // NOT persisted — not in saved views, not in storage — so a reload always
+  // starts from the full graph rather than a hidden restriction.
+  const [verifiedOnly, setVerifiedOnly] = useState(false)
   const queryIssues = useMemo(() => validateGraphQuery(query), [query])
   const hasActiveQuery = useMemo(
     () => isGraphQueryActive(query) && queryIssues.length === 0,
@@ -105,13 +112,13 @@ export const GraphView = () => {
   // canvas band or leave dangling edges behind. A valid composed query takes
   // precedence over the flat filter and runs through the same evaluator the
   // builder preview uses.
-  const filtered = useMemo(
-    () =>
-      hasActiveQuery
-        ? evaluateGraphQuery(entities, claims, query)
-        : filterGraph(entities, claims, filter),
-    [entities, claims, filter, query, hasActiveQuery],
-  )
+  const filtered = useMemo(() => {
+    const base = hasActiveQuery
+      ? evaluateGraphQuery(entities, claims, query)
+      : filterGraph(entities, claims, filter)
+    if (!verifiedOnly) return base
+    return restrictGraphToVerified(base, verifiedEntityIds(claims))
+  }, [entities, claims, filter, query, hasActiveQuery, verifiedOnly])
   const [queriesOpen, setQueriesOpen] = useState(false)
 
   // The placement band reshapes itself to the rendered canvas (plans/152 §6.1).
@@ -340,6 +347,8 @@ export const GraphView = () => {
         onLayoutChange={setLayout}
         focusMode={focusMode}
         onToggleFocusMode={() => { setFocusMode(!focusMode) }}
+        verifiedOnly={verifiedOnly}
+        onToggleVerifiedOnly={() => { setVerifiedOnly(!verifiedOnly) }}
         onSaveSnapshot={saveSnapshot}
         onRestoreSnapshot={restoreSnapshot}
         onClearSnapshot={clearSnapshot}

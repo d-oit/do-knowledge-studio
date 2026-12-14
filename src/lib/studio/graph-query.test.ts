@@ -3,13 +3,17 @@ import type { Claim, Entity } from './types'
 import {
   EMPTY_GRAPH_FILTER,
   countActiveFilterFacets,
+  evaluateGraphQuery,
   filterGraph,
   findShortestPath,
   isGraphFilterActive,
   pathEdgeKeys,
   pathNodeNames,
+  restrictGraphToVerified,
   undirectedEdgeKey,
+  verifiedEntityIds,
 } from './graph-query'
+import type { GraphQuery } from './graph-query-builder'
 
 /** Minimal entity with overridable identity and links. */
 const makeEntity = (
@@ -236,5 +240,93 @@ describe('filterGraph', () => {
     const active = { ...EMPTY_GRAPH_FILTER, types: ['note'], verifiedOnly: true }
     expect(isGraphFilterActive(active)).toBe(true)
     expect(countActiveFilterFacets(active)).toBe(2)
+  })
+})
+
+describe('verified-only composition (Plan 260)', () => {
+  const entities = [
+    makeEntity('v1', {
+      type: 'concept',
+      links: [{ targetId: 'v2', relation: 'cites' }],
+    }),
+    makeEntity('v2', {
+      type: 'person',
+      links: [{ targetId: 'v1', relation: 'cited by' }],
+    }),
+    makeEntity('u1', {
+      type: 'concept',
+      links: [{ targetId: 'v1', relation: 'mentions' }],
+    }),
+  ]
+  const claims = [
+    makeClaim('c1', 'v1', { verification: 'verified' }),
+    makeClaim('c2', 'v2', { verification: 'verified' }),
+    makeClaim('c3', 'u1', { verification: 'unverified' }),
+  ]
+
+  it('collects only the owners of verified claims, deduplicated', () => {
+    const duplicated = [
+      ...claims,
+      makeClaim('c4', 'v1', { verification: 'verified' }),
+      makeClaim('c5', 'u1', { verification: 'disputed' }),
+    ]
+    // u1 holds claims, but none verified, so it never enters the set.
+    expect(verifiedEntityIds(duplicated)).toEqual(new Set(['v1', 'v2']))
+  })
+
+  it('narrows an unfiltered graph to verified-supported entities', () => {
+    const restricted = restrictGraphToVerified(
+      filterGraph(entities, claims, EMPTY_GRAPH_FILTER),
+      verifiedEntityIds(claims),
+    )
+    expect(restricted.entities.map((entity) => entity.id)).toEqual(['v1', 'v2'])
+    expect(restricted.claims.map((claim) => claim.id)).toEqual(['c1', 'c2'])
+    expect(restricted.edges.map((edge) => edge.id)).toEqual(['v1->v2', 'v2->v1'])
+  })
+
+  it('composes on top of the type facet instead of replacing it', () => {
+    const typeFiltered = filterGraph(entities, claims, {
+      ...EMPTY_GRAPH_FILTER,
+      types: ['concept'],
+    })
+    // The type facet keeps v1 and u1; verified-only then drops u1.
+    const restricted = restrictGraphToVerified(typeFiltered, verifiedEntityIds(claims))
+    expect(restricted.entities.map((entity) => entity.id)).toEqual(['v1'])
+    expect(restricted.claims.map((claim) => claim.id)).toEqual(['c1'])
+  })
+
+  it('preserves relation-facet edges between survivors without re-deriving them', () => {
+    const relationFiltered = filterGraph(entities, claims, {
+      ...EMPTY_GRAPH_FILTER,
+      relations: ['cites'],
+    })
+    expect(relationFiltered.edges.map((edge) => edge.relation)).toEqual(['cites'])
+    const restricted = restrictGraphToVerified(relationFiltered, verifiedEntityIds(claims))
+    expect(restricted.edges.map((edge) => edge.relation)).toEqual(['cites'])
+  })
+
+  it('composes on top of a composed query result', () => {
+    // A text query matching u1's name; verified-only must still drop it.
+    const query = {
+      op: 'and',
+      exclude: false,
+      children: [{ kind: 'text', value: 'U1', exclude: false }],
+    } satisfies GraphQuery
+    const queried = evaluateGraphQuery(entities, claims, query)
+    expect(queried.entities.map((entity) => entity.id)).toEqual(['u1'])
+    const restricted = restrictGraphToVerified(queried, verifiedEntityIds(claims))
+    expect(restricted.entities).toEqual([])
+    expect(restricted.claims).toEqual([])
+    expect(restricted.edges).toEqual([])
+  })
+
+  it('leaves an empty graph when nothing is verified', () => {
+    const restricted = restrictGraphToVerified(
+      filterGraph(entities, claims, EMPTY_GRAPH_FILTER),
+      new Set<string>(),
+    )
+    expect(restricted.entities).toEqual([])
+    expect(restricted.claims).toEqual([])
+    expect(restricted.edges).toEqual([])
   })
 })
