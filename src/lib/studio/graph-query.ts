@@ -87,6 +87,37 @@ export const isGraphFilterActive = (filter: GraphFilter): boolean =>
   filter.updatedAfter !== null ||
   filter.updatedBefore !== null
 
+/** Entity ids that carry at least one claim with `verification === 'verified'`. */
+export const verifiedEntityIds = (claims: Claim[]): Set<string> => {
+  const ids = new Set<string>()
+  for (const claim of claims) {
+    if (claim.verification === 'verified') ids.add(claim.entityId)
+  }
+  return ids
+}
+
+/**
+ * Restricts an already-filtered graph to verified-supported entities (Plan
+ * 260). Composes on top of whichever pipeline ran — `filterGraph` facets or a
+ * composed query — by dropping entities outside `verifiedIds` and keeping only
+ * the claims and edges whose endpoints survived, so every upstream facet is
+ * preserved instead of re-derived.
+ */
+export const restrictGraphToVerified = (
+  graph: FilteredGraph,
+  verifiedIds: ReadonlySet<string>,
+): FilteredGraph => {
+  const entities = graph.entities.filter((entity) => verifiedIds.has(entity.id))
+  const keptIds = new Set(entities.map((entity) => entity.id))
+  return {
+    entities,
+    claims: graph.claims.filter((claim) => keptIds.has(claim.entityId)),
+    edges: graph.edges.filter(
+      (edge) => keptIds.has(edge.source) && keptIds.has(edge.target),
+    ),
+  }
+}
+
 /** Number of facets currently narrowing the graph (drives the toolbar badge). */
 export const countActiveFilterFacets = (filter: GraphFilter): number => {
   let count = 0

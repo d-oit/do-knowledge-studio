@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { ReactNode } from 'react'
 import type * as SharedPrimitives from '../ui/shared-primitives'
 import { act, render, screen, fireEvent } from '@testing-library/react'
-import type { GraphNode } from '@/lib/studio/types'
+import type { Claim, GraphNode } from '@/lib/studio/types'
 import { findDirectionalNodeId } from '@/lib/studio/graph-keyboard-nav'
 
 vi.mock('lucide-react', () => {
@@ -115,13 +115,14 @@ const mockEntities = [
 
 let currentEntities = mockEntities
 let currentSelectedEntityId: string | null = null
+let currentClaims: Claim[] = []
 
 vi.mock('@/lib/studio/store', () => ({
   useStudioStore: Object.assign(
     (selector: (s: Record<string, unknown>) => unknown) =>
       selector({
         entities: currentEntities,
-        claims: [],
+        claims: currentClaims,
         graphViews: [],
         saveGraphView: mocks.saveGraphView,
         deleteGraphView: mocks.deleteGraphView,
@@ -150,6 +151,7 @@ describe('GraphView', () => {
     vi.clearAllMocks()
     currentEntities = mockEntities
     currentSelectedEntityId = null
+    currentClaims = []
   })
 
   it('renders graph container with SVG', () => {
@@ -168,6 +170,61 @@ describe('GraphView', () => {
   it('renders focus neighborhood button', () => {
     render(<GraphView />)
     expect(screen.getByLabelText('Focus neighborhood')).toBeDefined()
+  })
+
+  it('renders the verified-only toggle off by default', () => {
+    render(<GraphView />)
+    const toggle = screen.getByLabelText('Verified only')
+    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    expect(toggle.tagName).toBe('BUTTON')
+  })
+
+  it('narrows the canvas to verified entities when the toggle is on', () => {
+    // ent-1 is the only entity with a verified claim; ent-2 links to it.
+    currentClaims = [
+      {
+        id: 'c1',
+        entityId: 'ent-1',
+        statement: 'backed',
+        confidence: 0.8,
+        verification: 'verified',
+      },
+      {
+        id: 'c2',
+        entityId: 'ent-3',
+        statement: 'unbacked',
+        confidence: 0.5,
+        verification: 'unverified',
+      },
+    ]
+    render(<GraphView />)
+    expect(screen.getByText(/3 nodes · 1 edges/)).toBeDefined()
+
+    fireEvent.click(screen.getByLabelText('Verified only'))
+
+    expect(screen.getByLabelText('Verified only')).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByText(/1 nodes · 0 edges/)).toBeDefined()
+  })
+
+  it('restores the unfiltered canvas when the toggle is switched off', () => {
+    currentClaims = [
+      {
+        id: 'c1',
+        entityId: 'ent-1',
+        statement: 'backed',
+        confidence: 0.8,
+        verification: 'verified',
+      },
+    ]
+    render(<GraphView />)
+    const toggle = screen.getByLabelText('Verified only')
+    fireEvent.click(toggle)
+    expect(screen.getByText(/1 nodes · 0 edges/)).toBeDefined()
+
+    fireEvent.click(toggle)
+
+    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByText(/3 nodes · 1 edges/)).toBeDefined()
   })
 
   it('renders undo and redo buttons behind More controls', () => {

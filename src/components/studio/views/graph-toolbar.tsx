@@ -15,6 +15,7 @@ import {
   Download,
   MoreHorizontal,
   Sliders,
+  CheckCircle2,
 } from 'lucide-react'
 import { ToolbarBtn, ToggleButtonGroup, Divider } from '../ui/shared-primitives'
 import { cn } from '@/lib/utils'
@@ -31,6 +32,9 @@ interface GraphToolbarProps {
   onLayoutChange: (layout: LayoutType) => void
   focusMode: boolean
   onToggleFocusMode: () => void
+  /** Whether the canvas is narrowed to entities with a verified claim. */
+  verifiedOnly: boolean
+  onToggleVerifiedOnly: () => void
   onSaveSnapshot: () => void
   onRestoreSnapshot: () => void
   onClearSnapshot: () => void
@@ -59,6 +63,8 @@ export const GraphToolbar = ({
   onLayoutChange,
   focusMode,
   onToggleFocusMode,
+  verifiedOnly,
+  onToggleVerifiedOnly,
   onSaveSnapshot,
   onRestoreSnapshot,
   onClearSnapshot,
@@ -124,6 +130,13 @@ export const GraphToolbar = ({
         help="Show only the selected entity and its direct connections"
         active={focusMode}
         onClick={onToggleFocusMode}
+      />
+      <ToolbarBtn
+        icon={CheckCircle2}
+        label={graphT('graph.verified.toggle')}
+        help={graphT('graph.verified.toggleHelp')}
+        active={verifiedOnly}
+        onClick={onToggleVerifiedOnly}
       />
       <ToolbarBtn
         icon={Camera}

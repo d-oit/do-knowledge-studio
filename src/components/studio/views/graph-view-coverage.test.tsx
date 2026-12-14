@@ -35,6 +35,7 @@ vi.mock('lucide-react', () => {
     BookmarkPlus: I,
     Play: I,
     Sliders: I,
+    CheckCircle2: I,
   }
 })
 

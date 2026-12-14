@@ -1,6 +1,6 @@
 # Plans Index
 
-**Updated**: 2026-12-13
+**Updated**: 2026-12-14
 **Method**: GOAP (Goal-Oriented Action Planning) with ADRs
 
 Plan records are filed as `plans/NNN-slug.md`, where `NNN` is the plan number used
@@ -11,6 +11,13 @@ merged as a squash is cited by its squash commit, because the branch commits it
 carried no longer exist.
 
 ## Active work
+
+### Plan 260 — Verified-only graph filter toolbar toggle (2026-12-14)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1–3 | GOAL.md spec-optional item: verified-only composition helpers in `graph-query.ts`, a labeled toolbar toggle composing over facet and query results, session-level local state (not persisted), unit/component/e2e tests | Done | See [Plan 260](260-verified-only-graph-filter-2026-12-14.md) |
+| 4 | Verification | Done | Lint, typecheck, typecheck:test, 4107+ tests, build, and quality gate green; LESSON-041 re-injections recorded in the plan; targeted e2e 3/3 on chromium |
 
 ### Plan 257 — Library multi-select and reversible bulk tagging (2026-12-14)
 
