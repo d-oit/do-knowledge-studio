@@ -146,9 +146,18 @@ const triggerDueCheck = async (): Promise<void> => {
  * The unlock→archive chain waits on Web Locks, unlock cryptography and real
  * (fake-indexeddb) storage before the archive write lands — under CI load it
  * measured ~1.4 s against the testing-library default of 1 s (plan 252/254),
- * so these waits budget generously and still fail fast on a real hang.
+ * so every completion wait in this file budgets generously and still fails
+ * fast on a real hang.
  */
 const ASYNC_CHAIN_WAIT_MS = 5_000
+
+/**
+ * Per-test timeout for the unlock spec: it must exceed ASYNC_CHAIN_WAIT_MS
+ * with room for the crypto/indexeddb setup before the wait, otherwise
+ * Vitest's 5 s default test timeout would cap the waitFor and the named
+ * budget would never be the binding constraint.
+ */
+const UNLOCK_SPEC_TEST_TIMEOUT_MS = 15_000
 
 describe('useAutoBackup readiness gating', () => {
   let originalLocks: PropertyDescriptor | undefined
@@ -215,7 +224,9 @@ describe('useAutoBackup readiness gating', () => {
 
     hasHydrated.mockRestore()
     await triggerDueCheck()
-    await waitFor(() => expect(fixtures.written).toHaveLength(1))
+    await waitFor(() => expect(fixtures.written).toHaveLength(1), {
+      timeout: ASYNC_CHAIN_WAIT_MS,
+    })
     expect(loadAutoBackupSettings().lastRunAt).not.toBeNull()
     expect(loadAutoBackupSettings().lastRunDestination).toBe('Backups')
   })
@@ -230,7 +241,9 @@ describe('useAutoBackup readiness gating', () => {
     expect(loadAutoBackupSettings().lastRunAt).toBe(SEED_LAST_RUN_AT)
 
     act(() => clearHydrationRefusalForVerifiedRecovery())
-    await waitFor(() => expect(fixtures.written).toHaveLength(1))
+    await waitFor(() => expect(fixtures.written).toHaveLength(1), {
+      timeout: ASYNC_CHAIN_WAIT_MS,
+    })
     expect(loadAutoBackupSettings().lastRunAt).not.toBeNull()
   })
 
@@ -258,7 +271,7 @@ describe('useAutoBackup readiness gating', () => {
     const corpus = fixtures.archiveInputs.at(-1) as { entities: { name: string }[] }
     expect(corpus.entities.some((entity) => entity.name === RESTORED_ENTITY.name)).toBe(true)
     expect(loadAutoBackupSettings().lastRunAt).not.toBeNull()
-  })
+  }, UNLOCK_SPEC_TEST_TIMEOUT_MS)
 
   it('cancels a stale run when the workspace is refused while directory access is pending (#1328)', async () => {
     renderHook(() => useAutoBackup())
@@ -283,7 +296,9 @@ describe('useAutoBackup readiness gating', () => {
 
     // The workspace recovering still triggers a fresh due check.
     act(() => clearHydrationRefusalForVerifiedRecovery())
-    await waitFor(() => expect(fixtures.written).toHaveLength(1))
+    await waitFor(() => expect(fixtures.written).toHaveLength(1), {
+      timeout: ASYNC_CHAIN_WAIT_MS,
+    })
     fixtures.loadOverride = null
   })
 
@@ -295,7 +310,9 @@ describe('useAutoBackup readiness gating', () => {
     }
     renderHook(() => useAutoBackup())
     await triggerDueCheck()
-    await waitFor(() => expect(fixtures.written).toHaveLength(1))
+    await waitFor(() => expect(fixtures.written).toHaveLength(1), {
+      timeout: ASYNC_CHAIN_WAIT_MS,
+    })
     await settle()
     const settings = loadAutoBackupSettings()
     expect(settings.lastRunAt).toBeNull()
@@ -309,9 +326,12 @@ describe('useAutoBackup readiness gating', () => {
     renderHook(() => useAutoBackup())
     fixtures.failWrite = true
     await triggerDueCheck()
-    await waitFor(() => {
-      expect(toast.error).toHaveBeenCalledWith('Automatic backup could not be written')
-    })
+    await waitFor(
+      () => {
+        expect(toast.error).toHaveBeenCalledWith('Automatic backup could not be written')
+      },
+      { timeout: ASYNC_CHAIN_WAIT_MS },
+    )
     expect(fixtures.written).toHaveLength(0)
     expect(loadAutoBackupSettings().lastRunAt).toBeNull()
     fixtures.failWrite = false

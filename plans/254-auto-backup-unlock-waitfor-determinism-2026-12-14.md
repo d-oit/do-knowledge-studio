@@ -15,7 +15,8 @@ Plans 251–253 and passed there.
 
 The runner's failing instance took **1459 ms** against the local ~50–140 ms,
 and the failure is the testing-library default **1000 ms `waitFor` timeout**
-at `use-auto-backup.test.tsx:247` with `fixtures.written` still empty
+at `use-auto-backup.test.tsx:247` (then-line numbering, pre-PR-1359; the
+wait sits at ~:255 after the merge) with `fixtures.written` still empty
 (`AssertionError: expected [] to have a length of 1 but got +0`), raised from
 `waitFor`'s `checkCallback`. The write was slow, not absent: the test's total
 runtime (1459 ms ≈ 1000 ms waitFor + ~460 ms setup/crypto) matches the
@@ -54,8 +55,9 @@ carries only the named constant and the explicit timeout. Final clean run:
 
 | Wave | Goal | Status | Outcome |
 | --- | --- | --- | --- |
-| 1 | Triage the Plan 252 follow-up from the CI log | Done | Real CI failure located (run 49142869074): default 1000 ms `waitFor` timeout at `use-auto-backup.test.tsx:247` with the write completing ~1.1–1.4 s under load |
+| 1 | Triage the Plan 252 follow-up from the CI log | Done | Real CI failure located (run 49142869074): default 1000 ms `waitFor` timeout at `use-auto-backup.test.tsx:247` (then-line numbering) with the write completing ~1.1–1.4 s under load |
 | 2 | Determinism pass on the budget, fail-first verified | Done | `ASYNC_CHAIN_WAIT_MS = 5_000` on the unlock spec's post-unlock `waitFor`; simulated-load fail→pass cycle recorded; 6/6 clean |
+| 3 | Mandatory post-merge code review + remediation | Done | P2: all completion `waitFor`s on the shared runOnce chain moved onto `ASYNC_CHAIN_WAIT_MS` (they still ran on the default 1 s budget); P2: unlock spec given an explicit 15 s per-test timeout so the named budget is the binding constraint (Vitest's 5 s default test timeout otherwise capped it); P3: `:247` line citations marked as pre-merge numbering |
 
 Closes follow-up (1) of Plan 252; follow-up (2) (`e2e/home.spec.ts:82`) was
 closed by [Plan 253](253-resume-draft-wipe-strictmode-2026-12-14.md).
