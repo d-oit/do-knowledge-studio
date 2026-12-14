@@ -102,4 +102,46 @@ test.describe('Library bulk tagging', () => {
     await page.getByRole('button', { name: 'Apply tags' }).click();
     await expect(page.getByText('#temp-tag')).toHaveCount(0);
   });
+
+  test('a bulk apply is one undo step and redo restores it', async ({ page }) => {
+    await page.getByRole('button', { name: 'Select records' }).click();
+    await page.getByRole('button', { name: 'Select visible' }).click();
+    await page.getByLabel('Add tag').fill('undo-e2e');
+    await page.getByRole('button', { name: 'Apply tags' }).click();
+    await expect(page.getByText('#undo-e2e')).toHaveCount(24);
+
+    // History is shared across views; the Mind Map toolbar owns Undo/Redo.
+    await navClick(page, /mind/i);
+    await page.getByLabel('Undo').click();
+    await navClick(page, /library/i);
+    await expect(viewHeading(page, /library/i)).toBeVisible();
+    await expect(page.getByText('#undo-e2e')).toHaveCount(0);
+
+    await navClick(page, /mind/i);
+    await page.getByLabel('Redo').click();
+    await navClick(page, /library/i);
+    await expect(viewHeading(page, /library/i)).toBeVisible();
+    await expect(page.getByText('#undo-e2e')).toHaveCount(24);
+  });
+
+  test('a no-op apply announces no changes and adds no undo step', async ({ page }) => {
+    await page.getByRole('button', { name: 'Select records' }).click();
+    await page.getByRole('checkbox', { name: 'Select Entity 0' }).click();
+    await page.getByLabel('Add tag').fill('noop-e2e');
+    await page.getByRole('button', { name: 'Apply tags' }).click();
+    await expect(page.getByText('#noop-e2e')).toHaveCount(1);
+
+    // Entity 0 already carries "seed"; the case-varied add changes nothing.
+    await page.getByLabel('Add tag').fill('SEED');
+    await expect(page.getByText('Will affect 0 records')).toBeVisible();
+    await page.getByRole('button', { name: 'Apply tags' }).click();
+    await expect(page.getByText('No records changed')).toBeVisible();
+
+    // One undo removes the real add above, so the no-op took no history step.
+    await navClick(page, /mind/i);
+    await page.getByLabel('Undo').click();
+    await navClick(page, /library/i);
+    await expect(viewHeading(page, /library/i)).toBeVisible();
+    await expect(page.getByText('#noop-e2e')).toHaveCount(0);
+  });
 });

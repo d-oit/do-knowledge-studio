@@ -36,6 +36,9 @@ See [Plan 262](262-ladybird-compatibility-2026-12-14.md).
 | 1 | Pure planning + store | Done | `bulk-tagging.ts` planner; `applyBulkTagChange` commits one batch (or nothing); ephemeral selection state on the ui slice |
 | 2 | Library surface | Done | Selection toggle, per-row checkboxes (grid/tables), bulk action bar with scope choice and preview |
 | 3 | Verification | Done | New unit/component/e2e suites; LESSON-041 re-injections; gates green |
+| 4 | Post-merge review + remediation (#1364) | In review | `#` normalization, id-indexed preview, selection cleanup on reset/import/delete/merge; 10 new unit/component tests; e2e undo/redo + no-op path |
+
+Feature merged as `b1aa0a95` (#1363). Review remediation is `920a6b90` in #1364.
 
 See [Plan 257](257-library-bulk-tagging-2026-12-14.md).
 
