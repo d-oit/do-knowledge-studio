@@ -49,6 +49,7 @@ vi.mock('@/lib/studio/use-reduced-motion', () => ({
 const mockSetView = vi.fn()
 const mockStartNew = vi.fn()
 const mockStartEdit = vi.fn()
+const mockOpenClaimsList = vi.fn()
 
 const mockEntities = [
   {
@@ -97,6 +98,7 @@ vi.mock('@/lib/studio/store', () => ({
       mergeEntities: vi.fn(),
       claims: [],
       entities: currentEntities,
+      openClaimsList: mockOpenClaimsList,
     }),
   useStats: () => currentStats,
 }))
@@ -147,6 +149,20 @@ describe('HomeView', () => {
     expect(row).toBeDefined()
     if (row) fireEvent.click(row)
     expect(mockStartEdit).toHaveBeenCalledWith('ent-1')
+  })
+
+  it('opens the claims list when the Claims stat card is clicked (#1343)', () => {
+    render(<HomeView />)
+    fireEvent.click(screen.getByText('Claims').closest('button')!)
+    expect(mockOpenClaimsList).toHaveBeenCalledOnce()
+    expect(mockOpenClaimsList).toHaveBeenCalledWith()
+    expect(mockSetView).not.toHaveBeenCalled()
+  })
+
+  it('opens the claims list pre-filtered to verified from the Verified card', () => {
+    render(<HomeView />)
+    fireEvent.click(screen.getByText('Verified').closest('button')!)
+    expect(mockOpenClaimsList).toHaveBeenCalledWith({ status: 'verified' })
   })
 
   it('renders empty state when no entities', () => {

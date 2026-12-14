@@ -181,6 +181,51 @@ const messages = {
     `Removed tag "${tag}" from ${count} ${count === '1' ? 'record' : 'records'}`,
   /** Announced outcome when nothing changed (already tagged, or ids missing). */
   'library.bulk.announce.noChanges': 'No records changed',
+
+  // Filterable claims list (#1343).
+  /** Section heading of the claims list. */
+  'library.claims.title': 'Claims',
+  /** Result count next to the heading; `n` arrives as the raw count string. */
+  'library.claims.count': (n: string) => `${n} ${n === '1' ? 'claim' : 'claims'}`,
+  /** Button that leaves the claims list back to entity browsing. */
+  'library.claims.exit': 'All entities',
+  /** Accessible label of the statement-text filter input. */
+  'library.claims.searchLabel': 'Filter claims by statement',
+  /** Placeholder of the statement-text filter input. */
+  'library.claims.searchPlaceholder': 'e.g. local-first',
+  /** Visible label of the verification-state filter. */
+  'library.claims.verificationLabel': 'Verification',
+  /** Option that removes the verification-state filter. */
+  'library.claims.verificationAll': 'All states',
+  /** Label prefixing the owner note name on a row. */
+  'library.claims.ownerLabel': 'Note',
+  /** Labeled state for a claim whose owner note no longer exists. */
+  'library.claims.ownerMissing': 'Note deleted',
+  /** Chip naming the owner note the list is scoped to. */
+  'library.claims.ownerChip': (name: string) => `Note: ${name}`,
+  /** Accessible label of the button that removes the owner-note scope. */
+  'library.claims.ownerChipClear': 'Clear note filter',
+  /** Empty state headline when the corpus holds no claims at all. */
+  'library.claims.empty.title': 'No claims yet',
+  /** Empty state body pointing at where claims are created. */
+  'library.claims.empty.body':
+    'Select text in the editor and mark it as a claim to add evidence and verification.',
+  /** No-match headline when filters exclude every claim. */
+  'library.claims.noMatches.title': 'No claims match',
+  /** No-match body suggesting a wider filter. */
+  'library.claims.noMatches.body':
+    'Try a different statement filter or verification state, or clear the note filter.',
+  /** No-match action that resets every claims-list filter. */
+  'library.claims.noMatches.action': 'Clear claim filters',
+  /** Live-region announcement of the visible row count; `n` is the raw count string. */
+  'library.claims.visibleCount': (n: string) =>
+    `Showing ${n} ${n === '1' ? 'claim' : 'claims'}`,
+  /** Toast when the claim handed off from Home, timeline, or review is gone. */
+  'library.claims.targetMissing': 'That claim no longer exists',
+  /** Toast when a claim's owner note is gone, so the claim cannot be opened. */
+  'library.claims.ownerMissingToast': "This claim's note was deleted, so it can't be opened",
+  /** Editor affordance returning to the claims list after landing on a claim. */
+  'library.claims.backToList': 'Back to claims list',
 } as const
 
 /** Typed `translate` helper bound to the library message scope. */

@@ -22,6 +22,13 @@ carried no longer exist.
 
 See [Plan 257](257-library-bulk-tagging-2026-12-14.md).
 
+### Plan 258 — Filterable claims list with exact-claim navigation (2026-12-14)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1–3 | Issue #1343: claims-list session state in the ui-slice, the library claims list surface, and Home/timeline/review entry points that hand off an exact claim through `openClaimsList` | Done | See [Plan 258](258-claims-list-navigation-2026-12-14.md) |
+| 4 | Verification | Done | New unit suites with LESSON-041 re-injections; lint, typecheck, typecheck:test, tests, build, quality gate, and targeted e2e green |
+
 ### Plan 256 — CI Quality Gate job timeout can't cover its own structural-E2E path (2026-12-14)
 
 | Wave | Goal | Status | Outcome |

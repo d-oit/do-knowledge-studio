@@ -128,13 +128,16 @@ const TimelineRow = memo(function TimelineRow({
 
 /**
  * Temporal view (N2): entities and claims grouped into month bands with day
- * bands, newest first. Clicking a marker opens the owning entity in the
- * editor. Mobile-first, design tokens only, semantic list structure.
+ * bands, newest first. Clicking an entity marker opens the entity; clicking a
+ * claim marker hands off to the shared claims navigation, landing on that
+ * exact claim in its owning note (#1343). Mobile-first, design tokens only,
+ * semantic list structure.
  */
 export const TimelineView = () => {
   const entities = useStudioStore((s) => s.entities)
   const claims = useStudioStore((s) => s.claims)
   const startEdit = useStudioStore((s) => s.startEdit)
+  const openClaimsList = useStudioStore((s) => s.openClaimsList)
   const startNew = useStudioStore((s) => s.startNew)
   // Shared with the library: one persisted type filter across both views.
   const typeFilter = useStudioStore((s) => s.typeFilter) ?? 'all'
@@ -177,15 +180,19 @@ export const TimelineView = () => {
 
   const handleOpen = useCallback(
     (item: TimelineItem) => {
-      const targetId = item.kind === 'claim' ? item.entityId : item.id
-      if (!targetId) return
-      // startEdit opens the target in the editor (sets editingEntityId and
-      // the editor view) but only when the entity exists — an orphan claim
-      // (no matching entity) stays on the timeline instead of landing on a
-      // blank editor.
-      startEdit(targetId)
+      // Claims hand off through the shared claims-list navigation (#1343):
+      // the library claims list opens on the target and hops to the owning
+      // note with the exact claim focused. Entity markers open as before.
+      if (item.kind === 'claim') {
+        openClaimsList({ claimId: item.id })
+        return
+      }
+      // startEdit opens the entity in the editor (sets editingEntityId and
+      // the editor view) but only when the entity still exists — a deleted
+      // marker stays on the timeline instead of landing on a blank editor.
+      startEdit(item.id)
     },
-    [startEdit],
+    [openClaimsList, startEdit],
   )
 
   /** Clears the shared type filter so Library reflects it too (#1339). */
