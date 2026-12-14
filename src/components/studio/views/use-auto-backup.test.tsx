@@ -142,6 +142,14 @@ const triggerDueCheck = async (): Promise<void> => {
   })
 }
 
+/**
+ * The unlock→archive chain waits on Web Locks, unlock cryptography and real
+ * (fake-indexeddb) storage before the archive write lands — under CI load it
+ * measured ~1.4 s against the testing-library default of 1 s (plan 252/254),
+ * so these waits budget generously and still fail fast on a real hang.
+ */
+const ASYNC_CHAIN_WAIT_MS = 5_000
+
 describe('useAutoBackup readiness gating', () => {
   let originalLocks: PropertyDescriptor | undefined
   let lockQueue: Promise<void>
@@ -244,7 +252,9 @@ describe('useAutoBackup readiness gating', () => {
       const result = await unlockWorkspace(PASSPHRASE)
       expect(result.ok).toBe(true)
     })
-    await waitFor(() => expect(fixtures.written).toHaveLength(1))
+    await waitFor(() => expect(fixtures.written).toHaveLength(1), {
+      timeout: ASYNC_CHAIN_WAIT_MS,
+    })
     const corpus = fixtures.archiveInputs.at(-1) as { entities: { name: string }[] }
     expect(corpus.entities.some((entity) => entity.name === RESTORED_ENTITY.name)).toBe(true)
     expect(loadAutoBackupSettings().lastRunAt).not.toBeNull()

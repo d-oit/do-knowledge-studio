@@ -21,6 +21,15 @@ carried no longer exist.
 
 See [Plan 253](253-resume-draft-wipe-strictmode-2026-12-14.md).
 
+### Plan 254 — Auto-backup unlock spec's 1 s waitFor budget too tight under CI load (2026-12-14)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | Triage the Plan 252 follow-up from the CI log | Done | Real CI failure located (run 49142869074): default 1000 ms `waitFor` timeout at `use-auto-backup.test.tsx:247` with the write completing ~1.1–1.4 s under load |
+| 2 | Determinism pass on the budget, fail-first verified | Done | `ASYNC_CHAIN_WAIT_MS = 5_000` on the unlock spec's post-unlock `waitFor`; simulated-load fail→pass cycle recorded; 6/6 clean |
+
+See [Plan 254](254-auto-backup-unlock-waitfor-determinism-2026-12-14.md).
+
 ### Plan 252 — Wave-11 independent security review of at-rest encryption (2026-12-13)
 
 | Wave | Goal | Status | Outcome |
@@ -808,3 +817,4 @@ To preserve link stability across external discussions, commits, and PRs, files 
 | **251** | `plans/251-library-timeline-ui-fixes-2026-12-13.md` | Library and timeline UI fixes (#1337/#1338/#1339): explicit Relevance default with working field sorts during search, narrow-width property disclosure, filtered-timeline empty state with a shared-filter clear action. |
 | **252** | `plans/252-wave11-security-review-2026-12-13.md` | Wave-11 independent security review of at-rest encryption: 36 ADR claims verified, 2 Medium (disable plaintext-before-verify, unlock rehydrate write window) and 5 Lower findings fixed or dispositioned, all with fail-first tests; Plan 214 security sign-off recorded. |
 | **253** | `plans/253-resume-draft-wipe-strictmode-2026-12-14.md` | Resumed new-note draft wiped by the editor's StrictMode mount flush (`latestRef` held pre-adoption blanks); fix syncs the ref at adoption with a fail-first unit regression and 11/11 home e2e specs green. |
+| **254** | `plans/254-auto-backup-unlock-waitfor-determinism-2026-12-14.md` | Auto-backup unlock spec's default 1 s `waitFor` budget expired under CI load (write landed ~1.1–1.4 s); replaced with a named 5 s `ASYNC_CHAIN_WAIT_MS`, fail-first verified with a simulated slow write. |
