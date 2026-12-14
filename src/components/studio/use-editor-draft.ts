@@ -191,6 +191,14 @@ export const useEditorDraft = ({
     }
     draftIdRef.current = draft.id
     savedBaselineRef.current = baselineFromDraft(draft)
+    // The unmount flush reads this ref, not the props: StrictMode's immediate
+    // unmount (dev) — or any flush before the next render — must see the
+    // adopted values, or it would rewrite the record with the pre-adoption
+    // blanks and wipe the resumed draft (#1340).
+    latestRef.current = {
+      values: baselineFromDraft(draft),
+      editing: latestRef.current?.editing ?? null,
+    }
     setName(draft.name)
     setContent(draft.content)
     setDescription(draft.description)

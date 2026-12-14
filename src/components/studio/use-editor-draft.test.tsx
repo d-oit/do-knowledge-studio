@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { StrictMode } from 'react'
-import { renderHook, act } from '@testing-library/react'
+import { renderHook, act, render, cleanup } from '@testing-library/react'
 import type { Entity } from '@/lib/studio/types'
-import { saveDraft, type EditorDraft } from '@/lib/editor'
+import { saveDraft, loadDraft, type EditorDraft } from '@/lib/editor'
 import { useEditorDraft } from './use-editor-draft'
 
 vi.mock('@/lib/editor', async (importOriginal) => {
@@ -20,6 +20,9 @@ const atRestState = vi.hoisted(() => ({ enabled: false }))
 vi.mock('@/lib/studio/at-rest-session', () => ({
   isAtRestEncryptionEnabled: () => atRestState.enabled,
 }))
+
+/** Stable stand-in for the store's clear action (identity must not change). */
+const stableOnResumeConsumed = (): void => undefined
 
 const EDITING_ENTITY: Entity = {
   id: 'ent-1',
@@ -224,6 +227,65 @@ describe('useEditorDraft', () => {
     act(() => { vi.advanceTimersByTime(500) })
     expect(saveDraft).toHaveBeenCalledTimes(1)
     expect(vi.mocked(saveDraft).mock.calls[0]?.[0]).toMatchObject({ name: 'strict' })
+  })
+
+  it('a StrictMode resume does not let the mount flush wipe the adopted record', async () => {
+    // Real record in storage, as Home's list hands it over.
+    expect(saveDraft(RESUME_DRAFT).status).toBe('written')
+    // Field state lives in the store, so adoption's setters must flow back
+    // into the hook's props on the next render — mocked no-op setters would
+    // not reproduce that (and would hide the flush wipe this test pins).
+    const { useState, useCallback } = await import('react')
+    const HookHost = ({ resumeDraft }: { resumeDraft: EditorDraft | null }) => {
+      const [fields, setFields] = useState({
+        name: '', content: '', description: '', type: 'note' as const,
+        sourceUrl: '', tags: [] as string[], aliases: [] as string[],
+        properties: {} as Record<string, string>,
+      })
+      // Stable identities, like the store's slice setters: a new identity per
+      // render would re-create adoptResumeDraft and loop the init effect.
+      const setName = useCallback((v: string) => setFields((f) => ({ ...f, name: v })), [])
+      const setContent = useCallback((v: string) => setFields((f) => ({ ...f, content: v })), [])
+      const setDescription = useCallback((v: string) => setFields((f) => ({ ...f, description: v })), [])
+      const setType = useCallback((v: string) => setFields((f) => ({ ...f, type: v }) as typeof f), [])
+      const setSourceUrl = useCallback((v: string) => setFields((f) => ({ ...f, sourceUrl: v })), [])
+      const setTags = useCallback((v: string[]) => setFields((f) => ({ ...f, tags: v })), [])
+      const setAliases = useCallback((v: string[]) => setFields((f) => ({ ...f, aliases: v })), [])
+      const setProperties = useCallback(
+        (v: Record<string, string>) => setFields((f) => ({ ...f, properties: v })),
+        [],
+      )
+      useEditorDraft({
+        editing: null,
+        name: fields.name,
+        content: fields.content,
+        description: fields.description,
+        type: fields.type,
+        sourceUrl: fields.sourceUrl,
+        tags: fields.tags,
+        aliases: fields.aliases,
+        properties: fields.properties,
+        setName,
+        setContent,
+        setDescription,
+        setType: setType as never,
+        setSourceUrl,
+        setTags,
+        setAliases,
+        setProperties,
+        resumeDraft,
+        onResumeConsumed: stableOnResumeConsumed,
+      })
+      return null
+    }
+    const unmount = render(<StrictMode><HookHost resumeDraft={RESUME_DRAFT} /></StrictMode>).unmount
+    // The wipe (when present) happens in the StrictMode remount's flush, so
+    // it is observable before the final unmount; unmount after asserting.
+    const record = loadDraft(RESUME_DRAFT.id)
+    expect(record).toMatchObject({ name: 'Resumed title', content: 'Resumed body' })
+    unmount()
+    cleanup()
+    expect(loadDraft(RESUME_DRAFT.id)).toMatchObject({ name: 'Resumed title' })
   })
 
   it('reports session-only under at-rest encryption instead of saved', () => {

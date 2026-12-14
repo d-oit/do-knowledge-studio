@@ -12,6 +12,15 @@ carried no longer exist.
 
 ## Active work
 
+### Plan 253 — Resumed new-note draft wiped by the editor's mount flush (2026-12-14)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | Triage the consistently failing `home.spec.ts:82` (recorded in Plan 252) | Done | Real defect: StrictMode's post-adopt flush rewrote the resumed draft record empty (`latestRef` held pre-adoption blanks) |
+| 2 | Fix + regression evidence | Done | `adoptResumeDraft` syncs `latestRef` at adoption; unit regression observed failing with the sync removed; 11/11 home e2e specs green |
+
+See [Plan 253](253-resume-draft-wipe-strictmode-2026-12-14.md).
+
 ### Plan 252 — Wave-11 independent security review of at-rest encryption (2026-12-13)
 
 | Wave | Goal | Status | Outcome |
@@ -798,3 +807,4 @@ To preserve link stability across external discussions, commits, and PRs, files 
 | **250** | `plans/250-editor-draft-commit-correctness-2026-12-13.md` | Editor commit and draft-correctness fixes (#1335/#1336): created notes bind the editor to their committed id; baseline-based debounced drafts with a resurrection-proof flush and honest encrypted/quota statuses. |
 | **251** | `plans/251-library-timeline-ui-fixes-2026-12-13.md` | Library and timeline UI fixes (#1337/#1338/#1339): explicit Relevance default with working field sorts during search, narrow-width property disclosure, filtered-timeline empty state with a shared-filter clear action. |
 | **252** | `plans/252-wave11-security-review-2026-12-13.md` | Wave-11 independent security review of at-rest encryption: 36 ADR claims verified, 2 Medium (disable plaintext-before-verify, unlock rehydrate write window) and 5 Lower findings fixed or dispositioned, all with fail-first tests; Plan 214 security sign-off recorded. |
+| **253** | `plans/253-resume-draft-wipe-strictmode-2026-12-14.md` | Resumed new-note draft wiped by the editor's StrictMode mount flush (`latestRef` held pre-adoption blanks); fix syncs the ref at adoption with a fail-first unit regression and 11/11 home e2e specs green. |
