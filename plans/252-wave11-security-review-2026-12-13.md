@@ -53,10 +53,14 @@ typecheck clean with zero warnings.
 
 Verification note: one full-suite run recorded a single failure in
 `use-auto-backup.test.tsx` ("unlock archives restored records once") that did
-not reproduce in isolation, on a full-suite rerun, or on the earlier full run
-with the same source changes — a load-order flake, not attributed to these
-changes. Filed here as a follow-up: that spec's `waitFor` budget deserves a
-determinism pass.
+not reproduce in isolation, on a full-suite rerun, on the earlier full run
+with the same source changes, or on the final local `test:coverage` run
+(3984 tests, exit 0) — a load-order flake on slow runners, not attributed to
+these changes; the same spec and #1353's new `home.spec.ts:82` also failed on
+CI runners independent of this work. Filed here as follow-ups: (1) the
+auto-backup unlock spec's default 1 s `waitFor` budget needs a determinism
+pass for CI load; (2) `e2e/home.spec.ts:82` (landed by #1353) needs triage on
+its own head.
 
 ## Stage 4 — Sign-off
 
