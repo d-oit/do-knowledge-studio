@@ -85,6 +85,9 @@ const messages = {
   /** Refusal: a collection uses claim/conflict/recency facets the Library does not filter on. */
   'library.collections.error.claim-filters':
     'This collection filters by claim status, confidence, conflicts, or recency, which the Library does not filter on',
+  /** Refusal: a stored collection names a type this library no longer defines. */
+  'library.collections.error.unknown-type':
+    'This collection filters by a type this library no longer defines',
   /** Accessible name of the sort-field selector. */
   'library.sort.ariaLabel': 'Sort by',
   /** Visible field names used in the selector options and order announcements. */

@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * Saved-collections strip for the Library (ADR 060, issue #1137).
+ * Saved-collections strip for the Library (ADR 060; filter model #1137, wiring #1341).
  *
  * Collapsed by default on every breakpoint so the strip never steals vertical
  * space on small screens. Expanded, it lists collections with their match
@@ -53,7 +53,8 @@ const mappingErrorCopy = (reason: SavedSearchMappingError): string =>
       | 'library.collections.error.query-too-long'
       | 'library.collections.error.multiple-types'
       | 'library.collections.error.multiple-tags'
-      | 'library.collections.error.claim-filters',
+      | 'library.collections.error.claim-filters'
+      | 'library.collections.error.unknown-type',
   )
 
 /** One saved collection row: name, count, and its apply/rename/delete actions. */

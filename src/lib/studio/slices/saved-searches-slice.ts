@@ -1,5 +1,5 @@
 /**
- * Saved collections slice (ADR 060, issue #1137).
+ * Saved collections slice (ADR 060; filter model #1137, wiring #1341).
  *
  * Collections are durable user data like saved graph views: they live in the
  * store envelope next to the corpus, ride backups, and never touch the

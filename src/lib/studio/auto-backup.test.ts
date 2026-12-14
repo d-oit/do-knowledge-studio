@@ -189,7 +189,21 @@ describe('corpusSignature (v2)', () => {
     tags: [{ id: 't1', label: 'tag' }],
     graphViews: [{ id: 'v1', name: 'view' }],
     customEntityTypes: [],
-    savedSearches: [{ id: 's1', name: 'collection' }],
+    savedSearches: [
+      {
+        id: 's1',
+        name: 'collection',
+        query: 'ai',
+        mode: 'lexical' as const,
+        types: [],
+        tags: [],
+        claimStatus: [],
+        minConfidence: 0,
+        updatedWithinDays: 0,
+        hasConflictsOnly: false,
+        createdAt: '2026-12-01T08:00:00.000Z',
+      },
+    ],
   }
 
   it('carries the v2 prefix and is stable for an unchanged corpus', () => {
@@ -224,7 +238,13 @@ describe('corpusSignature (v2)', () => {
         ...baseCorpus,
         customEntityTypes: [{ id: 'source', label: 'Source', tone: 'sky' as const, fields: [] }],
       },
-      { ...baseCorpus, savedSearches: [{ id: 's1', name: 'renamed collection' }] },
+      {
+        ...baseCorpus,
+        savedSearches: baseCorpus.savedSearches.map((saved) => ({
+          ...saved,
+          name: 'renamed collection',
+        })),
+      },
     ]
     for (const variant of variants) {
       expect(corpusSignature(variant), JSON.stringify(variant)).not.toBe(base)

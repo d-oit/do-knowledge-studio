@@ -1,5 +1,5 @@
 /**
- * Saved searches / smart collections (#1137).
+ * Saved searches / smart collections (filter model #1137, wiring #1341).
  *
  * A typed, Zod-validated filter model: text query + mode, entity types, tags,
  * claim status/confidence, updated-within, has-conflicts. Serializable so it

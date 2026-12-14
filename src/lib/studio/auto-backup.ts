@@ -9,6 +9,7 @@ import { z } from 'zod'
 import { logger } from '@/lib/logging/logger'
 import { getSafeLocalStorage } from './canonical-storage-meta'
 import type { CustomTypeDef } from './custom-types'
+import type { SavedSearch } from './saved-searches'
 
 /** Subsystem tag for auto-backup logs. */
 const log = logger.child({ area: 'backup' })
@@ -174,21 +175,24 @@ export interface CorpusSignatureInput {
   graphViews?: unknown
   customEntityTypes?: CustomTypeDef[] | null
   /** Saved collections (ADR 060); renaming or deleting one re-arms the gate. */
-  savedSearches?: unknown
+  savedSearches?: SavedSearch[] | null
 }
 
 /**
  * Versioned corpus-change signal for the schedule gate (issue #1330).
  *
  * Every persisted component is fingerprinted over its full JSON — full entity
-   * and claim records (catching same-timestamp replacements), graph, mind map,
-   * links, tags, saved graph views, custom type definitions, and saved
-   * collections. Volatile export
+ * and claim records (catching same-timestamp replacements), graph, mind map,
+ * links, tags, saved graph views, custom type definitions, and saved
+ * collections. Volatile export
  * metadata (`exportedAt`/`appVersion`) is not part of the corpus input and
  * never enters the fingerprint. The `v2:` prefix means a legacy signature
  * (counts + newest `updatedAt`) never matches, so the first run after this
- * change takes one fresh backup and re-baselines. Computed once per runner
- * invocation, only when a run is due — never on the typing path.
+ * change takes one fresh backup and re-baselines. Adding the collections
+ * component kept the `v2:` prefix deliberately (same safe direction): an
+ * upgraded profile takes one spurious backup on an idle corpus, then
+ * re-baselines. Computed once per runner invocation, only when a run is due
+ * — never on the typing path.
  */
 export const corpusSignature = (input: CorpusSignatureInput): string => {
   const components = [
@@ -200,7 +204,9 @@ export const corpusSignature = (input: CorpusSignatureInput): string => {
     input.tags,
     input.graphViews,
     input.customEntityTypes ?? [],
-    input.savedSearches,
+    // Absent and empty collections fingerprint identically: a fresh profile
+    // and a profile that never saved a collection must not look different.
+    input.savedSearches ?? [],
   ]
   const fingerprints = components.map((component) => fingerprintString(JSON.stringify(component ?? null)))
   return `${CORPUS_SIGNATURE_VERSION}:${fingerprints.join(':')}`
