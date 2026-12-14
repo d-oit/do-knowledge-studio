@@ -20,11 +20,12 @@ nothing would change.
 
 ## Falsifiable exit criteria
 
-- [ ] `pnpm run lint`, `pnpm run typecheck`, `pnpm run typecheck:test`, `pnpm run test`, and `pnpm run build` exit 0 with zero warnings.
-- [ ] `./scripts/quality_gate.sh` exits 0.
-- [ ] A no-op bulk commit creates no history entry (store test).
-- [ ] A tag add that collides case-insensitively skips instead of duplicating (planner test).
-- [ ] Selection survives virtualized unmount/remount and re-sorting; a query/filter change clears it (component tests).
+- [x] `pnpm run lint`, `pnpm run typecheck`, `pnpm run typecheck:test`, `pnpm run test`, and `pnpm run build` exit 0 with zero warnings.
+- [x] `./scripts/quality_gate.sh` exits 0.
+- [x] A no-op bulk commit creates no history entry (store test).
+- [x] A tag add that collides case-insensitively skips instead of duplicating (planner test).
+- [x] Selection survives virtualized unmount/remount and re-sorting; a query/filter change clears it (component tests).
+- [x] Targeted e2e: `library-bulk-tagging` (6/6), `search-and-filter` + `library-virtualization` + `responsive` + `touch-targets` (43/43) on chromium.
 
 ## LESSON-041 re-injections
 
