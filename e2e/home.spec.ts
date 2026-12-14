@@ -78,4 +78,32 @@ test.describe('Home page', () => {
     await expect(libraryBtn).toHaveAttribute('aria-current', 'page');
     await expect(reopenedHomeBtn).not.toHaveAttribute('aria-current', 'page');
   });
+
+  test('unfinished draft appears on Home, resumes into the editor, and discards with confirmation', async ({ page }) => {
+    // Write an untitled draft, then leave the editor: the unmount flush
+    // persists it under a new-note id (entityId null).
+    await navClick(page, /editor/i);
+    await page.locator('#entity-name').fill('Quantum scratches');
+    await page.locator('[aria-label="Editor content"]').fill('Half-finished thoughts about qubits');
+    await navClick(page, /home/i);
+
+    const section = page.getByTestId('resume-drafts-section');
+    await expect(section).toBeVisible();
+    await expect(section.getByText('Quantum scratches')).toBeVisible();
+
+    // Resume reopens the editor with the draft's own content.
+    await section.getByRole('button', { name: 'Resume', exact: true }).click();
+    await expect(page.locator('#entity-name')).toHaveValue('Quantum scratches');
+
+    // Discard is confirm-gated; confirming removes the record for good.
+    await navClick(page, /home/i);
+    await section.getByRole('button', { name: 'Discard', exact: true }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.getByRole('button', { name: 'Discard draft' }).click();
+    await expect(section).toHaveCount(0);
+
+    // The removal persists: a reload must not resurrect the draft.
+    await page.reload();
+    await expect(page.getByTestId('resume-drafts-section')).toHaveCount(0);
+  });
 });

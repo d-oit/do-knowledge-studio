@@ -1,6 +1,6 @@
 # ADR 060: Saved searches (smart collections) persistence and surface
 
-**Status**: Proposed
+**Status**: Accepted (2026-12-14, via Plan 255 / PR #1352)
 **Date**: 2026-12-04
 **Issue**: #1137 (surface), Plan 237 wave 5 deferral, Plan 241
 **Related**: ADR 046 (IndexedDB canonical persistence), ADR 048 (at-rest
@@ -25,9 +25,14 @@ Two earlier precedents contradict that assumption and settle the design:
 
 ## Decision
 
-1. **Storage**: add `savedSearches: SavedSearchesSchema.optional().default([])`
-   to the canonical store envelope (`schema.ts`), exactly the graphViews
-   pattern. Saved searches are user data tied to the corpus: names and queries
+1. **Storage**: add `savedSearches: SavedSearchesSchema.optional()` to the
+   canonical store envelope (`schema.ts`) — optional *without* a default, an
+   accepted amendment (2026-12-14, Plan 255) to the originally proposed
+   `.default([])`: materializing an empty list into stored bytes on every
+   re-serialization of a pre-collection envelope is unnecessary churn, so old
+   envelopes stay byte-identical under validation-only round trips and
+   hydration materializes the empty list in the store. Saved searches are
+   user data tied to the corpus: names and queries
    reveal topics, so they must encrypt under at-rest encryption (ADR 048) —
    which the envelope gives for free — and travel with backup/restore.
    localStorage would leak them past an at-rest lock and out of backups.

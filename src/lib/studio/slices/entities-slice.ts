@@ -20,6 +20,9 @@ export type EntitiesSlice = Pick<
   | 'startNew'
   | 'clearPendingEntityName'
   | 'pendingEntityName'
+  | 'pendingResumeDraft'
+  | 'startResumeDraft'
+  | 'clearPendingResumeDraft'
   | 'saveEntity'
   | 'commitEntity'
   | 'commitEntities'
@@ -121,6 +124,25 @@ export const createEntitiesSlice: StudioSlice<EntitiesSlice> = (set, get) => ({
 
   clearPendingEntityName: () => {
     set({ pendingEntityName: null })
+  },
+
+  pendingResumeDraft: null,
+
+  // One-shot handoff: the editor's draft hook adopts the record (fields,
+  // baseline, and the ORIGINAL storage id) and clears it, so a later plain
+  // `startNew()` still opens blank (#1340).
+  startResumeDraft: (draft) => {
+    set({
+      editingEntityId: null,
+      selectedEntityId: null,
+      currentView: 'editor',
+      pendingEntityName: null,
+      pendingResumeDraft: draft,
+    })
+  },
+
+  clearPendingResumeDraft: () => {
+    set({ pendingResumeDraft: null })
   },
 
   saveEntity: (e) => {

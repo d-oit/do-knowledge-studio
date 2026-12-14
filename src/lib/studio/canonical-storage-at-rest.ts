@@ -78,6 +78,8 @@ const refusalMessage = (failure: AtRestStorageFailure, detail?: string): string 
       return `the stored library uses an unsupported encrypted format${detail ? ` (${detail})` : ''}`
     case 'format':
       return `the stored library has an invalid encrypted envelope${detail ? ` (${detail})` : ''}`
+    case 'kdf':
+      return `the stored library uses unsupported encryption parameters${detail ? ` (${detail})` : ''}`
     case 'shape':
       return 'the decrypted record is not a { state, version } envelope'
     case 'decrypt':

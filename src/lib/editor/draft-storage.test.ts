@@ -1,5 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { saveDraft, loadDraft, removeDraft, generateDraftId, listDraftKeys, listAllDrafts } from './draft-storage'
+import {
+  saveDraft,
+  loadDraft,
+  removeDraft,
+  generateDraftId,
+  listDraftKeys,
+  listAllDrafts,
+  listUnfinishedNewNoteDrafts,
+} from './draft-storage'
 import type { EditorDraft } from './draft-schema'
 
 const atRestState = vi.hoisted(() => ({ enabled: false }))
@@ -162,5 +170,37 @@ describe('listAllDrafts', () => {
     expect(all).toHaveLength(1)
     expect(all[0].id).toBe('test-draft-1')
     spy.mockRestore()
+  })
+})
+describe('listUnfinishedNewNoteDrafts', () => {
+  it('returns only new-note records (entityId null) with meaningful text', () => {
+    saveDraft({ ...VALID_DRAFT, id: 'new-1', entityId: null, name: 'Untitled note' })
+    saveDraft({ ...VALID_DRAFT, id: 'bound-1' }) // bound to an entity: not a new note
+    saveDraft({ ...VALID_DRAFT, id: 'empty-1', entityId: null, name: '', content: '', description: '' })
+    const drafts = listUnfinishedNewNoteDrafts()
+    expect(drafts.map((d) => d.id)).toEqual(['new-1'])
+  })
+
+  it('orders by last edit, newest first', () => {
+    saveDraft({ ...VALID_DRAFT, id: 'old', entityId: null, updatedAt: '2026-01-01T00:00:00.000Z' })
+    saveDraft({ ...VALID_DRAFT, id: 'new', entityId: null, updatedAt: '2026-06-01T00:00:00.000Z' })
+    expect(listUnfinishedNewNoteDrafts().map((d) => d.id)).toEqual(['new', 'old'])
+  })
+
+  it('yields nothing while the workspace is encrypted', () => {
+    saveDraft({ ...VALID_DRAFT, id: 'plaintext-leftover', entityId: null })
+    atRestState.enabled = true
+    expect(listUnfinishedNewNoteDrafts()).toEqual([])
+  })
+
+  it('skips malformed records instead of breaking the list', () => {
+    saveDraft({ ...VALID_DRAFT, id: 'good', entityId: null })
+    localStorage.setItem('draft:broken', 'not json')
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    try {
+      expect(listUnfinishedNewNoteDrafts().map((d) => d.id)).toEqual(['good'])
+    } finally {
+      spy.mockRestore()
+    }
   })
 })

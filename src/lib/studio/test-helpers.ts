@@ -25,6 +25,7 @@ export const resetStore = (overrides: Partial<StudioState> = {}): void => {
     selectedEntityId: null,
     editingEntityId: null,
     pendingEntityName: null,
+    pendingResumeDraft: null,
     commandOpen: false,
     shortcutsOpen: false,
     tagQuery: '',

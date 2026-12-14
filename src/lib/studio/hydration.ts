@@ -286,3 +286,9 @@ export type HydrationOutcome<S> =
 
 /** Current envelope version, re-exported for the persist options wiring. */
 export { CURRENT_SCHEMA_VERSION }
+
+/** Entity count of a stored value, used to verify an unlock actually reloaded it. */
+export const countPersistedEntities = (value: unknown): number => {
+  const state = (value as { state?: { entities?: unknown[] } } | null)?.state
+  return Array.isArray(state?.entities) ? state.entities.length : 0
+}

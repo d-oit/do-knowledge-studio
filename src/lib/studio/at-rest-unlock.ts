@@ -7,6 +7,7 @@
  */
 import { useStudioStore } from './store'
 import { readAllRevisionRecords, readIndexedRawRecord } from './canonical-storage-idb'
+import { countPersistedEntities } from './hydration'
 import {
   atRestEnvelopeSalt,
   decryptAtRestWithKey,
@@ -21,12 +22,14 @@ import {
   isAtRestMigrationActive,
   lockAtRestSession,
   readAtRestSalt,
+  setAtRestUnlockInFlight,
   withAtRestMigrationLock,
 } from './at-rest-session'
 import { clearPlaintextSideSurfaces } from './at-rest-migration'
 import { encryptStoredRevisions } from './at-rest-revisions'
 import { isEncryptedRevisionRecord } from './revision-storage'
 import { clearWorkspaceFromMemory } from './at-rest-memory'
+import { setStatus } from './canonical-storage-status'
 
 /** Outcome of an enable/disable/unlock attempt. */
 export type WorkspaceEncryptionResult = { ok: true } | { ok: false; error: string }
@@ -62,6 +65,7 @@ const unlockWorkspaceCore = async (
   }
 
   const key = await deriveAtRestKey(passphrase, salt)
+  let decryptedValue: unknown = null
   if (record !== null) {
     const outcome = await decryptAtRestWithKey(record, key)
     if (!outcome.ok) {
@@ -70,9 +74,11 @@ const unlockWorkspaceCore = async (
         error: 'That passphrase does not open this workspace. Nothing was changed.',
       }
     }
+    decryptedValue = outcome.value
   }
 
   const finishUnlock = async (migrateRevisions: boolean): Promise<WorkspaceEncryptionResult> => {
+    setAtRestUnlockInFlight(true)
     try {
       installAtRestSessionKey(key, salt)
       if (migrateRevisions) {
@@ -80,11 +86,22 @@ const unlockWorkspaceCore = async (
         if (!revisions.ok) throw new Error(revisions.error)
         await clearPlaintextSideSurfaces()
       }
+      // The live store still holds the locked (empty) workspace; suppress
+      // canonical writes until rehydration has actually loaded the corpus.
       await useStudioStore.persist.rehydrate()
+      if (
+        record !== null &&
+        countPersistedEntities(decryptedValue) !== useStudioStore.getState().entities.length
+      ) {
+        throw new Error('the encrypted library could not be reloaded; reload and retry the passphrase')
+      }
       return { ok: true }
     } catch (error) {
       lockAtRestSession()
       clearWorkspaceFromMemory()
+      // The refusal reason above ("still being reloaded") is stale once the
+      // unlock has failed and re-locked; report the true state instead.
+      setStatus('locked', 'the encrypted workspace is locked')
       return {
         ok: false,
         error:
@@ -92,6 +109,8 @@ const unlockWorkspaceCore = async (
             ? `The workspace is still locked because cleanup failed: ${error.message}`
             : 'The workspace is still locked because cleanup failed.',
       }
+    } finally {
+      setAtRestUnlockInFlight(false)
     }
   }
 
