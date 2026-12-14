@@ -167,6 +167,8 @@ const messages = {
     `Will affect ${count} ${count === '1' ? 'record' : 'records'}`,
   /** Apply button of the bulk action bar. */
   'library.bulk.apply': 'Apply tags',
+  /** Undo action shown after a successful bulk apply. */
+  'library.bulk.undo': 'Undo tag change',
   /** Accessible name of the bulk action bar region. */
   'library.bulk.barLabel': 'Bulk tagging',
   /** Per-row selection checkbox name. */
@@ -226,6 +228,8 @@ const messages = {
   'library.claims.ownerMissingToast': "This claim's note was deleted, so it can't be opened",
   /** Editor affordance returning to the claims list after landing on a claim. */
   'library.claims.backToList': 'Back to claims list',
+  /** Announced after the Library undo restored the bulk step. */
+  'library.bulk.announce.undone': 'Undid the last tag change',
 } as const
 
 /** Typed `translate` helper bound to the library message scope. */

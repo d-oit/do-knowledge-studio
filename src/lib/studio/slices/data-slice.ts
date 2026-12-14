@@ -37,6 +37,8 @@ const corpusPatch = (entities: Entity[], claims: Claim[], options?: ImportOption
     editingEntityId: null,
     bulkSelectionActive: false,
     bulkSelectedIds: new Set<string>(),
+    // A corpus swap invalidates any Library bulk-undo shortcut.
+    bulkUndoAvailable: false,
     currentView: 'library' as const,
     entityHistory: [snapshotCorpus(entities, claims, { graph: canvas.graph, mindMap: canvas.mindMap, links: canvas.links })],
     historyIndex: 0,
@@ -72,6 +74,7 @@ const seedPatch = () => {
     pendingClaimTarget: null,
     bulkSelectionActive: false,
     bulkSelectedIds: new Set<string>(),
+    bulkUndoAvailable: false,
     entityHistory: [
       snapshotCorpus(seed.entities, seed.claims, { graph: seed.graph, mindMap: seed.mindMap, links: seed.links }),
     ],
@@ -139,6 +142,9 @@ export const createDataSlice: StudioSlice<DataSlice> = (set, get) => ({
           editingEntityId: preImport.editingEntityId,
           bulkSelectionActive: preImport.bulkSelectionActive,
           bulkSelectedIds: preImport.bulkSelectedIds,
+          // Do not restore the shortcut: a failed import is not proof that
+          // the restored history still has the bulk step as its head.
+          bulkUndoAvailable: false,
         })
         syncCustomEntityTypes(preImport.customEntityTypes.map(toEntityTypeDef))
       } catch {

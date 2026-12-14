@@ -144,4 +144,34 @@ test.describe('Library bulk tagging', () => {
     await expect(viewHeading(page, /library/i)).toBeVisible();
     await expect(page.getByText('#noop-e2e')).toHaveCount(0);
   });
+
+  test('a Library undo reverts the bulk step and expires after a later edit', async ({ page }) => {
+    await page.getByRole('button', { name: 'Select records' }).click();
+    await page.getByRole('button', { name: 'Select visible' }).click();
+    await page.getByLabel('Add tag').fill('lib-undo-e2e');
+    await page.getByRole('button', { name: 'Apply tags' }).click();
+    await expect(page.getByText('#lib-undo-e2e')).toHaveCount(24);
+    await expect(page.getByRole('button', { name: 'Undo tag change' })).toBeVisible();
+    await page.getByRole('button', { name: 'Undo tag change' }).click();
+    await expect(page.getByText('#lib-undo-e2e')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Undo tag change' })).toHaveCount(0);
+
+    // A second bulk step offers the shortcut again.
+    await page.getByLabel('Add tag').fill('lib-undo-guard');
+    await page.getByRole('button', { name: 'Apply tags' }).click();
+    await expect(page.getByText('#lib-undo-guard')).toHaveCount(24);
+    await expect(page.getByRole('button', { name: 'Undo tag change' })).toBeVisible();
+
+    // Exit selection, make one later edit, then re-enter selection. The bulk
+    // step is no longer the history head, so its Undo must not come back.
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await page.getByRole('heading', { name: 'Entity 0', exact: true }).click();
+    await page.locator('#entity-name').fill('Entity 0 edited');
+    await page.getByRole('button', { name: /save|commit/i }).click();
+    await navClick(page, /library/i);
+    await expect(viewHeading(page, /library/i)).toBeVisible();
+    await page.getByRole('button', { name: 'Select records' }).click();
+    await expect(page.getByText('#lib-undo-guard')).toHaveCount(24);
+    await expect(page.getByRole('button', { name: 'Undo tag change' })).toHaveCount(0);
+  });
 });

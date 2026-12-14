@@ -10,7 +10,7 @@ import {
   planBulkTagChange,
   type BulkTagOperation,
 } from '@/lib/studio/bulk-tagging'
-import { ListChecks } from 'lucide-react'
+import { ListChecks, Undo2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useAnnouncer } from '@/lib/a11y/announcer'
 import { ToggleButtonGroup } from '../ui/shared-primitives'
@@ -68,6 +68,8 @@ export const LibraryBulkActionBar = ({ visibleIds, filteredIds }: LibraryBulkAct
   const setBulkSelectedIds = useStudioStore((s) => s.setBulkSelectedIds)
   const setBulkSelectionActive = useStudioStore((s) => s.setBulkSelectionActive)
   const applyBulkTagChange = useStudioStore((s) => s.applyBulkTagChange)
+  const bulkUndoAvailable = useStudioStore((s) => s.bulkUndoAvailable)
+  const undo = useStudioStore((s) => s.undo)
   const [operation, setOperation] = useState<BulkTagOperation>(BULK_TAG_ADD)
   const [scope, setScope] = useState<BulkScope>('selected')
   const [tagInput, setTagInput] = useState('')
@@ -109,6 +111,11 @@ export const LibraryBulkActionBar = ({ visibleIds, filteredIds }: LibraryBulkAct
     } else {
       announce(libraryT('library.bulk.announce.noChanges'))
     }
+  }
+
+  const onUndo = () => {
+    undo()
+    announce(libraryT('library.bulk.announce.undone'))
   }
 
   return (
@@ -205,13 +212,24 @@ export const LibraryBulkActionBar = ({ visibleIds, filteredIds }: LibraryBulkAct
         <p className="text-label text-ink-soft">
           {libraryT('library.bulk.willAffect', String(affectedCount))}
         </p>
-        <button
-          onClick={onApply}
-          disabled={tag === ''}
-          className="flex min-h-touch items-center gap-1 rounded-md bg-primary px-3 text-label-lg font-semibold text-primary-foreground shadow-sm transition-all hover:opacity-90 press-scale focus-ring disabled:opacity-50"
-        >
-          {libraryT('library.bulk.apply')}
-        </button>
+        <div className="flex items-center gap-2">
+          {bulkUndoAvailable && (
+            <button
+              onClick={onUndo}
+              className="flex min-h-touch items-center gap-1 rounded-md border border-border bg-background px-3 text-label-lg font-semibold text-ink-soft transition-colors hover:border-saffron/40 hover:text-ink focus-ring"
+            >
+              <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
+              {libraryT('library.bulk.undo')}
+            </button>
+          )}
+          <button
+            onClick={onApply}
+            disabled={tag === ''}
+            className="flex min-h-touch items-center gap-1 rounded-md bg-primary px-3 text-label-lg font-semibold text-primary-foreground shadow-sm transition-all hover:opacity-90 press-scale focus-ring disabled:opacity-50"
+          >
+            {libraryT('library.bulk.apply')}
+          </button>
+        </div>
       </div>
     </section>
   )

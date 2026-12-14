@@ -163,6 +163,29 @@ describe('applyBulkTagChange (store action)', () => {
     expect(outcome.changedCount).toBe(0)
     expect(outcome.missingCount).toBe(1)
     expect(useStudioStore.getState().entityHistory.length).toBe(historyAfterNoop)
+    expect(useStudioStore.getState().bulkUndoAvailable).toBe(false)
+  })
+
+  it('offers Library undo only while the bulk step is the latest history entry', () => {
+    const [first] = useStudioStore.getState().entities
+    if (!first) return
+    expect(useStudioStore.getState().bulkUndoAvailable).toBe(false)
+    useStudioStore
+      .getState()
+      .applyBulkTagChange({ ids: [first.id], tag: 'library-undo', operation: BULK_TAG_ADD })
+    expect(useStudioStore.getState().bulkUndoAvailable).toBe(true)
+    // A later edit is a new history step; the Library undo must hide.
+    const changed = useStudioStore.getState().entities.find((e) => e.id === first.id)
+    if (!changed) return
+    useStudioStore.getState().commitEntity({ ...changed, name: 'Edited after bulk' })
+    expect(useStudioStore.getState().bulkUndoAvailable).toBe(false)
+    // A fresh bulk step offers it again; undoing clears it.
+    useStudioStore
+      .getState()
+      .applyBulkTagChange({ ids: [first.id], tag: 'library-undo-2', operation: BULK_TAG_ADD })
+    expect(useStudioStore.getState().bulkUndoAvailable).toBe(true)
+    useStudioStore.getState().undo()
+    expect(useStudioStore.getState().bulkUndoAvailable).toBe(false)
   })
 
   it('re-reads the corpus at commit time so concurrent edits survive (#1342)', () => {

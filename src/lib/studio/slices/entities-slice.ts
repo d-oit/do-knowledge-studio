@@ -188,7 +188,12 @@ export const createEntitiesSlice: StudioSlice<EntitiesSlice> = (set, get) => ({
     // the same record survives (the plan copies the CURRENT entity).
     const plan = planBulkTagChange(get().entities, input.ids, input.tag, input.operation)
     // A no-op plan must not create a history entry (#1342).
-    if (plan.changed.length > 0) get().commitEntities(plan.changed)
+    if (plan.changed.length > 0) {
+      get().commitEntities(plan.changed)
+      // The bar may offer Undo only while this bulk step is the history head;
+      // any later history write clears the flag.
+      set({ bulkUndoAvailable: true })
+    }
     return {
       changedCount: plan.changed.length,
       missingCount: plan.missingIds.length,

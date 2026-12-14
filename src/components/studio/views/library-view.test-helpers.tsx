@@ -55,6 +55,7 @@ vi.mock('lucide-react', () => {
     CheckIcon: Icon,
     Sparkles: Icon,
     ListChecks: Icon,
+    Undo2: Icon,
   }
 })
 
@@ -100,6 +101,7 @@ export const mockToggleBulkSelectedId = vi.fn()
 export const mockSetBulkSelectedIds = vi.fn()
 export const mockClearBulkSelection = vi.fn()
 export const mockApplyBulkTagChange = vi.fn()
+export const mockUndo = vi.fn()
 
 export const mockEntities = [
   {
@@ -144,6 +146,7 @@ export const libraryViewState = {
   filteredEntities: mockEntities as Entity[],
   bulkSelectionActive: false,
   bulkSelectedIds: new Set<string>() as ReadonlySet<string>,
+  bulkUndoAvailable: false,
 }
 
 vi.mock('@/lib/studio/store', () => ({
@@ -176,6 +179,8 @@ vi.mock('@/lib/studio/store', () => ({
       savedSearches: libraryViewState.currentSavedSearches,
       bulkSelectionActive: libraryViewState.bulkSelectionActive,
       bulkSelectedIds: libraryViewState.bulkSelectedIds,
+      bulkUndoAvailable: libraryViewState.bulkUndoAvailable,
+      undo: mockUndo,
       setBulkSelectionActive: mockSetBulkSelectionActive,
       toggleBulkSelectedId: mockToggleBulkSelectedId,
       setBulkSelectedIds: mockSetBulkSelectedIds,
@@ -225,6 +230,7 @@ export const resetLibraryViewMocks = () => {
   libraryViewState.currentSavedSearches = []
   libraryViewState.bulkSelectionActive = false
   libraryViewState.bulkSelectedIds = new Set()
+  libraryViewState.bulkUndoAvailable = false
 }
 
 export const SEMANTIC_DEBOUNCE_PROBE_MS = 400

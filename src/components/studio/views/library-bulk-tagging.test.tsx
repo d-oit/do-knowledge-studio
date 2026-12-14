@@ -6,6 +6,7 @@ import {
   mockApplyBulkTagChange,
   mockClearBulkSelection,
   mockSetBulkSelectedIds,
+  mockUndo,
   mockSetBulkSelectionActive,
   mockStartEdit,
   mockToggleBulkSelectedId,
@@ -107,6 +108,28 @@ describe('LibraryBulkActionBar', () => {
       expect(screen.getByRole('status').textContent).toContain('Added tag "research" to 1 record')
     })
     expect(input.value).toBe('')
+  })
+
+  it('offers a Library undo after a successful apply and calls the store', async () => {
+    mockApplyBulkTagChange.mockImplementation(() => {
+      libraryViewState.bulkUndoAvailable = true
+      return { changedCount: 1, missingCount: 0, skippedCount: 0 }
+    })
+    const view = renderBar()
+    expect(screen.queryByRole('button', { name: 'Undo tag change' })).toBeNull()
+    fireEvent.change(screen.getByLabelText('Add tag'), { target: { value: 'research' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Apply tags' }))
+    // The store sets the flag; the mocked selector does not re-render on its own.
+    view.rerender(
+      <Announcer>
+        <LibraryBulkActionBar {...BAR_PROPS} />
+      </Announcer>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Undo tag change' }))
+    expect(mockUndo).toHaveBeenCalledTimes(1)
+    await waitFor(() => {
+      expect(screen.getByRole('status').textContent).toContain('Undid the last tag change')
+    })
   })
 
   it('applies removals with the removed wording', async () => {
