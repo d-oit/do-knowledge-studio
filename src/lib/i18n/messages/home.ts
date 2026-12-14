@@ -31,6 +31,11 @@ const messages = {
     'The draft will be removed from this device. This cannot be undone.',
   /** Discard confirmation button. */
   'home.drafts.discard.confirm': 'Discard draft',
+  /** Stat-card labels on the dashboard (#1343). */
+  'home.stats.entities': 'Entities',
+  'home.stats.claims': 'Claims',
+  'home.stats.verified': 'Verified',
+  'home.stats.connections': 'Connections',
 } as const
 
 /** Typed `translate` helper bound to the home message scope. */

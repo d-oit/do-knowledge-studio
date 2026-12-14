@@ -10,7 +10,7 @@
  * typing a query never serializes the corpus.
  */
 import type { ViewId, AnyEntityType } from '../types'
-import type { StudioState } from '../store-types'
+import type { ClaimOpenOutcome, StudioState } from '../store-types'
 import type { StudioSlice } from './slice-types'
 
 /** Keys owned by the navigation, controls, and panel slice. */
@@ -53,6 +53,21 @@ export type UiSlice = Pick<
   | 'setMobileDrawerOpen'
   | 'mobilePanelView'
   | 'setMobilePanelView'
+  | 'libraryClaimsMode'
+  | 'claimsListQuery'
+  | 'claimsListStatus'
+  | 'claimsListEntityId'
+  | 'claimsListScrollTop'
+  | 'pendingClaimTarget'
+  | 'openClaimsList'
+  | 'exitClaimsList'
+  | 'returnToClaimsList'
+  | 'openClaimInEditor'
+  | 'setClaimsListQuery'
+  | 'setClaimsListStatus'
+  | 'setClaimsListEntityId'
+  | 'setClaimsListScrollTop'
+  | 'clearPendingClaimTarget'
 >
 
 /** Library-control and panel defaults owned by this slice. */
@@ -86,10 +101,66 @@ const LIBRARY_CONTROL_DEFAULTS = {
 >
 
 /** Builds the navigation, controls, and panel slice of the studio store. */
-export const createUiSlice: StudioSlice<UiSlice> = (set) => ({
+export const createUiSlice: StudioSlice<UiSlice> = (set, get) => ({
   ...LIBRARY_CONTROL_DEFAULTS,
 
-  setView: (v) => set({ currentView: v }),
+  // Claims-list session (#1343). Every `openClaimsList` call seeds a fresh
+  // session from its target; returning from the editor reuses the stored
+  // filters and scroll, which is what makes Back restore the list position.
+  libraryClaimsMode: false,
+  claimsListQuery: '',
+  claimsListStatus: 'all',
+  claimsListEntityId: null,
+  claimsListScrollTop: 0,
+  pendingClaimTarget: null,
+
+  // Generic library entry (sidebar, Home "View all") is entity browsing, so
+  // it ends any active claims-list session; only openClaimsList/return start one.
+  setView: (v) =>
+    set((state) =>
+      v === 'library' && state.libraryClaimsMode
+        ? { currentView: v, libraryClaimsMode: false }
+        : { currentView: v },
+    ),
+
+  openClaimsList: (target) => {
+    const claimId = target?.claimId ?? null
+    // A claim handoff scopes the list to its owner note so the context the
+    // user came from (related claims on the same note) is what Back restores.
+    const ownerFromClaim = claimId
+      ? get().claims.find((claim) => claim.id === claimId)?.entityId ?? null
+      : null
+    set({
+      libraryClaimsMode: true,
+      claimsListQuery: '',
+      claimsListStatus: target?.status ?? 'all',
+      claimsListEntityId: target?.entityId ?? ownerFromClaim,
+      claimsListScrollTop: 0,
+      pendingClaimTarget: claimId,
+      currentView: 'library',
+    })
+  },
+
+  exitClaimsList: () => set({ libraryClaimsMode: false }),
+
+  returnToClaimsList: () => set({ libraryClaimsMode: true, currentView: 'library' }),
+
+  // One-shot claim focus handoff, mirroring `startResumeDraft` (#1340): the
+  // field is written here and consumed once by the editor's claims panel.
+  openClaimInEditor: (claimId): ClaimOpenOutcome => {
+    const claim = get().claims.find((c) => c.id === claimId)
+    if (!claim) return 'missing'
+    if (!get().entities.some((entity) => entity.id === claim.entityId)) return 'orphan'
+    set({ pendingClaimTarget: claimId })
+    get().startEdit(claim.entityId)
+    return 'opened'
+  },
+
+  setClaimsListQuery: (q) => set({ claimsListQuery: q }),
+  setClaimsListStatus: (s) => set({ claimsListStatus: s }),
+  setClaimsListEntityId: (id) => set({ claimsListEntityId: id }),
+  setClaimsListScrollTop: (top) => set({ claimsListScrollTop: top }),
+  clearPendingClaimTarget: () => set({ pendingClaimTarget: null }),
 
   commandOpen: false,
   setCommandOpen: (o) => set({ commandOpen: o }),

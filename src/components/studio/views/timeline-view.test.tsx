@@ -9,6 +9,7 @@ const mockStartEdit = vi.fn()
 const mockSetView = vi.fn()
 const mockStartNew = vi.fn()
 const mockSetTypeFilter = vi.fn()
+const mockOpenClaimsList = vi.fn()
 
 let mockEntities: Entity[] = []
 let mockClaims: Claim[] = []
@@ -22,6 +23,7 @@ vi.mock('@/lib/studio/store', () => ({
       claims: mockClaims,
       startEdit: mockStartEdit,
       setView: mockSetView,
+      openClaimsList: mockOpenClaimsList,
       startNew: mockStartNew,
       typeFilter: mockTypeFilter,
       setTypeFilter: mockSetTypeFilter,
@@ -216,7 +218,7 @@ describe('TimelineView', () => {
     expect(mockStartEdit).toHaveBeenCalledWith('e1')
   })
 
-  it('opens the editor and starts editing the owning entity when a claim row is clicked', () => {
+  it('hands a claim row off through the shared claims navigation (#1343)', () => {
     mockEntities = [
       makeEntity({ id: 'e1', name: 'Alpha Note', createdAt: '2026-09-08T12:00:00' }),
     ]
@@ -225,7 +227,8 @@ describe('TimelineView', () => {
     ]
     render(<TimelineView />)
     fireEvent.click(screen.getByRole('button', { name: 'Open A testable claim in editor' }))
-    expect(mockStartEdit).toHaveBeenCalledWith('e1')
+    expect(mockOpenClaimsList).toHaveBeenCalledWith({ claimId: 'c1' })
+    expect(mockStartEdit).not.toHaveBeenCalled()
   })
 
   it('scopes markers to the active type filter, claims following their entity', () => {

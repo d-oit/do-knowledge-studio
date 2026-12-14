@@ -1,13 +1,15 @@
 import { useCallback, useMemo, useState } from 'react'
-import { Plus, ExternalLink, ShieldCheck, CheckCircle2, AlertTriangle, Circle, Save, Pencil, Trash2, Wand2, X } from 'lucide-react'
+import { Plus, ExternalLink, ShieldCheck, CheckCircle2, AlertTriangle, ArrowLeft, Circle, Save, Pencil, Trash2, Wand2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Claim, VerificationStatus } from '@/lib/studio/types'
 import { useStudioStore } from '@/lib/studio/store'
 import { Overlay } from '@/components/studio/ui/shared-primitives'
 import { extractClaimsFromText, hasExtractableClaims, type ParsedClaimDraft } from '@/lib/studio/claim-parser'
 import { translate } from '@/lib/i18n/messages/claims'
+import { translate as libraryT } from '@/lib/i18n/messages/library'
 import { translate as announceT } from '@/lib/i18n/messages/announce'
 import { useAnnouncer } from '@/lib/a11y/announcer'
+import { useClaimFocusReveal } from './use-claim-focus-reveal'
 
 /** Colored badge indicating a claim&apos;s verification status. */
 export function VerificationBadge({ status }: { status: VerificationStatus }) {
@@ -48,22 +50,30 @@ const draftKey = (statement: string, source: string | undefined): string =>
 /** A single claim row with verification, confidence, and edit/delete actions. */
 const ClaimRow = ({
   claim,
+  revealed,
   onEdit,
   onDelete,
 }: {
   claim: Claim
+  /** Whether this row is the target the user just navigated to (#1343). */
+  revealed: boolean
   onEdit: (claim: Claim) => void
   onDelete: (id: string) => void
 }) => (
   <li
     key={claim.id}
+    data-claim-id={claim.id}
+    tabIndex={-1}
     className="rounded-md border border-border bg-background p-3 shadow-soft"
-    style={{ borderLeft: '3px solid var(--saffron)' }}
+    style={{
+      borderLeft: '3px solid var(--saffron)',
+      outline: revealed ? '2px solid var(--saffron)' : undefined,
+      outlineOffset: revealed ? '2px' : undefined,
+    }}
   >
     <p className="font-serif text-body italic leading-relaxed text-ink">
       &ldquo;{claim.statement}&rdquo;
     </p>
-
     <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
       <VerificationBadge status={claim.verification} />
       <div className="flex items-center gap-1.5">
@@ -149,6 +159,10 @@ export const ClaimsPanel = ({
 
   const entities = useStudioStore((state) => state.entities)
   const announce = useAnnouncer()
+  // Focus handoff + Back affordance (#1343); see the hook for the consume-once
+  // contract.
+  const { claimListRef, revealedClaimId, showBackToList, backToList } =
+    useClaimFocusReveal(claims)
 
   const resetForm = () => {
     setStatement('')
@@ -265,6 +279,16 @@ export const ClaimsPanel = ({
       aria-label={translate('claims.title')}
       className="mt-6 rounded-lg border border-border bg-surface-sunken/40 p-4"
     >
+      {showBackToList && (
+        <button
+          type="button"
+          onClick={backToList}
+          className="mb-3 flex min-h-touch items-center gap-1.5 rounded-md border border-border bg-background px-3 text-label font-medium text-ink-soft transition-colors hover:border-saffron/40 hover:text-ink focus-ring"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          {libraryT('library.claims.backToList')}
+        </button>
+      )}
       <div className="mb-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <ShieldCheck className="h-4 w-4 text-saffron" />
@@ -303,9 +327,15 @@ export const ClaimsPanel = ({
         </p>
       )}
 
-      <ul className="space-y-3">
+      <ul className="space-y-3" ref={claimListRef}>
         {claims.map((c) => (
-          <ClaimRow key={c.id} claim={c} onEdit={startEdit} onDelete={handleDelete} />
+          <ClaimRow
+            key={c.id}
+            claim={c}
+            revealed={revealedClaimId === c.id}
+            onEdit={startEdit}
+            onDelete={handleDelete}
+          />
         ))}
       </ul>
 

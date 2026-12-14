@@ -6,7 +6,14 @@
  * cycle back into `store.ts` would leave the slice module's bindings in the
  * temporal dead zone whenever the slice is the entry module.
  */
-import type { Claim, Entity, ViewId, ChatMessage, AnyEntityType } from './types'
+import type {
+  AnyEntityType,
+  ChatMessage,
+  Claim,
+  Entity,
+  VerificationStatus,
+  ViewId,
+} from './types'
 import type { ClaimReviewOutcome } from './claim-review'
 import type { CustomFieldKind, CustomTypeDef, CustomTypeTone } from './custom-types'
 import type { SynthesisProposal } from '@/lib/synthesis/types'
@@ -31,6 +38,22 @@ export interface ImportOptions {
   /** Saved collections restored from a backup; omitted imports keep the current list. */
   savedSearches?: SavedSearch[]
 }
+
+/** Verification-state filter of the library claims list (#1343). */
+export type ClaimStatusFilter = VerificationStatus | 'all'
+
+/** Handoff that seeds the claims list when it opens (#1343). */
+export interface ClaimsListTarget {
+  /** Verification state the list starts filtered to. */
+  status?: ClaimStatusFilter
+  /** Owner note the list starts scoped to. */
+  entityId?: string
+  /** Claim to land on: scopes the list to its owner and focus-hands it off. */
+  claimId?: string
+}
+
+/** Outcome of {@link StudioState.openClaimInEditor}. */
+export type ClaimOpenOutcome = 'opened' | 'missing' | 'orphan'
 
 /** Full shape of the Zustand store state and actions. */
 export interface StudioState {
@@ -156,6 +179,38 @@ export interface StudioState {
   toggleBulkSelectedId: (id: string) => void
   setBulkSelectedIds: (ids: Iterable<string>) => void
   clearBulkSelection: () => void
+
+  // Claims-list navigation (#1343). Session state: none of it is persisted,
+  // so a reload always starts on entity browsing.
+  /** Whether the library renders the filterable claims list instead of entities. */
+  libraryClaimsMode: boolean
+  /** Statement-text filter of the claims list. */
+  claimsListQuery: string
+  /** Verification-state filter of the claims list. */
+  claimsListStatus: ClaimStatusFilter
+  /** Owner note the claims list is scoped to, or null for every claim. */
+  claimsListEntityId: string | null
+  /** Saved list scroll position, restored when the list remounts (Back). */
+  claimsListScrollTop: number
+  /** One-shot claim focus handoff consumed by the editor's claims panel. */
+  pendingClaimTarget: string | null
+  /** Opens the library on the claims list, seeded by the optional target. */
+  openClaimsList: (target?: ClaimsListTarget) => void
+  /** Leaves the claims list back to entity browsing. */
+  exitClaimsList: () => void
+  /** Returns to the claims list with its filters and scroll intact (Back). */
+  returnToClaimsList: () => void
+  /**
+   * Opens a claim's owning note in the editor and focus-hands the claim off
+   * via {@link StudioState.pendingClaimTarget}. Never mutates state when the
+   * claim or its owner no longer exists.
+   */
+  openClaimInEditor: (claimId: string) => ClaimOpenOutcome
+  setClaimsListQuery: (q: string) => void
+  setClaimsListStatus: (s: ClaimStatusFilter) => void
+  setClaimsListEntityId: (id: string | null) => void
+  setClaimsListScrollTop: (top: number) => void
+  clearPendingClaimTarget: () => void
 
   // Chat
   chat: ChatMessage[]

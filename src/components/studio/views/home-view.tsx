@@ -126,6 +126,7 @@ const CompactStat = ({
 /** Home dashboard showing recent work, stats, type breakdown, and tips. */
 export const HomeView = () => {
   const setView = useStudioStore((s) => s.setView)
+  const openClaimsList = useStudioStore((s) => s.openClaimsList)
   const startNew = useStudioStore((s) => s.startNew)
   const startEdit = useStudioStore((s) => s.startEdit)
   const openDailyNote = useStudioStore((s) => s.openDailyNote)
@@ -248,25 +249,25 @@ export const HomeView = () => {
       {/* 3. Compact stats row */}
       <section className="mb-8 flex flex-wrap gap-6 rounded-lg border border-border bg-card px-5 py-4">
         <CompactStat
-          label="Entities"
+          label={homeT('home.stats.entities')}
           value={stats.total}
           icon={FileText}
           onClick={() => setView('library')}
         />
         <CompactStat
-          label="Claims"
+          label={homeT('home.stats.claims')}
           value={stats.claims}
           icon={Quote}
-          onClick={() => setView('library')}
+          onClick={() => { openClaimsList() }}
         />
         <CompactStat
-          label="Verified"
+          label={homeT('home.stats.verified')}
           value={stats.verified}
           icon={CheckCircle2}
-          onClick={() => setView('library')}
+          onClick={() => { openClaimsList({ status: 'verified' }) }}
         />
         <CompactStat
-          label="Connections"
+          label={homeT('home.stats.connections')}
           value={totalConnections}
           icon={TrendingUp}
           onClick={() => setView('graph')}

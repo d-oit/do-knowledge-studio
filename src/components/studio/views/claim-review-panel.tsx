@@ -14,13 +14,13 @@ const ReviewRow = ({
   statement,
   verification,
   entityName,
-  onOpenEntity,
+  onOpenClaim,
   onReview,
 }: {
   statement: string
   verification: Parameters<typeof VerificationBadge>[0]['status']
   entityName: string
-  onOpenEntity: () => void
+  onOpenClaim: () => void
   onReview: (outcome: ClaimReviewOutcome) => void
 }) => (
   <li className="border-t border-border px-4 py-3 first:border-t-0">
@@ -28,7 +28,7 @@ const ReviewRow = ({
     <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
       <VerificationBadge status={verification} />
       <button
-        onClick={onOpenEntity}
+        onClick={onOpenClaim}
         className="min-h-touch text-caption font-medium text-saffron-deep underline-offset-2 hover:underline focus-ring"
       >
         {entityName}
@@ -60,7 +60,7 @@ export const ClaimReviewPanel = () => {
   const claims = useStudioStore((s) => s.claims)
   const entities = useStudioStore((s) => s.entities)
   const recordClaimReview = useStudioStore((s) => s.recordClaimReview)
-  const startEdit = useStudioStore((s) => s.startEdit)
+  const openClaimsList = useStudioStore((s) => s.openClaimsList)
   const [expanded, setExpanded] = useState(false)
 
   const due = useMemo(() => buildReviewQueue(claims), [claims])
@@ -103,7 +103,9 @@ export const ClaimReviewPanel = () => {
             statement={claim.statement}
             verification={claim.verification}
             entityName={entityNames.get(claim.entityId) ?? 'Unknown entity'}
-            onOpenEntity={() => { startEdit(claim.entityId) }}
+            // Hand off the exact claim (#1343): the claims list opens on it
+            // and lands on the claim inside its owning note.
+            onOpenClaim={() => { openClaimsList({ claimId: claim.id }) }}
             onReview={(outcome) => { recordClaimReview(claim.id, outcome) }}
           />
         ))}

@@ -60,6 +60,14 @@ const seedPatch = () => {
     ...seed,
     selectedEntityId: null,
     editingEntityId: null,
+    // Claims-list session chrome (#1343): a reset starts entity browsing,
+    // never a leftover claims session or focus target.
+    libraryClaimsMode: false,
+    claimsListQuery: '',
+    claimsListStatus: 'all' as const,
+    claimsListEntityId: null,
+    claimsListScrollTop: 0,
+    pendingClaimTarget: null,
     entityHistory: [
       snapshotCorpus(seed.entities, seed.claims, { graph: seed.graph, mindMap: seed.mindMap, links: seed.links }),
     ],

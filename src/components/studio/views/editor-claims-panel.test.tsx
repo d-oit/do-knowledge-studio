@@ -14,9 +14,26 @@ const storeState = vi.hoisted(() => ({
   entities: [] as Array<{ id: string; content: string }>,
 }))
 
+const handoffClear = vi.hoisted(() => vi.fn())
+const handoffReturn = vi.hoisted(() => vi.fn())
+
+/** Claims-list handoff fields read by the panel (#1343); mutable per test. */
+const handoffState = vi.hoisted(() => ({
+  pendingClaimTarget: null as string | null,
+  allClaims: [] as Array<{ id: string }>,
+  libraryClaimsMode: false,
+}))
+
 vi.mock('@/lib/studio/store', () => ({
-  useStudioStore: (selector: (s: { entities: typeof storeState.entities }) => unknown) =>
-    selector({ entities: storeState.entities }),
+  useStudioStore: (selector: (s: Record<string, unknown>) => unknown) =>
+    selector({
+      entities: storeState.entities,
+      pendingClaimTarget: handoffState.pendingClaimTarget,
+      claims: handoffState.allClaims,
+      libraryClaimsMode: handoffState.libraryClaimsMode,
+      clearPendingClaimTarget: handoffClear,
+      returnToClaimsList: handoffReturn,
+    }),
 }))
 
 // Keep the real parser; make the visibility gate content-presence based so the
@@ -35,6 +52,7 @@ vi.mock('lucide-react', () => {
   )
   return {
     Plus: I,
+    ArrowLeft: I,
     ExternalLink: I,
     ShieldCheck: I,
     CheckCircle2: I,
@@ -84,6 +102,9 @@ describe('ClaimsPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     storeState.entities = []
+    handoffState.pendingClaimTarget = null
+    handoffState.allClaims = []
+    handoffState.libraryClaimsMode = false
   })
 
   it('renders claims heading', () => {
@@ -478,5 +499,69 @@ describe('ClaimsPanel', () => {
     expect(sonnerMocks.info).toHaveBeenCalledWith('No extractable assertions found in this note.')
     expect(screen.queryByRole('button', { name: /Add 1 claim/ })).toBeNull()
     expect(mockAddClaim).not.toHaveBeenCalled()
+  })
+})
+describe('ClaimsPanel focus handoff (#1343)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    handoffState.pendingClaimTarget = null
+    handoffState.allClaims = []
+    handoffState.libraryClaimsMode = false
+  })
+
+  const renderPanel = () =>
+    render(
+      <ClaimsPanel
+        claims={[baseClaim]}
+        editingEntityId="ent-1"
+        addClaim={mockAddClaim}
+        updateClaim={mockUpdateClaim}
+        deleteClaim={mockDeleteClaim}
+      />,
+    )
+
+  it('reveals and focuses the targeted claim row, consuming the target once', () => {
+    handoffState.pendingClaimTarget = 'claim-1'
+    const first = renderPanel()
+
+    expect(handoffClear).toHaveBeenCalledTimes(1)
+    expect(document.activeElement?.getAttribute('data-claim-id')).toBe('claim-1')
+
+    first.unmount()
+    // The panel's clear left the store holding null (#1340 pattern): a later
+    // mount of any claims panel must not double-focus.
+    handoffState.pendingClaimTarget = null
+    renderPanel()
+    expect(handoffClear).toHaveBeenCalledTimes(1)
+    expect(document.activeElement?.getAttribute('data-claim-id')).toBeNull()
+  })
+
+  it('leaves a target that belongs to another note for that note to consume', () => {
+    handoffState.pendingClaimTarget = 'elsewhere'
+    handoffState.allClaims = [{ id: 'elsewhere' }]
+
+    renderPanel()
+
+    expect(handoffClear).not.toHaveBeenCalled()
+    expect(document.activeElement?.getAttribute('data-claim-id')).toBeNull()
+  })
+
+  it('clears a dead target that no claim will ever serve', () => {
+    handoffState.pendingClaimTarget = 'deleted-claim'
+    handoffState.allClaims = []
+
+    renderPanel()
+
+    expect(handoffClear).toHaveBeenCalledTimes(1)
+  })
+
+  it('offers Back to the claims list only while claims mode is active', () => {
+    renderPanel()
+    expect(screen.queryByRole('button', { name: 'Back to claims list' })).toBeNull()
+
+    handoffState.libraryClaimsMode = true
+    renderPanel()
+    fireEvent.click(screen.getByRole('button', { name: 'Back to claims list' }))
+    expect(handoffReturn).toHaveBeenCalledOnce()
   })
 })

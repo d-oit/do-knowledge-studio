@@ -16,7 +16,6 @@ import {
   FileText,
   LayoutGrid,
   List as ListIcon,
-  ArrowUpDown,
   Plus,
   Search,
   X,
@@ -26,6 +25,8 @@ import { EntityGrid, EntityTable } from './library-entities'
 import { EntityPropertyTable } from './library-property-table'
 import { LibraryAdvancedFilters } from './library-advanced-filters'
 import { LibraryBulkActionBar, LibrarySelectionToggle } from './library-bulk-tagging'
+import { LibraryClaimsList } from './library-claims-list'
+import { LibraryFooter } from './library-footer'
 import { LibrarySortControls, type SearchSortField } from './library-sort-controls'
 import { TypeFilterButtons } from './type-filter-buttons'
 import { translate as libraryT } from '@/lib/i18n/messages/library'
@@ -35,10 +36,6 @@ import { SavedCollectionsStrip } from './library-saved-collections'
 
 /** Initial number of entities rendered before the "Show all" expansion (large-list cap). */
 const LIBRARY_INITIAL_LIMIT = 24
-/** Label for the button that expands the entity list beyond the initial cap. */
-const showAllLabel = (total: number): string => `Show all ${total} entities`
-/** Label for the button that collapses the expanded entity list. */
-const SHOW_FEWER_LABEL = 'Show fewer'
 /** Shared empty signal map so the lexical path passes a stable reference. */
 const NO_MATCH_SIGNALS: MatchSignals = new Map()
 
@@ -76,44 +73,6 @@ const LibraryEmptyState = ({
   )
 }
 
-/** Result count + Show-all toggle row under the library grid/table. */
-const LibraryFooter = ({
-  isCapped,
-  visibleCount,
-  totalCount,
-  showAll,
-  onToggleShowAll,
-}: {
-  isCapped: boolean
-  visibleCount: number
-  totalCount: number
-  showAll: boolean
-  onToggleShowAll: () => void
-}) => (
-  <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-    <div className="flex items-center gap-2 text-label text-ink-faint">
-      <ArrowUpDown className="h-3 w-3" />
-      {isCapped
-        ? `Showing ${visibleCount} of ${totalCount} entities`
-        : `Showing ${visibleCount} ${visibleCount === 1 ? 'entity' : 'entities'}`}
-    </div>
-    <div className="sr-only" role="status" aria-live="polite">
-      {isCapped
-        ? `Showing ${visibleCount} of ${totalCount} entities`
-        : `Showing ${visibleCount} ${visibleCount === 1 ? 'entity' : 'entities'}`}
-    </div>
-    {isCapped && (
-      <button
-        onClick={onToggleShowAll}
-        className="flex min-h-touch items-center gap-1 rounded-md border border-border bg-background px-3 text-label-lg font-medium text-ink-soft transition-colors hover:border-saffron/40 hover:text-ink focus-ring"
-        aria-expanded={showAll}
-      >
-        {showAll ? SHOW_FEWER_LABEL : showAllLabel(totalCount)}
-      </button>
-    )}
-  </div>
-)
-
 /** Entity library view with grid/list layout, search, type filters, and sort controls. */
 export const LibraryView = () => {
   const allEntities = useStudioStore((s) => s.entities)
@@ -138,6 +97,7 @@ export const LibraryView = () => {
   const startNew = useStudioStore((s) => s.startNew)
   const searchQuery = useStudioStore((s) => s.searchQuery)
   const setSearchQuery = useStudioStore((s) => s.setSearchQuery)
+  const libraryClaimsMode = useStudioStore((s) => s.libraryClaimsMode)
   const semanticMode = useStudioStore((s) => s.semanticSearchEnabled)
   const setSemanticMode = useStudioStore((s) => s.setSemanticSearchEnabled)
   // Bulk selection (#1342): the selected ids live in the store, independent
@@ -156,8 +116,7 @@ export const LibraryView = () => {
     allEntities,
     claims,
     typeFilter,
-  )
-
+)
   const semanticQuery = searchQuery.trim()
 
   // A fresh search starts from the relevance default; the browse sort is left
@@ -284,6 +243,22 @@ export const LibraryView = () => {
     selecting: bulkSelectionActive,
     selectedIds: bulkSelectedIds,
     onToggleSelect: toggleBulkSelectedId,
+  }
+
+  // Claims-list session (#1343): the list replaces entity browsing wholesale
+  // (entity search/filters do not apply to claims); exiting restores the grid.
+  // All hooks above are unconditional, so this early return stays hook-safe.
+  if (libraryClaimsMode) {
+    return (
+      <div className={cn(VIEW_CONTAINER_CLASS, 'max-w-5xl')}>
+        <ViewHeader
+          icon={LayoutGrid}
+          title={navT('nav.library.title')}
+          subtitle={libraryT('library.subtitle')}
+        />
+        <LibraryClaimsList />
+      </div>
+    )
   }
 
   return (
