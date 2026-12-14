@@ -55,6 +55,12 @@ let latestEnvelope: StorageValue<unknown> | null = null
  * Reset when a write succeeds, which can only happen with a key installed.
  */
 let lockedWriteWarned = false
+/**
+ * Log the unlock-window write refusal once per unlock, not once per keystroke.
+ * Kept separate from `lockedWriteWarned` so a refused unlock-window write does
+ * not silence the next genuine locked-workspace warning.
+ */
+let unlockWriteWarned = false
 
 let cachedRaw: string | null = null
 let hasCachedEnvelope = false
@@ -70,6 +76,7 @@ export const setLegacyPreferred = (preferred: boolean): void => {
 /** Clears the locked-write warning latch so the next lock warns once again. */
 export const resetLockedWriteWarning = (): void => {
   lockedWriteWarned = false
+  unlockWriteWarned = false
 }
 
 /** Read the legacy Zustand envelope verbatim. */
@@ -143,6 +150,7 @@ const writeThroughIndexedDb = async (
     removeLegacyAfterVerifiedWrite()
     cacheRawEnvelope(value, isAtRestEnvelope(record) ? JSON.stringify(record) : legacyRaw)
     lockedWriteWarned = false
+    unlockWriteWarned = false
     setStatus('indexeddb')
     return { ok: true, verified: true, error: null }
   } catch (error) {
@@ -178,8 +186,6 @@ type WriteLaunch =
  * The IndexedDB path is inherently async and returns its promise.
  */
 const launchCanonicalWrite = (value: StorageValue<unknown>): WriteLaunch => {
-  latestEnvelope = value
-
   if (isSyncBlocked()) {
     log.warn(
       'Studio is not saving: your stored library could not be loaded, so the ' +
@@ -215,10 +221,12 @@ const launchCanonicalWrite = (value: StorageValue<unknown>): WriteLaunch => {
   // An unlock has installed its key but has not rehydrated the corpus yet;
   // the live store still holds the locked (empty) workspace, and persisting
   // it now would encrypt that emptiness over the real encrypted library.
+  // A refused write must not become `latestEnvelope`: the retry entry point
+  // would otherwise re-offer that stale emptiness after the unlock settles.
   if (encrypted && isAtRestUnlockInFlight()) {
-    if (!lockedWriteWarned) {
+    if (!unlockWriteWarned) {
       log.warn('Studio is not saving: the encrypted library is still being reloaded after unlock')
-      lockedWriteWarned = true
+      unlockWriteWarned = true
     }
     setStatus('locked', 'the encrypted library is still being reloaded')
     return {
@@ -230,6 +238,8 @@ const launchCanonicalWrite = (value: StorageValue<unknown>): WriteLaunch => {
       },
     }
   }
+
+  latestEnvelope = value
 
   const legacy = encrypted ? null : legacyStorage()
   const legacyRaw = JSON.stringify(value)
@@ -446,6 +456,7 @@ export const resetCanonicalWriteRoutingForTests = (): void => {
   preferLegacy = false
   latestEnvelope = null
   lockedWriteWarned = false
+  unlockWriteWarned = false
   inFlightWrites = 0
   writeQueue = Promise.resolve(UNWRITTEN_RESULT)
   cachedRaw = null

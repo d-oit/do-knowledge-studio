@@ -19,6 +19,7 @@ carried no longer exist.
 | 1 | Independent audit of the ADR 048 module family vs ADR claims | Done | 36 claims verified; 0 Critical/High, 2 Medium, 3 Low, 3 Info |
 | 2 | Remediate and disposition findings | Done | F1/F4/F5 fixed with LESSON-041 fail-first tests; F2/F3/F6/F7/F8 fixed or dispositioned (see plan) |
 | 3 | Plan 214 wave-11 sign-off | Done | Security-review sign-off recorded; ADR 048 field-verified pending the user's real-corpus field run |
+| 4 | Mandatory post-CI code review + remediation | Done | P1 (untested F4 unlock wiring — mutation-verified) and both P2s fixed with fail-first tests; P3 hardening applied |
 
 See [Plan 252](252-wave11-security-review-2026-12-13.md).
 

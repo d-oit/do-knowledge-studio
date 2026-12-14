@@ -29,6 +29,7 @@ import { clearPlaintextSideSurfaces } from './at-rest-migration'
 import { encryptStoredRevisions } from './at-rest-revisions'
 import { isEncryptedRevisionRecord } from './revision-storage'
 import { clearWorkspaceFromMemory } from './at-rest-memory'
+import { setStatus } from './canonical-storage-status'
 
 /** Outcome of an enable/disable/unlock attempt. */
 export type WorkspaceEncryptionResult = { ok: true } | { ok: false; error: string }
@@ -98,6 +99,9 @@ const unlockWorkspaceCore = async (
     } catch (error) {
       lockAtRestSession()
       clearWorkspaceFromMemory()
+      // The refusal reason above ("still being reloaded") is stale once the
+      // unlock has failed and re-locked; report the true state instead.
+      setStatus('locked', 'the encrypted workspace is locked')
       return {
         ok: false,
         error:

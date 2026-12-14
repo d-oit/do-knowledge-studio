@@ -49,6 +49,7 @@ import {
   isAtRestMigrationActive,
   lockAtRestSession,
   setAtRestEncryptionEnabled,
+  setAtRestUnlockInFlight,
   withAtRestMigrationLock,
   writeAtRestSalt,
 } from './at-rest-session'
@@ -132,6 +133,7 @@ const finishInterruptedSetup = async (
   }
 
   try {
+    setAtRestUnlockInFlight(true)
     installAtRestSessionKey(key, salt)
     const revisions = await encryptStoredRevisions()
     if (!revisions.ok) throw new Error(revisions.error)
@@ -140,6 +142,8 @@ const finishInterruptedSetup = async (
       throw new Error('the browser refused to store the encryption settings')
     }
     const expectedEntities = countPersistedEntities(outcome.value)
+    // Same suppression window as the unlock path: between key install and
+    // verified rehydration the live store may still hold stale state.
     await useStudioStore.persist.rehydrate()
     if (useStudioStore.getState().entities.length !== expectedEntities) {
       throw new Error('the encrypted library could not be reloaded; reload and retry the passphrase')
@@ -155,6 +159,8 @@ const finishInterruptedSetup = async (
           ? `The encrypted library is not ready: ${error.message}`
           : 'The encrypted library is not ready. Retry with the same passphrase.',
     }
+  } finally {
+    setAtRestUnlockInFlight(false)
   }
 }
 
@@ -363,9 +369,11 @@ export const disableWorkspaceEncryption = async (): Promise<WorkspaceEncryptionR
     }
   }
 
+  // Set when verified revisions could not be re-encrypted after a failed
+  // disable: the flag stays on and the corpus is ciphertext, but some
+  // revision history sits in plaintext in IndexedDB until a repair.
+  let revisionExposure: string | null = null
   try {
-    // Verify every revision decrypts BEFORE any plaintext write: a failed
-    // disable must never leave readable corpus bytes flagged as encrypted.
     // Verify every revision decrypts BEFORE any plaintext write: a failed
     // disable must never leave readable corpus bytes flagged as encrypted.
     const revisions = await decryptStoredRevisions()
@@ -382,6 +390,10 @@ export const disableWorkspaceEncryption = async (): Promise<WorkspaceEncryptionR
         log.error('Revision history could not be re-encrypted after a failed disable', {
           error: reencrypted.error,
         })
+        revisionExposure =
+          'Encryption stays on, but some revision history could not be re-encrypted. ' +
+          'Unlock again to repair it before disabling.'
+        setLastWorkspaceEncryptionError(revisionExposure)
       }
     } catch (restoreError) {
       log.error('The encrypted library could not be rewritten after a failed disable', {
@@ -390,7 +402,9 @@ export const disableWorkspaceEncryption = async (): Promise<WorkspaceEncryptionR
     }
     return {
       ok: false,
-      error: error instanceof Error ? error.message : 'Encryption was left on.',
+      error:
+        revisionExposure ??
+        (error instanceof Error ? error.message : 'Encryption was left on.'),
     }
   }
 
@@ -399,7 +413,15 @@ export const disableWorkspaceEncryption = async (): Promise<WorkspaceEncryptionR
     try {
       await canonicalStudioStorage.setItem(STUDIO_STORAGE_KEY, value)
       const reencrypted = await encryptStoredRevisions()
-      if (!reencrypted.ok) throw new Error(reencrypted.error)
+      if (!reencrypted.ok) {
+        log.error('Revision history could not be restored after a failed disable', {
+          error: reencrypted.error,
+        })
+        revisionExposure =
+          'Encryption stays on, but some revision history could not be re-encrypted. ' +
+          'Unlock again to repair it before disabling.'
+        setLastWorkspaceEncryptionError(revisionExposure)
+      }
     } catch (restoreError) {
       log.error('The encrypted library could not be restored after a failed disable', {
         error: restoreError,
@@ -408,7 +430,7 @@ export const disableWorkspaceEncryption = async (): Promise<WorkspaceEncryptionR
     lockAtRestSession()
     return {
       ok: false,
-      error: 'The browser refused to store the encryption settings.',
+      error: revisionExposure ?? 'The browser refused to store the encryption settings.',
     }
   }
 
