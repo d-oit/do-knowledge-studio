@@ -1,19 +1,42 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { RefObject } from 'react'
-import { useVirtualizer } from '@tanstack/react-virtual'
+import { useCallback, useMemo, useRef } from 'react'
 import type { VirtualItem } from '@tanstack/react-virtual'
 import { Clock } from 'lucide-react'
+import { Checkbox } from '@/components/ui/checkbox'
 import type { Entity } from '@/lib/studio/types'
 import { getEntityTypeMeta } from '@/lib/studio/entity-types'
 import { EntityIcon } from '../entity-type-icon'
 import { cn } from '@/lib/utils'
 import { useReducedMotion } from '@/lib/studio/use-reduced-motion'
-import { readBreakpointPx } from '@/lib/studio/breakpoints'
 import type { RankSignal } from '@/lib/search/fusion'
 import { matchSignalLabel } from './library-semantic-search'
+import { translate as libraryT } from '@/lib/i18n/messages/library'
+import {
+  SCROLL_CONTAINER_CLASS,
+  TABLE_ROW_ESTIMATE_PX,
+  GRID_ROW_ESTIMATE_PX,
+  chunkBy,
+  shouldVirtualize,
+  useColumnCount,
+  useEntityListVirtualizer,
+  useMeasurableHeight,
+} from './library-virtualization'
 
 /** Retriever signals per entity id, shown as a text badge on each hybrid hit. */
 export type MatchSignals = ReadonlyMap<string, readonly RankSignal[]>
+
+/**
+ * Selection-mode plumbing passed down to rows (#1342). The selected set is
+ * owned by the store, so a virtualized scroll, layout switch, or re-sort
+ * cannot lose it: rows only read it and request toggles.
+ */
+export interface RowSelectionProps {
+  /** Whether rows render as selectable instead of opening the editor. */
+  selecting: boolean
+  /** Currently selected entity ids. */
+  selectedIds: ReadonlySet<string>
+  /** Toggles one entity in the selection. */
+  onToggleSelect: (id: string) => void
+}
 
 /** Text badge naming the retrievers that ranked a hybrid result. */
 export const MatchSignalBadge = ({ signals }: { signals: readonly RankSignal[] }) => {
@@ -32,111 +55,10 @@ const dateFormatter = new Intl.DateTimeFormat(undefined, { month: 'short', day: 
 /** Formats an ISO timestamp as a short date (e.g. "Jun 15"). */
 export const formatDate = (iso: string): string => dateFormatter.format(new Date(iso))
 
-/** Above this entity count the list/grid switches to windowed rendering (plans/122). */
-const VIRTUALIZE_THRESHOLD = 64
-/** Estimated table row height (px) before measurement. */
-export const TABLE_ROW_ESTIMATE_PX = 56
-/** Estimated grid row height (px) before measurement. */
-const GRID_ROW_ESTIMATE_PX = 150
-/** Rows rendered above and below the visible window. */
-const VIRTUAL_OVERSCAN = 8
 /** Entry motion timings for eager entity cards. */
 const GRID_CARD_ANIMATION_DURATION_MS = 250
 const GRID_CARD_STAGGER_DELAY_MS = 30
 const GRID_CARD_MAX_STAGGER_DELAY_MS = 300
-
-/**
- * Whether to use windowed rendering. Requires a measurable container (real
- * browser layout) and a list large enough to justify it — jsdom tests stay on
- * the eager path since clientHeight is always 0 there.
- */
-export const shouldVirtualize = (hasMeasurableHeight: boolean, count: number): boolean =>
-  hasMeasurableHeight && count > VIRTUALIZE_THRESHOLD
-
-/** Tracks whether the scroll container reports a real (non-zero) height. */
-export const useMeasurableHeight = (ref: RefObject<HTMLElement | null>): boolean => {
-  const [hasHeight, setHasHeight] = useState(false)
-  useLayoutEffect(() => {
-    const el = ref.current
-    let observer: ResizeObserver | null = null
-    if (el) {
-      const update = () => { setHasHeight(el.clientHeight > 0) }
-      update()
-      if (typeof ResizeObserver !== 'undefined') {
-        observer = new ResizeObserver(update)
-        observer.observe(el)
-      }
-    }
-    return () => {
-      observer?.disconnect()
-    }
-  }, [ref])
-  return hasHeight
-}
-
-
-/** Tracks the responsive grid column count (1 / 2 / 3) matching the CSS breakpoints. */
-const useColumnCount = (): number => {
-  const [columns, setColumns] = useState(1)
-  useLayoutEffect(() => {
-    // jsdom has no matchMedia — tests stay on the single-column eager path.
-    let mqTwo: MediaQueryList | null = null
-    let mqThree: MediaQueryList | null = null
-    const update = () => {
-      if (mqThree && mqTwo) setColumns(mqThree.matches ? 3 : mqTwo.matches ? 2 : 1)
-    }
-    if (typeof window.matchMedia === 'function') {
-      const smPx = readBreakpointPx('--breakpoint-sm')
-      const lgPx = readBreakpointPx('--breakpoint-lg')
-      if (smPx !== null && lgPx !== null) {
-        mqTwo = window.matchMedia(`(min-width: ${smPx}px)`)
-        mqThree = window.matchMedia(`(min-width: ${lgPx}px)`)
-        update()
-        mqTwo.addEventListener('change', update)
-        mqThree.addEventListener('change', update)
-      }
-    }
-    return () => {
-      mqTwo?.removeEventListener('change', update)
-      mqThree?.removeEventListener('change', update)
-    }
-  }, [])
-  return columns
-}
-
-/**
- * Windowed row state for a list/grid container.
- *
- * Isolates the @tanstack/react-virtual call so React Compiler skips only this
- * hook (the virtualizer returns un-memoizable functions by design) and the
- * calling components stay compiler-friendly.
- */
-export const useEntityListVirtualizer = (count: number, getScrollElement: () => HTMLDivElement | null, estimateSize: () => number) => {
-  // tanstack/react-virtual returns un-memoizable functions by design, so React
-  // Compiler skips this hook; isolating the call here keeps the consuming
-  // components compiler-friendly (see plans/123).
-  'use no memo'
-  /* eslint-disable react-hooks/incompatible-library */
-  return useVirtualizer({
-    count,
-    getScrollElement,
-    estimateSize,
-    overscan: VIRTUAL_OVERSCAN,
-  })
-  /* eslint-enable react-hooks/incompatible-library */
-}
-
-/** Splits items into fixed-size chunks (grid rows for virtualization). */
-const chunkBy = <T,>(items: T[], size: number): T[][] => {
-  const chunks: T[][] = []
-  for (let i = 0; i < items.length; i += size) {
-    chunks.push(items.slice(i, i + size))
-  }
-  return chunks
-}
-
-/** Scroll container shared by grid and list when windowed rendering is active. */
-export const SCROLL_CONTAINER_CLASS = 'max-h-[65vh] overflow-auto'
 
 
 /** Single entity card with an optional CSS entrance animation. */
@@ -146,38 +68,49 @@ const GridCard = ({
   index,
   animate,
   matchSignals,
+  selection,
 }: {
   entity: Entity
   startEdit: (id: string) => void
   index: number
   animate: boolean
   matchSignals?: MatchSignals
+  selection?: RowSelectionProps
 }) => {
   const meta = getEntityTypeMeta(entity.type)
   const signals = matchSignals?.get(entity.id)
-  return (
-    <button
-      onClick={() => { startEdit(entity.id) }}
-      style={
-        animate
-          ? {
-              animationDuration: `${GRID_CARD_ANIMATION_DURATION_MS}ms`,
-              animationDelay: `${Math.min(
-                index * GRID_CARD_STAGGER_DELAY_MS,
-                GRID_CARD_MAX_STAGGER_DELAY_MS,
-              )}ms`,
-            }
-          : undefined
+  const selecting = selection?.selecting ?? false
+  const toggleSelect = () => { selection?.onToggleSelect(entity.id) }
+  const style = animate
+    ? {
+        animationDuration: `${GRID_CARD_ANIMATION_DURATION_MS}ms`,
+        animationDelay: `${Math.min(
+          index * GRID_CARD_STAGGER_DELAY_MS,
+          GRID_CARD_MAX_STAGGER_DELAY_MS,
+        )}ms`,
       }
-      className={cn(
-        'group flex flex-col rounded-lg border border-border bg-card p-4 text-left transition-all hover:border-saffron/30 hover:shadow-md hover-lift focus-ring',
-        animate && 'animate-in fade-in slide-in-from-bottom-1 motion-reduce:animate-none',
-      )}
-    >
+    : undefined
+  const cardClass = cn(
+    'group flex flex-col rounded-lg border border-border bg-card p-4 text-left transition-all hover:border-saffron/30 hover:shadow-md hover-lift focus-ring',
+    animate && 'animate-in fade-in slide-in-from-bottom-1 motion-reduce:animate-none',
+    selecting && 'cursor-pointer',
+  )
+  const cardBody = (
+    <>
       <div className="mb-3 flex items-center justify-between gap-1">
-        <div className={cn('flex h-9 w-9 items-center justify-center rounded-md', meta.bg, meta.text)}>
-          <EntityIcon type={entity.type} className="h-4 w-4" />
-        </div>
+        {selecting ? (
+          <Checkbox
+            checked={selection?.selectedIds.has(entity.id) ?? false}
+            onCheckedChange={toggleSelect}
+            onClick={(event) => event.stopPropagation()}
+            aria-label={libraryT('library.bulk.rowCheckboxLabel', entity.name)}
+            className="min-h-touch min-w-touch"
+          />
+        ) : (
+          <div className={cn('flex h-9 w-9 items-center justify-center rounded-md', meta.bg, meta.text)}>
+            <EntityIcon type={entity.type} className="h-4 w-4" />
+          </div>
+        )}
         <div className="flex items-center gap-1.5">
           {signals !== undefined && <MatchSignalBadge signals={signals} />}
           <span className="text-caption font-semibold uppercase tracking-wide text-ink-faint">
@@ -210,6 +143,20 @@ const GridCard = ({
           {formatDate(entity.updatedAt)}
         </div>
       </div>
+    </>
+  )
+  // Selection mode turns the card into a plain toggle surface: no nested
+  // button, and clicking never opens the editor (#1342).
+  if (selecting) {
+    return (
+      <div onClick={toggleSelect} style={style} className={cardClass}>
+        {cardBody}
+      </div>
+    )
+  }
+  return (
+    <button onClick={() => { startEdit(entity.id) }} style={style} className={cardClass}>
+      {cardBody}
     </button>
   )
 }
@@ -219,10 +166,12 @@ export const EntityGrid = ({
   entities,
   startEdit,
   matchSignals,
+  selection,
 }: {
   entities: Entity[]
   startEdit: (id: string) => void
   matchSignals?: MatchSignals
+  selection?: RowSelectionProps
 }) => {
   // The virtualizer drives re-renders from DOM measurements (scroll/resize),
   // which the React Compiler's auto-memoization does not track — opt out so
@@ -262,6 +211,7 @@ export const EntityGrid = ({
               index={i}
               animate={animate}
               matchSignals={matchSignals}
+              selection={selection}
             />
           ))}
         </div>
@@ -299,6 +249,7 @@ export const EntityGrid = ({
                   index={0}
                   animate={false}
                   matchSignals={matchSignals}
+                  selection={selection}
                 />
               ))}
             </div>
@@ -312,9 +263,14 @@ export const EntityGrid = ({
 
 
 /** Column headers for the entity table — extracted to keep EntityTable's JSX shallow. */
-const EntityTableHeader = () => (
+const EntityTableHeader = ({ selecting = false }: { selecting?: boolean }) => (
   <thead className="sticky top-0 z-10 bg-card">
     <tr className="border-b border-border bg-muted/30 text-left text-label font-semibold uppercase tracking-wide text-ink-faint">
+      {selecting && (
+        <th scope="col" className="w-10 px-2 py-2.5">
+          <span className="sr-only">{libraryT('library.bulk.columnHeader')}</span>
+        </th>
+      )}
       <th className="px-4 py-2.5">Name</th>
       <th className="hidden px-4 py-2.5 sm:table-cell">Type</th>
       <th className="hidden px-4 py-2.5 lg:table-cell">Tags</th>
@@ -328,12 +284,38 @@ export const EntityNameCell = ({
   entity,
   onOpen,
   signals,
+  interactive = true,
 }: {
   entity: Entity
   onOpen: () => void
   signals?: readonly RankSignal[]
+  /** False in selection mode: the cell is plain content, not a nested button (#1342). */
+  interactive?: boolean
 }) => {
   const meta = getEntityTypeMeta(entity.type)
+  const cellContent = (
+    <>
+      <div className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded', meta.bg, meta.text)}>
+        <EntityIcon type={entity.type} className="h-3.5 w-3.5" />
+      </div>
+      <div className="min-w-0">
+        <div className="flex items-center gap-1.5">
+          <span className="truncate text-body-sm font-semibold text-ink group-hover:text-saffron-deep">
+            {entity.name}
+          </span>
+          {signals !== undefined && <MatchSignalBadge signals={signals} />}
+        </div>
+        <div className="truncate text-label text-ink-mute">{entity.description}</div>
+      </div>
+    </>
+  )
+  if (!interactive) {
+    return (
+      <td className="px-4 py-3">
+        <div className="flex w-full items-center gap-2.5">{cellContent}</div>
+      </td>
+    )
+  }
   return (
     <td className="px-4 py-3">
       <button
@@ -342,21 +324,10 @@ export const EntityNameCell = ({
           ev.stopPropagation()
           onOpen()
         }}
-        aria-label={`Open ${entity.name}`}
+        aria-label={libraryT('library.openEntity', entity.name)}
         className="flex w-full min-h-touch items-center gap-2.5 rounded text-left focus-ring"
       >
-        <div className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded', meta.bg, meta.text)}>
-          <EntityIcon type={entity.type} className="h-3.5 w-3.5" />
-        </div>
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5">
-            <span className="truncate text-body-sm font-semibold text-ink group-hover:text-saffron-deep">
-              {entity.name}
-            </span>
-            {signals !== undefined && <MatchSignalBadge signals={signals} />}
-          </div>
-          <div className="truncate text-label text-ink-mute">{entity.description}</div>
-        </div>
+        {cellContent}
       </button>
     </td>
   )
@@ -369,19 +340,23 @@ const TableRow = ({
   vi,
   measure,
   matchSignals,
+  selection,
 }: {
   entity: Entity
   startEdit: (id: string) => void
   vi: VirtualItem | null
   measure?: (node: HTMLTableRowElement | null) => void
   matchSignals?: MatchSignals
+  selection?: RowSelectionProps
 }) => {
   const meta = getEntityTypeMeta(entity.type)
   const signals = matchSignals?.get(entity.id)
   const openEntity = () => { startEdit(entity.id) }
+  const selecting = selection?.selecting ?? false
+  const toggleSelect = () => { selection?.onToggleSelect(entity.id) }
   return (
     <tr
-      onClick={openEntity}
+      onClick={selecting ? toggleSelect : openEntity}
       data-index={vi?.index}
       ref={measure}
       style={
@@ -397,7 +372,18 @@ const TableRow = ({
       }
       className="group cursor-pointer border-b border-border last:border-0 transition-colors hover:bg-muted/30"
     >
-      <EntityNameCell entity={entity} onOpen={openEntity} signals={signals} />
+      {selecting && (
+        <td className="w-10 px-2 py-2 align-middle">
+          <Checkbox
+            checked={selection?.selectedIds.has(entity.id) ?? false}
+            onCheckedChange={toggleSelect}
+            onClick={(event) => event.stopPropagation()}
+            aria-label={libraryT('library.bulk.rowCheckboxLabel', entity.name)}
+            className="min-h-touch min-w-touch"
+          />
+        </td>
+      )}
+      <EntityNameCell entity={entity} onOpen={openEntity} signals={signals} interactive={!selecting} />
       <td className="hidden px-4 py-3 sm:table-cell">
         <span className={cn('rounded-full px-2 py-0.5 text-caption font-medium', meta.bg, meta.text)}>
           {meta.label}
@@ -427,10 +413,12 @@ export const EntityTable = ({
   entities,
   startEdit,
   matchSignals,
+  selection,
 }: {
   entities: Entity[]
   startEdit: (id: string) => void
   matchSignals?: MatchSignals
+  selection?: RowSelectionProps
 }) => {
   // See EntityGrid — windowed rows must re-render on scroll, so opt out of the
   // React Compiler's memoization here too (plans/128, issue #699).
@@ -455,7 +443,7 @@ export const EntityTable = ({
     <div ref={containerRef} className={cn(SCROLL_CONTAINER_CLASS, 'rounded-lg border border-border bg-card')}>
       <table className="w-full">
         <caption className="sr-only">Library entities</caption>
-        <EntityTableHeader />
+        <EntityTableHeader selecting={selection?.selecting ?? false} />
         <tbody
           style={
             virtualize ? { position: 'relative', height: virtualizer.getTotalSize() } : undefined
@@ -475,6 +463,7 @@ export const EntityTable = ({
                     vi={vi}
                     measure={measureRow}
                     matchSignals={matchSignals}
+                    selection={selection}
                   />
                 )
               })
@@ -485,6 +474,7 @@ export const EntityTable = ({
                   startEdit={startEdit}
                   vi={null}
                   matchSignals={matchSignals}
+                  selection={selection}
                 />
               ))}
         </tbody>

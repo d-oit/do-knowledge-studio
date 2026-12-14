@@ -54,6 +54,7 @@ vi.mock('lucide-react', () => {
     Pencil: Icon,
     CheckIcon: Icon,
     Sparkles: Icon,
+    ListChecks: Icon,
   }
 })
 
@@ -94,6 +95,11 @@ export const mockSetShowAll = vi.fn()
 export const mockAddSavedSearch = vi.fn()
 export const mockRenameSavedSearch = vi.fn()
 export const mockRemoveSavedSearch = vi.fn()
+export const mockSetBulkSelectionActive = vi.fn()
+export const mockToggleBulkSelectedId = vi.fn()
+export const mockSetBulkSelectedIds = vi.fn()
+export const mockClearBulkSelection = vi.fn()
+export const mockApplyBulkTagChange = vi.fn()
 
 export const mockEntities = [
   {
@@ -136,6 +142,8 @@ export const libraryViewState = {
   currentSavedSearches: [] as unknown[],
   currentEntities: mockEntities as Entity[],
   filteredEntities: mockEntities as Entity[],
+  bulkSelectionActive: false,
+  bulkSelectedIds: new Set<string>() as ReadonlySet<string>,
 }
 
 vi.mock('@/lib/studio/store', () => ({
@@ -166,6 +174,13 @@ vi.mock('@/lib/studio/store', () => ({
       setSemanticSearchEnabled: mockSetSemanticSearchEnabled,
       claims: libraryViewState.currentClaims,
       savedSearches: libraryViewState.currentSavedSearches,
+      bulkSelectionActive: libraryViewState.bulkSelectionActive,
+      bulkSelectedIds: libraryViewState.bulkSelectedIds,
+      setBulkSelectionActive: mockSetBulkSelectionActive,
+      toggleBulkSelectedId: mockToggleBulkSelectedId,
+      setBulkSelectedIds: mockSetBulkSelectedIds,
+      clearBulkSelection: mockClearBulkSelection,
+      applyBulkTagChange: mockApplyBulkTagChange,
       addSavedSearch: mockAddSavedSearch,
       renameSavedSearch: mockRenameSavedSearch,
       removeSavedSearch: mockRemoveSavedSearch,
@@ -193,6 +208,7 @@ export const getMockSearchSemantic = () => mockSearchSemantic
 
 export const resetLibraryViewMocks = () => {
   vi.clearAllMocks()
+  mockApplyBulkTagChange.mockReturnValue({ changedCount: 0, missingCount: 0, skippedCount: 0 })
   libraryViewState.currentEntities = mockEntities
   libraryViewState.filteredEntities = mockEntities
   libraryViewState.currentTypeFilter = 'all'
@@ -207,6 +223,8 @@ export const resetLibraryViewMocks = () => {
   libraryViewState.currentViewMode = 'grid'
   libraryViewState.currentShowAll = false
   libraryViewState.currentSavedSearches = []
+  libraryViewState.bulkSelectionActive = false
+  libraryViewState.bulkSelectedIds = new Set()
 }
 
 export const SEMANTIC_DEBOUNCE_PROBE_MS = 400

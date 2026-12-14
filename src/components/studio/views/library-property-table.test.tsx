@@ -138,4 +138,22 @@ describe('EntityPropertyTable', () => {
     expect(document.getElementById('property-values-ent-1')).not.toBeNull()
     expect(document.getElementById('property-values-ent-2')).toBeNull()
   })
+
+  it('toggles selection from the row without opening in selection mode (#1342)', () => {
+    const startEdit = vi.fn()
+    const onToggle = vi.fn()
+    render(
+      <EntityPropertyTable
+        entities={[makeEntity()]}
+        startEdit={startEdit}
+        typeLabel="Source"
+        columns={COLUMNS}
+        selection={{ selecting: true, selectedIds: new Set(['ent-1']), onToggleSelect: onToggle }}
+      />,
+    )
+    expect(screen.getByRole('checkbox', { name: 'Select Source One' }).getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(screen.getByRole('row', { name: /Source One/ }))
+    expect(onToggle).toHaveBeenCalledWith('ent-1')
+    expect(startEdit).not.toHaveBeenCalled()
+  })
 })

@@ -2,28 +2,44 @@
 
 import { useCallback, useRef, useState } from 'react'
 import type { VirtualItem } from '@tanstack/react-virtual'
+import { Checkbox } from '@/components/ui/checkbox'
 import type { Entity } from '@/lib/studio/types'
 import type { CustomTypeField } from '@/lib/studio/custom-types'
 import { cn } from '@/lib/utils'
 import {
   EntityNameCell,
   formatDate,
+  type MatchSignals,
+  type RowSelectionProps,
+} from './library-entities'
+import {
   SCROLL_CONTAINER_CLASS,
-  shouldVirtualize,
   TABLE_ROW_ESTIMATE_PX,
+  shouldVirtualize,
   useEntityListVirtualizer,
   useMeasurableHeight,
-  type MatchSignals,
-} from './library-entities'
+} from './library-virtualization'
 import { PropertyDisclosure } from './library-property-disclosure'
+import { translate as libraryT } from '@/lib/i18n/messages/library'
 
 /** Placeholder for an empty property value — visible, never blank space. */
 const EMPTY_VALUE_GLYPH = '—'
 
 /** Column headers: name, one per custom field, then the update timestamp. */
-const PropertyTableHeader = ({ columns }: { columns: readonly CustomTypeField[] }) => (
+const PropertyTableHeader = ({
+  columns,
+  selecting = false,
+}: {
+  columns: readonly CustomTypeField[]
+  selecting?: boolean
+}) => (
   <thead className="sticky top-0 z-10 bg-card">
     <tr className="border-b border-border bg-muted/30 text-left text-label font-semibold uppercase tracking-wide text-ink-faint">
+      {selecting && (
+        <th scope="col" className="w-10 px-2 py-2.5">
+          <span className="sr-only">{libraryT('library.bulk.columnHeader')}</span>
+        </th>
+      )}
       <th className="px-4 py-2.5">Name</th>
       {columns.map((column) => (
         <th key={column.id} className="hidden px-4 py-2.5 lg:table-cell">
@@ -45,6 +61,7 @@ const PropertyTableRow = ({
   vi,
   measure,
   matchSignals,
+  selection,
   expanded,
   onToggleExpanded,
 }: {
@@ -54,14 +71,17 @@ const PropertyTableRow = ({
   vi: VirtualItem | null
   measure?: (node: HTMLTableRowElement | null) => void
   matchSignals?: MatchSignals
+  selection?: RowSelectionProps
   expanded: boolean
   onToggleExpanded: () => void
 }) => {
   const signals = matchSignals?.get(entity.id)
   const openEntity = () => { startEdit(entity.id) }
+  const selecting = selection?.selecting ?? false
+  const toggleSelect = () => { selection?.onToggleSelect(entity.id) }
   return (
     <tr
-      onClick={openEntity}
+      onClick={selecting ? toggleSelect : openEntity}
       data-index={vi?.index}
       ref={measure}
       style={
@@ -77,7 +97,18 @@ const PropertyTableRow = ({
       }
       className="group cursor-pointer border-b border-border last:border-0 transition-colors hover:bg-muted/30"
     >
-      <EntityNameCell entity={entity} onOpen={openEntity} signals={signals} />
+      {selecting && (
+        <td className="w-10 px-2 py-2 align-middle">
+          <Checkbox
+            checked={selection?.selectedIds.has(entity.id) ?? false}
+            onCheckedChange={toggleSelect}
+            onClick={(event) => event.stopPropagation()}
+            aria-label={libraryT('library.bulk.rowCheckboxLabel', entity.name)}
+            className="min-h-touch min-w-touch"
+          />
+        </td>
+      )}
+      <EntityNameCell entity={entity} onOpen={openEntity} signals={signals} interactive={!selecting} />
       {columns.map((column) => (
         <td key={column.id} className="hidden max-w-48 truncate px-4 py-3 text-body-sm text-ink-soft lg:table-cell">
           {entity.properties?.[column.id] ?? EMPTY_VALUE_GLYPH}
@@ -109,12 +140,14 @@ export const EntityPropertyTable = ({
   typeLabel,
   columns,
   matchSignals,
+  selection,
 }: {
   entities: Entity[]
   startEdit: (id: string) => void
   typeLabel: string
   columns: readonly CustomTypeField[]
   matchSignals?: MatchSignals
+  selection?: RowSelectionProps
 }) => {
   // See EntityTable — windowed rows must re-render on scroll, so opt out of
   // the React Compiler's memoization here too (plans/128, issue #699).
@@ -151,7 +184,7 @@ export const EntityPropertyTable = ({
     <div ref={containerRef} className={cn(SCROLL_CONTAINER_CLASS, 'rounded-lg border border-border bg-card')}>
       <table className="w-full">
         <caption className="sr-only">{typeLabel} entities</caption>
-        <PropertyTableHeader columns={columns} />
+        <PropertyTableHeader columns={columns} selecting={selection?.selecting ?? false} />
         <tbody
           style={
             virtualize ? { position: 'relative', height: virtualizer.getTotalSize() } : undefined
@@ -172,6 +205,7 @@ export const EntityPropertyTable = ({
                     vi={vi}
                     measure={measureRow}
                     matchSignals={matchSignals}
+                    selection={selection}
                     expanded={expandedIds.has(entity.id)}
                     onToggleExpanded={() => { toggleExpanded(entity.id) }}
                   />
@@ -185,6 +219,7 @@ export const EntityPropertyTable = ({
                   columns={columns}
                   vi={null}
                   matchSignals={matchSignals}
+                  selection={selection}
                   expanded={expandedIds.has(entity.id)}
                   onToggleExpanded={() => { toggleExpanded(entity.id) }}
                 />

@@ -26,6 +26,20 @@ const messages = {
     "Try adjusting your search terms or filters to find what you're looking for.",
   /** Empty state action that drops every filter and query. */
   'library.noMatches.action': 'Clear all filters',
+  /** Accessible name of the button that opens an entity from a row. */
+  'library.openEntity': (name: string) => `Open ${name}`,
+  /** Label for the advanced filters disclosure toggle. */
+  'library.advanced.label': 'Advanced filters',
+  /** Helper text shown inside the advanced filters panel. */
+  'library.advanced.hint': 'Narrow results with type-specific options',
+  /** Label for the tag filter input. */
+  'library.advanced.tagFilter.label': 'Tag contains',
+  /** Placeholder text for the tag filter input. */
+  'library.advanced.tagFilter.placeholder': 'e.g. research',
+  /** Checkbox label for filtering to entities with descriptions. */
+  'library.advanced.hasDescription': 'Only show entities with a description',
+  /** Button label to clear only the advanced filter values. */
+  'library.advanced.clear': 'Clear advanced filters',
   /** Validation: entity name is required. */
   'library.entity.emptyName': 'Entity name cannot be empty',
   // Saved collections strip (ADR 060, #1137).
@@ -121,6 +135,52 @@ const messages = {
   /** Missing values are distinguishable from values that are present but empty. */
   'library.properties.notSet': 'Not set',
   'library.properties.emptyValue': 'Empty value',
+  // Bulk selection and tagging (#1342).
+  /** Labelled toggle entering selection mode (44px target). */
+  'library.bulk.selectRecords': 'Select records',
+  /** Labelled toggle leaving selection mode (44px target). */
+  'library.bulk.exitSelection': 'Exit selection',
+  /** Always-visible selected count in the bulk action bar. */
+  'library.bulk.selectedCount': (count: string) => `${count} selected`,
+  /** Selects every record on the visible page into the selection. */
+  'library.bulk.selectVisible': 'Select visible',
+  /** Always-visible cancel that exits selection mode. */
+  'library.bulk.cancel': 'Cancel',
+  /** Accessible name of the add/remove tag operation group. */
+  'library.bulk.tagActionLabel': 'Tag action',
+  /** Operation choice: add the typed tag. */
+  'library.bulk.addTag': 'Add tag',
+  /** Operation choice: remove the typed tag. */
+  'library.bulk.removeTag': 'Remove tag',
+  /** Input placeholder while adding. */
+  'library.bulk.addPlaceholder': 'Tag to add…',
+  /** Input placeholder while removing. */
+  'library.bulk.removePlaceholder': 'Tag to remove…',
+  /** Accessible name of the apply-scope group. */
+  'library.bulk.scopeLabel': 'Apply to',
+  /** Scope choice: only the currently selected records. */
+  'library.bulk.scopeSelected': 'Selected records',
+  /** Scope choice: every record the current filters match, selected or not. */
+  'library.bulk.scopeAllFiltered': (count: string) => `All ${count} filtered`,
+  /** Count preview before applying. */
+  'library.bulk.willAffect': (count: string) =>
+    `Will affect ${count} ${count === '1' ? 'record' : 'records'}`,
+  /** Apply button of the bulk action bar. */
+  'library.bulk.apply': 'Apply tags',
+  /** Accessible name of the bulk action bar region. */
+  'library.bulk.barLabel': 'Bulk tagging',
+  /** Per-row selection checkbox name. */
+  'library.bulk.rowCheckboxLabel': (name: string) => `Select ${name}`,
+  /** Column header of the selection checkbox column. */
+  'library.bulk.columnHeader': 'Select',
+  /** Announced outcome after tags were added. */
+  'library.bulk.announce.added': (count: string, tag: string) =>
+    `Added tag "${tag}" to ${count} ${count === '1' ? 'record' : 'records'}`,
+  /** Announced outcome after tags were removed. */
+  'library.bulk.announce.removed': (count: string, tag: string) =>
+    `Removed tag "${tag}" from ${count} ${count === '1' ? 'record' : 'records'}`,
+  /** Announced outcome when nothing changed (already tagged, or ids missing). */
+  'library.bulk.announce.noChanges': 'No records changed',
 } as const
 
 /** Typed `translate` helper bound to the library message scope. */
