@@ -552,7 +552,7 @@ describe('PersistedEnvelopeSchema', () => {
     ).toThrow()
   })
 
-  it('round-trips a pre-collection envelope byte-identically', () => {
+  it('round-trips a pre-collection envelope without adding a savedSearches key', () => {
     // The .optional()-without-default pattern: a validation-only round trip
     // over a current-build envelope that predates collections must not add a
     // "savedSearches" key or rewrite any defaulted field, so re-validation
@@ -570,6 +570,27 @@ describe('PersistedEnvelopeSchema', () => {
     const reparsed = JSON.stringify(PersistedEnvelopeSchema.parse(JSON.parse(written)))
     expect(reparsed).toBe(written)
     expect(reparsed).not.toContain('savedSearches')
+  })
+
+  it('materializes legacy defaults but never a savedSearches key on a raw legacy envelope', () => {
+    // Pinned raw data, not a current-build object: a genuinely legacy
+    // envelope predates BOTH savedSearches and the proposals field. The
+    // pre-existing `.default([])` on proposals materializes it (documented
+    // behavior outside this change); the .optional()-without-default
+    // savedSearches must never appear.
+    const legacy: Record<string, unknown> = {
+      ...envelope,
+      tagQuery: '',
+      hasDescriptionOnly: false,
+      viewMode: 'grid',
+      showAll: false,
+      graphViews: [],
+    }
+    delete legacy.proposals
+    const parsed = PersistedEnvelopeSchema.parse(legacy)
+    const written = JSON.stringify(parsed)
+    expect(JSON.parse(written).proposals).toEqual([])
+    expect(written).not.toContain('savedSearches')
   })
 })
 

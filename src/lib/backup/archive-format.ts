@@ -128,8 +128,13 @@ export interface BackupCanvas {
 export interface BackupSource extends BackupCanvas {
   entities: Entity[]
   claims: Claim[]
-  /** Saved collections (ADR 060); callers that predate them omit the field. */
-  savedSearches?: SavedSearch[] | null
+  /**
+   * Saved collections (ADR 060); callers that predate them omit the field,
+   * which omits `searches.json` entirely (restores as `[]`). Never `null`:
+   * an explicit null would write `{"savedSearches":null}`, which the
+   * verifier's own schema rejects.
+   */
+  savedSearches?: SavedSearch[]
   appVersion: string
 }
 

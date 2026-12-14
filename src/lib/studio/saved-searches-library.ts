@@ -10,6 +10,7 @@
  * dropped when saving or re-applying a collection.
  */
 import { search } from '@/lib/search/retrieval'
+import { getEntityTypeDefs } from './entity-types'
 import { countMatchingClaims, entityMatchesSavedSearch, type SavedSearch, type SavedSearchInput } from './saved-searches'
 import type { AnyEntityType, Claim, Entity } from './types'
 
@@ -46,6 +47,7 @@ export type SavedSearchMappingError =
   | 'multiple-types'
   | 'multiple-tags'
   | 'claim-filters'
+  | 'unknown-type'
 
 export type SavedSearchMapping<T> =
   | { ok: true; value: T }
@@ -87,6 +89,16 @@ export const libraryFiltersFromSavedSearch = (
   saved: SavedSearch,
 ): SavedSearchMapping<LibraryApplyFilters> => {
   if (saved.types.length > 1) return { ok: false, reason: 'multiple-types' }
+  // Custom types are legitimate string ids, so the schema keeps them
+  // free-form; the vocabulary check happens here, against the live registry
+  // — a stored id from a since-deleted custom type must not reach the type
+  // filter.
+  if (
+    saved.types.length === 1 &&
+    !getEntityTypeDefs().some((def) => def.id === saved.types[0])
+  ) {
+    return { ok: false, reason: 'unknown-type' }
+  }
   if (saved.tags.length > 1) return { ok: false, reason: 'multiple-tags' }
   if (
     saved.claimStatus.length > 0 ||

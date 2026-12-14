@@ -141,6 +141,13 @@ describe('libraryFiltersFromSavedSearch', () => {
       libraryFiltersFromSavedSearch(createSavedSearch({ ...base, hasConflictsOnly: true })),
     ).toEqual({ ok: false, reason: 'claim-filters' })
   })
+
+  it('refuses a type id this library no longer defines', () => {
+    const base = { name: 'Collection', query: '', ...EMPTY_SAVED_SEARCH_FILTER }
+    expect(
+      libraryFiltersFromSavedSearch(createSavedSearch({ ...base, types: ['retired-custom-x'] })),
+    ).toEqual({ ok: false, reason: 'unknown-type' })
+  })
 })
 
 describe('computeSavedSearchCounts', () => {

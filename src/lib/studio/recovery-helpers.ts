@@ -99,15 +99,15 @@ const applyRecoverySnapshot = (snapshot: ValidatedRecoverySnapshot): void => {
     graph: canvas.graph,
     mindMap: canvas.mindMap,
     links: canvas.links,
-  tags: snapshot.tags as ValidatedTag[] | undefined,
-  ...(snapshot.graphViews !== undefined ? { graphViews: snapshot.graphViews } : {}),
-  ...(snapshot.customEntityTypes !== undefined
-    ? { customEntityTypes: snapshot.customEntityTypes }
-    : {}),
-  // Saved collections (ADR 060): legacy snapshots carry no field, so the
-  // store keeps its current list; new snapshots always restore their own.
-  ...(snapshot.savedSearches !== undefined ? { savedSearches: snapshot.savedSearches } : {}),
-})
+    tags: snapshot.tags as ValidatedTag[] | undefined,
+    ...(snapshot.graphViews !== undefined ? { graphViews: snapshot.graphViews } : {}),
+    ...(snapshot.customEntityTypes !== undefined
+      ? { customEntityTypes: snapshot.customEntityTypes }
+      : {}),
+    // Saved collections (ADR 060): legacy snapshots carry no field, so the
+    // store keeps its current list; new snapshots always restore their own.
+    ...(snapshot.savedSearches !== undefined ? { savedSearches: snapshot.savedSearches } : {}),
+  })
   // The registry must match the restored definitions, or the type picker keeps
   // offering types the restored corpus no longer defines.
   if (snapshot.customEntityTypes !== undefined) {
