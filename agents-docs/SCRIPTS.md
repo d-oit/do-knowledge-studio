@@ -31,6 +31,7 @@ the scope from changed paths and requires a resolvable base ref.
 | `check-stale-base-deletions.mjs` | Fail when target-branch additions are missing from the PR head | `node scripts/check-stale-base-deletions.mjs <base-ref>` |
 | `check-workflow-hygiene.sh` | Fail on unannotated `continue-on-error`, missing `concurrency` on push/PR workflows, or missing top-level `permissions` | `./scripts/check-workflow-hygiene.sh [workflowDir]` |
 | `corpus-fingerprint.mjs` | Stable sha256 of a JSON corpus export for shadow comparisons (key order and whitespace ignored) | `node scripts/corpus-fingerprint.mjs [--expect <sha256>] <export.json>` |
+| `ladybird/smoke.mjs` | Opt-in Ladybird WebDriver compatibility smoke (Issue #1204); skips cleanly unless `LADYBIRD_DRIVER_URL` is set | `LADYBIRD_DRIVER_URL=http://127.0.0.1:9779 node scripts/ladybird/smoke.mjs` |
 
 ## Automation Scripts
 
