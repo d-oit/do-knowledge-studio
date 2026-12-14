@@ -69,6 +69,33 @@ determinism pass.
   steps 3, a real profile with the user's own corpus) is performed — that run
   is out of scope for an agent session and remains with the user.
 
+## Stage 5 — Mandatory post-CI code review (code-review-assistant)
+
+An independent adversarial review of the merged diff (commit `b64bb590`)
+confirmed F1/F4/F5/F6/F7/F8 logic and found no cross-tab hole, but raised one
+P1 and two P2s, all addressed in the follow-up commit on this plan:
+
+- **P1 — the F4 wiring was untested (mutation-verified).** The original F4
+  test only exercised the write-path guard by setting the flag manually;
+  deleting `setAtRestUnlockInFlight(true)` from `finishUnlock` left the suite
+  green. Added two tests driving the real `unlockWorkspace` path: a canonical
+  write issued inside the live window (via a wrapped `rehydrate`) is refused,
+  and a rehydrate that does not load the corpus re-locks the workspace
+  (`hasAtRestSessionKey() === false`, disk untouched). Both observed failing
+  with the respective defect re-injected, then passing.
+- **P2 — a failed disable could silently leave plaintext revisions.** If the
+  failure-path re-encryption fails, the outcome now says so explicitly
+  (`revisionExposure` replaces the generic error and
+  `setLastWorkspaceEncryptionError` records it for the remounted panel).
+- **P2 — `finishInterruptedSetup` had the same key-before-rehydrate window**,
+  protected only incidentally by the hydration-refusal latch. It now runs
+  under the same `setAtRestUnlockInFlight` suppression with a `finally` clear.
+- **P3 hardening applied**: the unlock-window refusal no longer updates
+  `latestEnvelope` (the retry entry point cannot re-offer stale emptiness),
+  the unlock-window refusal has its own warning latch, a failed unlock resets
+  the storage-status reason to the true locked state, a duplicated comment was
+  removed, and the test file's dead references were dropped.
+
 ## Files touched
 
 `at-rest-workspace.ts` (F1, F5), `at-rest-session.ts` (F4 flag, F7 warn),

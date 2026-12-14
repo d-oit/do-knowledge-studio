@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { STUDIO_STORAGE_KEY, partializePersistedState } from './hydration'
+import { partializePersistedState } from './hydration'
 import {
   canonicalStudioStorage,
   persistCanonicalEnvelope,
@@ -10,6 +10,7 @@ import { readAllRevisionRecords, readIndexedRawRecord, writeRevisionRecords } fr
 import { decryptAtRestWithKey, deriveAtRestKey, isAtRestEnvelope } from './at-rest-crypto'
 import { getCanonicalStorageStatus } from './canonical-storage-status'
 import {
+  hasAtRestSessionKey,
   isAtRestEncryptionEnabled,
   lockAtRestSession,
   setAtRestUnlockInFlight,
@@ -18,6 +19,7 @@ import {
   disableWorkspaceEncryption,
   enableWorkspaceEncryption,
   lockWorkspace,
+  unlockWorkspace,
 } from './at-rest-workspace'
 import { isEncryptedRevisionRecord, appendEntityRevision } from './revision-storage'
 import { EntitySchema } from './schema'
@@ -161,13 +163,66 @@ describe('at-rest security review remediations (Plan 252)', () => {
     if (!outcome.ok) expect(outcome.reason).toBe('kdf')
   })
 
+  it('F4 wiring: a write during the real unlock window is refused, and rehydrate lands the corpus', async () => {
+    expect((await enableWorkspaceEncryption(PASSPHRASE, PASSPHRASE)).ok).toBe(true)
+    lockWorkspace()
+
+    const originalRehydrate = useStudioStore.persist.rehydrate.bind(useStudioStore.persist)
+    let windowResult: { ok: boolean; error: string | null } | null = null
+    const rehydrateSpy = vi
+      .spyOn(useStudioStore.persist, 'rehydrate')
+      .mockImplementation(async () => {
+        // The unlock's own key is installed but rehydration has not run: a
+        // canonical write issued right now must be refused by the guard.
+        windowResult = await persistCanonicalEnvelope({
+          state: partializePersistedState(useStudioStore.getState()),
+          version: useStudioStore.persist.getOptions().version as number,
+        })
+        return originalRehydrate()
+      })
+
+    try {
+      const result = await unlockWorkspace(PASSPHRASE)
+      expect(result.ok).toBe(true)
+      expect(windowResult).not.toBeNull()
+      expect(windowResult!.ok).toBe(false)
+      expect(windowResult!.error).toContain('still being reloaded')
+      // The real unlock rehydrated the corpus, so its own count check passes.
+      expect(useStudioStore.getState().entities.length).toBeGreaterThan(0)
+      expect(isAtRestEnvelope(await readIndexedRawRecord())).toBe(true)
+    } finally {
+      rehydrateSpy.mockRestore()
+    }
+  })
+
+  it('F4 backstop: a rehydrate that does not load the corpus locks the workspace again', async () => {
+    expect((await enableWorkspaceEncryption(PASSPHRASE, PASSPHRASE)).ok).toBe(true)
+    lockWorkspace()
+
+    const rehydrateSpy = vi
+      .spyOn(useStudioStore.persist, 'rehydrate')
+      .mockImplementation(async () => {
+        // Simulate a rehydrate that resolves without loading the stored
+        // corpus: the count check must catch it and re-lock.
+      })
+
+    try {
+      const result = await unlockWorkspace(PASSPHRASE)
+      expect(result.ok).toBe(false)
+      if (!result.ok) expect(result.error).toContain('could not be reloaded')
+      // The key was dropped again: the workspace is locked, not silently open.
+      expect(hasAtRestSessionKey()).toBe(false)
+      expect(isAtRestEncryptionEnabled()).toBe(true)
+      expect(isAtRestEnvelope(await readIndexedRawRecord())).toBe(true)
+    } finally {
+      rehydrateSpy.mockRestore()
+    }
+  })
+
   it('sanity: the canonical key is unchanged and a clean disable still works', async () => {
     expect((await enableWorkspaceEncryption(PASSPHRASE, PASSPHRASE)).ok).toBe(true)
     expect((await disableWorkspaceEncryption()).ok).toBe(true)
     expect(isAtRestEncryptionEnabled()).toBe(false)
     expect(isAtRestEnvelope(await readIndexedRawRecord())).toBe(false)
-    lockWorkspace()
-    void canonicalStudioStorage
-    void STUDIO_STORAGE_KEY
   })
 })
