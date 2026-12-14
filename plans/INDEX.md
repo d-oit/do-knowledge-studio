@@ -12,6 +12,16 @@ carried no longer exist.
 
 ## Active work
 
+### Plan 257 — Library multi-select and reversible bulk tagging (2026-12-14)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | Pure planning + store | Done | `bulk-tagging.ts` planner; `applyBulkTagChange` commits one batch (or nothing); ephemeral selection state on the ui slice |
+| 2 | Library surface | Done | Selection toggle, per-row checkboxes (grid/tables), bulk action bar with scope choice and preview |
+| 3 | Verification | Done | New unit/component/e2e suites; LESSON-041 re-injections; gates green |
+
+See [Plan 257](257-library-bulk-tagging-2026-12-14.md).
+
 ### Plan 256 — CI Quality Gate job timeout can't cover its own structural-E2E path (2026-12-14)
 
 | Wave | Goal | Status | Outcome |
