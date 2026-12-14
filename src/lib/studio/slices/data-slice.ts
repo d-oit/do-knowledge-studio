@@ -35,6 +35,8 @@ const corpusPatch = (entities: Entity[], claims: Claim[], options?: ImportOption
     claims,
     selectedEntityId: null,
     editingEntityId: null,
+    bulkSelectionActive: false,
+    bulkSelectedIds: new Set<string>(),
     currentView: 'library' as const,
     entityHistory: [snapshotCorpus(entities, claims, { graph: canvas.graph, mindMap: canvas.mindMap, links: canvas.links })],
     historyIndex: 0,
@@ -68,6 +70,8 @@ const seedPatch = () => {
     claimsListEntityId: null,
     claimsListScrollTop: 0,
     pendingClaimTarget: null,
+    bulkSelectionActive: false,
+    bulkSelectedIds: new Set<string>(),
     entityHistory: [
       snapshotCorpus(seed.entities, seed.claims, { graph: seed.graph, mindMap: seed.mindMap, links: seed.links }),
     ],
@@ -127,12 +131,14 @@ export const createDataSlice: StudioSlice<DataSlice> = (set, get) => ({
           // synced the registry to it) before failing: restore both, or the
           // runtime registry holds definitions the corpus no longer has.
           customEntityTypes: preImport.customEntityTypes,
-          // A failed import cleared the view and selection; restoring only the
-          // corpus left the user staring at an empty Library with nothing
-          // selected. Put them back where they were.
+          // A failed import cleared the view and both selections; restoring
+          // only the corpus left the user staring at an empty Library with
+          // nothing selected. Put them back where they were.
           currentView: preImport.currentView,
           selectedEntityId: preImport.selectedEntityId,
           editingEntityId: preImport.editingEntityId,
+          bulkSelectionActive: preImport.bulkSelectionActive,
+          bulkSelectedIds: preImport.bulkSelectedIds,
         })
         syncCustomEntityTypes(preImport.customEntityTypes.map(toEntityTypeDef))
       } catch {

@@ -1,10 +1,11 @@
 'use client'
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useStudioStore } from '@/lib/studio/store'
 import {
   BULK_TAG_ADD,
   BULK_TAG_REMOVE,
+  indexEntitiesById,
   normalizeBulkTag,
   planBulkTagChange,
   type BulkTagOperation,
@@ -72,6 +73,9 @@ export const LibraryBulkActionBar = ({ visibleIds, filteredIds }: LibraryBulkAct
   const [tagInput, setTagInput] = useState('')
 
   const tag = normalizeBulkTag(tagInput)
+  // Built once per corpus version: typing in the tag input re-plans on every
+  // keystroke, so the preview must not scan the corpus per selected id.
+  const entityById = useMemo(() => indexEntitiesById(entities), [entities])
   // Preview against the CURRENT corpus, exactly like the commit will: the
   // count is what would change, not what is merely selected.
   const affectedCount = tag === ''
@@ -81,6 +85,7 @@ export const LibraryBulkActionBar = ({ visibleIds, filteredIds }: LibraryBulkAct
         scope === 'selected' ? [...selectedIds] : filteredIds,
         tag,
         operation,
+        entityById,
       ).changed.length
 
   const onApply = () => {

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Announcer } from '@/lib/a11y/announcer'
 import {
@@ -79,6 +79,15 @@ describe('LibraryBulkActionBar', () => {
     expect(screen.getByText('Will affect 1 record')).toBeDefined()
     fireEvent.click(screen.getByRole('button', { name: 'All 2 filtered' }))
     expect(screen.getByText('Will affect 2 records')).toBeDefined()
+  })
+
+  it('plans the preview from a prebuilt id index (#1342)', () => {
+    libraryViewState.bulkSelectedIds = new Set(['ent-1', 'ent-2'])
+    const find = vi.spyOn(libraryViewState.currentEntities, 'find')
+    renderBar()
+    fireEvent.change(screen.getByLabelText('Add tag'), { target: { value: 'research' } })
+    expect(find).not.toHaveBeenCalled()
+    find.mockRestore()
   })
 
   it('applies through the store once and announces the added outcome', async () => {
@@ -180,5 +189,20 @@ describe('LibraryView selection mode', () => {
     libraryViewState.currentTagQuery = 'beta'
     rerender(<LibraryView />)
     expect(mockClearBulkSelection).toHaveBeenCalledTimes(2)
+  })
+
+  it('clears the selection when the type, description, or semantic filter changes (#1342)', () => {
+    libraryViewState.bulkSelectionActive = true
+    libraryViewState.bulkSelectedIds = new Set(['ent-1'])
+    const { rerender } = render(<LibraryView />)
+    libraryViewState.currentTypeFilter = 'note'
+    rerender(<LibraryView />)
+    expect(mockClearBulkSelection).toHaveBeenCalledTimes(1)
+    libraryViewState.currentHasDescriptionOnly = true
+    rerender(<LibraryView />)
+    expect(mockClearBulkSelection).toHaveBeenCalledTimes(2)
+    libraryViewState.currentSemanticSearchEnabled = true
+    rerender(<LibraryView />)
+    expect(mockClearBulkSelection).toHaveBeenCalledTimes(3)
   })
 })

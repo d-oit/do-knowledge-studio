@@ -257,6 +257,9 @@ export const createEntitiesSlice: StudioSlice<EntitiesSlice> = (set, get) => ({
             ? { ...l, sourceId: l.sourceId === loserId ? survivorId : l.sourceId, targetId: l.targetId === loserId ? survivorId : l.targetId }
             : l,
         ),
+        bulkSelectedIds: current.bulkSelectedIds.has(loserId)
+          ? new Set([...current.bulkSelectedIds].filter((selectedId) => selectedId !== loserId))
+          : current.bulkSelectedIds,
         selectedEntityId: current.selectedEntityId === loserId ? survivorId : current.selectedEntityId,
       }
     })
@@ -283,6 +286,9 @@ export const createEntitiesSlice: StudioSlice<EntitiesSlice> = (set, get) => ({
         graph: canvas.graph,
         mindMap: canvas.mindMap,
         links: canvas.links,
+        bulkSelectedIds: state.bulkSelectedIds.has(id)
+          ? new Set([...state.bulkSelectedIds].filter((selectedId) => selectedId !== id))
+          : state.bulkSelectedIds,
         selectedEntityId: state.selectedEntityId === id ? null : state.selectedEntityId,
       }
     })
