@@ -12,6 +12,15 @@ carried no longer exist.
 
 ## Active work
 
+### Plan 256 — CI Quality Gate job timeout can't cover its own structural-E2E path (2026-12-14)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | Diagnose the cancelled main CI + failed auto-release on `7869d27c` | Done | Quality Gate job cancelled at its 15 min `timeout-minutes` mid-structural-E2E; auto-release correctly refused to ship without a green CI run |
+| 2 | Raise the job budget; verify on the next main run | Done | `timeout-minutes: 55` with the cancelled-run citation; verification lands with the fix commit's own CI run |
+
+See [Plan 256](256-ci-quality-gate-e2e-timeout-2026-12-14.md).
+
 ### Plan 255 — Saved-searches integration (2026-12-13)
 
 | Wave | Goal | Status | Outcome |
