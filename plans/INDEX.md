@@ -19,6 +19,16 @@ carried no longer exist.
 | 1–3 | GOAL.md spec-optional item: verified-only composition helpers in `graph-query.ts`, a labeled toolbar toggle composing over facet and query results, session-level local state (not persisted), unit/component/e2e tests | Done | See [Plan 260](260-verified-only-graph-filter-2026-12-14.md) |
 | 4 | Verification | Done | Lint, typecheck, typecheck:test, 4107+ tests, build, and quality gate green; LESSON-041 re-injections recorded in the plan; targeted e2e 3/3 on chromium |
 
+### Plan 262 — Ladybird compatibility assessment: opt-in smoke suite + report (2026-12-14)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | Opt-in WebDriver smoke suite (Issue #1204) | Done | `scripts/ladybird/smoke.mjs` + `probes.mjs`: six classified checks; clean skip without `LADYBIRD_DRIVER_URL`, classified failure on a bogus driver URL; supersedes the plan-235 binary-spawn runner |
+| 2 | Compatibility report | Done | API matrix ([research] / [verified-in-suite]), precise service-worker break list, gaps, go/no-go: keep as opt-in experiment, no CI gate or support promise |
+| 3 | Verification | Done | Lint, typecheck, typecheck:test, tests, build, quality gate green; skip + bogus-URL + LESSON-041 guard-inversion recorded in the plan |
+
+See [Plan 262](262-ladybird-compatibility-2026-12-14.md).
+
 ### Plan 257 — Library multi-select and reversible bulk tagging (2026-12-14)
 
 | Wave | Goal | Status | Outcome |
