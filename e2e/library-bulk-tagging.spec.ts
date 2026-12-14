@@ -1,0 +1,97 @@
+import { test, expect } from '@playwright/test';
+import type { ValidatedEntity } from '../src/lib/studio/schema';
+import { navClick, viewHeading } from './helpers/navigation';
+import { seedStore } from './helpers/store';
+
+/**
+ * Library bulk tagging spec (#1342).
+ *
+ * Seeds 30 entities so the filtered set (30) exceeds the visible page cap
+ * (24), which is exactly the case the "apply to all filtered" scope exists
+ * for. Selection lives in the store: a scope change (query/filter) clears it,
+ * while sorting and layout switches keep it.
+ */
+const makeEntities = (count: number): ValidatedEntity[] =>
+  Array.from({ length: count }, (_, i) => ({
+    id: `seed-${i}`,
+    name: `Entity ${i}`,
+    type: 'note',
+    description: `Seeded entity ${i} for bulk tagging coverage`,
+    content: '',
+    tags: ['seed'],
+    aliases: [],
+    properties: {},
+    createdAt: '2025-01-01T00:00:00Z',
+    updatedAt: '2025-06-15T00:00:00Z',
+    links: [],
+  }));
+
+test.describe('Library bulk tagging', () => {
+  test.beforeEach(async ({ page }) => {
+    await seedStore(page, { entities: makeEntities(30), claims: [] });
+    await page.goto('/');
+    await navClick(page, /library/i);
+    await expect(viewHeading(page, /library/i)).toBeVisible();
+  });
+
+  test('selection mode shows per-row checkboxes and the action bar', async ({ page }) => {
+    await page.getByRole('button', { name: 'Select records' }).click();
+    await expect(page.getByRole('button', { name: 'Exit selection' })).toBeVisible();
+    await expect(page.getByText('0 selected')).toBeVisible();
+    // The visible page caps at 24 cards, each with its own checkbox.
+    await expect(page.getByRole('checkbox')).toHaveCount(24);
+  });
+
+  test('checkbox and card clicks toggle selection instead of opening', async ({ page }) => {
+    await page.getByRole('button', { name: 'Select records' }).click();
+    await page.getByRole('checkbox', { name: 'Select Entity 0' }).click();
+    await expect(page.getByText('1 selected')).toBeVisible();
+    await page.getByRole('heading', { name: 'Entity 1', exact: true }).click();
+    await expect(page.getByText('2 selected')).toBeVisible();
+    // Exiting the mode clears the selection and removes the checkboxes.
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.getByRole('checkbox')).toHaveCount(0);
+  });
+
+  test('select visible picks the page and the preview counts real changes', async ({ page }) => {
+    await page.getByRole('button', { name: 'Select records' }).click();
+    await expect(page.getByRole('button', { name: 'All 30 filtered' })).toBeVisible();
+    await page.getByRole('button', { name: 'Select visible' }).click();
+    await expect(page.getByText('24 selected')).toBeVisible();
+    await page.getByLabel('Add tag').fill('bulk-e2e');
+    await expect(page.getByText('Will affect 24 records')).toBeVisible();
+    await page.getByRole('button', { name: 'Apply tags' }).click();
+    await expect(page.getByText('#bulk-e2e').first()).toBeVisible();
+  });
+
+  test('changing the query clears the selection', async ({ page }) => {
+    await page.getByRole('button', { name: 'Select records' }).click();
+    await page.getByRole('checkbox', { name: 'Select Entity 0' }).click();
+    await expect(page.getByText('1 selected')).toBeVisible();
+    await page.getByRole('searchbox', { name: /search library/i }).fill('Entity 2');
+    await expect(page.getByText('0 selected')).toBeVisible();
+  });
+
+  test('apply to all filtered reaches records beyond the visible page', async ({ page }) => {
+    await page.getByRole('button', { name: 'Select records' }).click();
+    await page.getByRole('button', { name: 'All 30 filtered' }).click();
+    await page.getByLabel('Add tag').fill('all-e2e');
+    await expect(page.getByText('Will affect 30 records')).toBeVisible();
+    await page.getByRole('button', { name: 'Apply tags' }).click();
+    // Entity 29 is on the hidden second page; a query proves it was tagged.
+    await page.getByRole('searchbox', { name: /search library/i }).fill('Entity 29');
+    await expect(page.getByText('#all-e2e')).toBeVisible();
+  });
+
+  test('added tags can be removed again through the same bar', async ({ page }) => {
+    await page.getByRole('button', { name: 'Select records' }).click();
+    await page.getByRole('checkbox', { name: 'Select Entity 0' }).click();
+    await page.getByLabel('Add tag').fill('temp-tag');
+    await page.getByRole('button', { name: 'Apply tags' }).click();
+    await expect(page.getByText('#temp-tag').first()).toBeVisible();
+    await page.getByRole('button', { name: 'Remove tag' }).click();
+    await page.getByLabel('Remove tag').fill('temp-tag');
+    await page.getByRole('button', { name: 'Apply tags' }).click();
+    await expect(page.getByText('#temp-tag')).toHaveCount(0);
+  });
+});

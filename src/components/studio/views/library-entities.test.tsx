@@ -25,6 +25,7 @@ vi.mock('lucide-react', () => {
     User: Icon,
     FolderKanban: Icon,
     Clock: Icon,
+    CheckIcon: Icon,
   }
 })
 
@@ -87,7 +88,8 @@ const makeEntity = (i: number): Entity => ({
 
 const makeEntities = (count: number): Entity[] => Array.from({ length: count }, (_, i) => makeEntity(i))
 
-import { EntityGrid, EntityTable, shouldVirtualize } from './library-entities'
+import { EntityGrid, EntityTable } from './library-entities'
+import { shouldVirtualize } from './library-virtualization'
 
 describe('shouldVirtualize', () => {
   it('requires both a measurable container and a large list', () => {
@@ -210,5 +212,72 @@ describe('EntityTable', () => {
     const tbody = container.querySelector('tbody')
     expect((tbody as HTMLElement).style.height).toBe('5600px')
     expect((tbody as HTMLElement).style.position).toBe('relative')
+  })
+})
+
+describe('selection mode (#1342)', () => {
+  const startEdit = vi.fn()
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockClientHeight = 0
+    mockVirtualizerState.items = []
+    mockVirtualizerState.totalSize = 0
+    mockUseVirtualizer.mockReturnValue({
+      getVirtualItems: () => mockVirtualizerState.items,
+      getTotalSize: () => mockVirtualizerState.totalSize,
+      measureElement: () => undefined,
+    })
+  })
+
+  it('renders checkbox cells and non-navigating rows while selecting', () => {
+    const onToggle = vi.fn()
+    const { container } = render(
+      <EntityTable
+        entities={makeEntities(2)}
+        startEdit={startEdit}
+        selection={{ selecting: true, selectedIds: new Set(['ent-0']), onToggleSelect: onToggle }}
+      />,
+    )
+    expect(container.querySelector('table')?.getAttribute('class')).toBeDefined()
+    const checked = screen.getByRole('checkbox', { name: 'Select Entity 0' })
+    expect(checked.getAttribute('aria-checked')).toBe('true')
+    expect(screen.getByRole('checkbox', { name: 'Select Entity 1' }).getAttribute('aria-checked')).toBe('false')
+    // No nested open button while selecting.
+    expect(screen.queryByRole('button', { name: /Open Entity/ })).toBeNull()
+    // Row click toggles selection and never opens the editor.
+    fireEvent.click(screen.getByRole('row', { name: /Entity 1/ }))
+    expect(onToggle).toHaveBeenCalledWith('ent-1')
+    expect(startEdit).not.toHaveBeenCalled()
+    // Checkbox click toggles exactly once — the row click is suppressed.
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Entity 0' }))
+    expect(onToggle).toHaveBeenCalledTimes(2)
+    expect(onToggle).toHaveBeenLastCalledWith('ent-0')
+  })
+
+  it('selection survives a virtualized unmount/remount (scroll)', () => {
+    const selected = new Set(['ent-3'])
+    // Above the 64-entity threshold so the windowed path is active.
+    const entities = makeEntities(100)
+    mockClientHeight = 600
+    mockVirtualizerState.totalSize = 1120
+    mockVirtualizerState.items = [
+      { key: 'row-0', index: 0, start: 0, size: 56 },
+      { key: 'row-1', index: 1, start: 56, size: 56 },
+    ]
+    const selection = { selecting: true, selectedIds: selected, onToggleSelect: () => {} }
+    const { rerender } = render(
+      <EntityTable entities={entities} startEdit={startEdit} selection={selection} />,
+    )
+    // Window [0..1]: Entity 3 is scrolled out and not mounted.
+    expect(screen.queryByRole('checkbox', { name: 'Select Entity 3' })).toBeNull()
+    // "Scroll": the virtualizer now reports the window containing Entity 3.
+    mockVirtualizerState.items = [
+      { key: 'row-3', index: 3, start: 168, size: 56 },
+      { key: 'row-4', index: 4, start: 224, size: 56 },
+    ]
+    rerender(<EntityTable entities={entities} startEdit={startEdit} selection={selection} />)
+    const remounted = screen.getByRole('checkbox', { name: 'Select Entity 3' })
+    expect(remounted.getAttribute('aria-checked')).toBe('true')
   })
 })

@@ -1,10 +1,9 @@
 'use client'
 
-import { useState, useCallback, useEffect, useMemo } from 'react'
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import { useStudioStore, useFilteredEntities } from '@/lib/studio/store'
 import { sortEntitiesBy } from '@/lib/studio/library-ordering'
 import { ToggleButtonGroup, ViewEmptyState, ViewHeader, VIEW_CONTAINER_CLASS } from '../ui/shared-primitives'
-import { Checkbox } from '@/components/ui/checkbox'
 import { SemanticSearchToggle } from './semantic-search-toggle'
 import {
   SemanticStatusBanner,
@@ -21,13 +20,12 @@ import {
   Plus,
   Search,
   X,
-  SlidersHorizontal,
-  Tag,
-  ChevronDown,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { EntityGrid, EntityTable } from './library-entities'
 import { EntityPropertyTable } from './library-property-table'
+import { LibraryAdvancedFilters } from './library-advanced-filters'
+import { LibraryBulkActionBar, LibrarySelectionToggle } from './library-bulk-tagging'
 import { LibrarySortControls, type SearchSortField } from './library-sort-controls'
 import { TypeFilterButtons } from './type-filter-buttons'
 import { translate as libraryT } from '@/lib/i18n/messages/library'
@@ -35,18 +33,6 @@ import { translate as navT } from '@/lib/i18n/messages/nav'
 import { SavedCollectionsStrip } from './library-saved-collections'
 
 
-/** Label for the advanced filters disclosure toggle. */
-const ADVANCED_FILTERS_LABEL = 'Advanced filters'
-/** Helper text shown inside the advanced filters panel. */
-const ADVANCED_FILTERS_HINT = 'Narrow results with type-specific options'
-/** Label for the tag filter input. */
-const TAG_FILTER_LABEL = 'Tag contains'
-/** Placeholder text for the tag filter input. */
-const TAG_FILTER_PLACEHOLDER = 'e.g. research'
-/** Checkbox label for filtering to entities with descriptions. */
-const HAS_DESCRIPTION_LABEL = 'Only show entities with a description'
-/** Button label to clear only the advanced filter values. */
-const CLEAR_ADVANCED_LABEL = 'Clear advanced filters'
 /** Initial number of entities rendered before the "Show all" expansion (large-list cap). */
 const LIBRARY_INITIAL_LIMIT = 24
 /** Label for the button that expands the entity list beyond the initial cap. */
@@ -154,7 +140,13 @@ export const LibraryView = () => {
   const setSearchQuery = useStudioStore((s) => s.setSearchQuery)
   const semanticMode = useStudioStore((s) => s.semanticSearchEnabled)
   const setSemanticMode = useStudioStore((s) => s.setSemanticSearchEnabled)
-  const [advancedOpen, setAdvancedOpen] = useState(false)
+  // Bulk selection (#1342): the selected ids live in the store, independent
+  // of mounted rows, so virtualization scrolling, layout switches, and
+  // re-sorting cannot lose them.
+  const bulkSelectionActive = useStudioStore((s) => s.bulkSelectionActive)
+  const bulkSelectedIds = useStudioStore((s) => s.bulkSelectedIds)
+  const toggleBulkSelectedId = useStudioStore((s) => s.toggleBulkSelectedId)
+  const clearBulkSelection = useStudioStore((s) => s.clearBulkSelection)
   // Search ordering is its own preference (#1337): relevance by default,
   // independent of the persisted browse sort.
   const [searchSortField, setSearchSortField] = useState<SearchSortField>('relevance')
@@ -225,6 +217,23 @@ export const LibraryView = () => {
     )
   }, [baseEntities, tagQuery, hasDescriptionOnly])
 
+  // Switching the result scope (query, filters, semantic mode) clears the
+  // selection instead of silently covering records the new scope may hide.
+  // Sorting and layout switches intentionally keep the selection.
+  const scopeSignature = [
+    searchQuery,
+    typeFilter,
+    tagQuery,
+    String(hasDescriptionOnly),
+    String(semanticMode),
+  ].join('|')
+  const lastScopeRef = useRef(scopeSignature)
+  useEffect(() => {
+    if (lastScopeRef.current === scopeSignature) return
+    lastScopeRef.current = scopeSignature
+    if (bulkSelectionActive) clearBulkSelection()
+  }, [scopeSignature, bulkSelectionActive, clearBulkSelection])
+
   // Per-type property table: when the active filter is a custom type with
   // fields, the list view shows one column per field instead of the generic
   // type/tags columns (every row shares the type, and properties are the
@@ -235,8 +244,6 @@ export const LibraryView = () => {
     if (def === undefined || def.fields.length === 0) return null
     return { typeLabel: def.label, columns: def.fields }
   }, [customEntityTypes, typeFilter])
-
-  const hasAdvancedFilters = tagQuery.trim().length > 0 || hasDescriptionOnly
 
   // Large-list guard: render only the first LIBRARY_INITIAL_LIMIT entities by
   // default and let the user expand with "Show all" (plans/122).
@@ -254,12 +261,6 @@ export const LibraryView = () => {
     setHasDescriptionOnly(false)
   }, [setSearchQuery, setTypeFilter, setTagQuery, setHasDescriptionOnly])
 
-  /** Clears only the advanced filter values (tag query and description toggle). */
-  const clearAdvancedFilters = useCallback(() => {
-    setTagQuery('')
-    setHasDescriptionOnly(false)
-  }, [setTagQuery, setHasDescriptionOnly])
-
   /** Stable handler for the semantic search toggle (memoized component). */
   const onSemanticToggleChange = useCallback(
     (checked: boolean) => {
@@ -272,6 +273,18 @@ export const LibraryView = () => {
   const onToggleSortDir = useCallback(() => {
     setSortDir(sortDir === 'asc' ? 'desc' : 'asc')
   }, [setSortDir, sortDir])
+
+  const visibleIds = useMemo(() => visibleEntities.map((e) => e.id), [visibleEntities])
+  const filteredIds = useMemo(
+    () => advancedFilteredEntities.map((e) => e.id),
+    [advancedFilteredEntities],
+  )
+  /** Shared selection plumbing for the three row renderers. */
+  const selection = {
+    selecting: bulkSelectionActive,
+    selectedIds: bulkSelectedIds,
+    onToggleSelect: toggleBulkSelectedId,
+  }
 
   return (
     <div className={cn(VIEW_CONTAINER_CLASS, 'max-w-5xl')}>
@@ -350,6 +363,8 @@ export const LibraryView = () => {
           onToggleSortDir={onToggleSortDir}
         />
 
+        <LibrarySelectionToggle />
+
         <button
           onClick={() => { startNew() }}
           className="flex min-h-touch items-center gap-1 rounded-md bg-primary px-3 text-label-lg font-semibold text-primary-foreground shadow-sm transition-all hover:opacity-90 press-scale focus-ring"
@@ -370,82 +385,12 @@ export const LibraryView = () => {
         progress={semanticProgress}
       />
 
-      {/* Advanced filters disclosure */}
-      <div className="mb-4">
-        <button
-          onClick={() => { setAdvancedOpen(!advancedOpen) }}
-          aria-expanded={advancedOpen}
-          aria-controls="library-advanced-filters"
-          className={cn(
-            'flex min-h-touch items-center gap-1.5 rounded-md border px-3 text-label-lg font-medium transition-colors focus-ring',
-            hasAdvancedFilters
-              ? 'border-saffron/40 bg-saffron-soft/40 text-saffron-deep'
-              : 'border-border bg-background text-ink-soft hover:border-saffron/40',
-          )}
-        >
-          <SlidersHorizontal className="h-3.5 w-3.5" />
-          {ADVANCED_FILTERS_LABEL}
-          <ChevronDown
-            className={cn('h-3 w-3 transition-transform', advancedOpen && 'rotate-180')}
-            aria-hidden="true"
-          />
-          {hasAdvancedFilters && (
-            <span className="ml-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-saffron px-1 text-badge font-bold text-saffron-foreground">
-              {Number(hasDescriptionOnly) + (tagQuery.trim() ? 1 : 0)}
-            </span>
-          )}
-        </button>
+      <LibraryAdvancedFilters />
 
-        {advancedOpen && (
-          <div
-            id="library-advanced-filters"
-            className="mt-2 flex flex-wrap items-end gap-3 rounded-lg border border-border bg-card/60 p-3"
-          >
-            <div className="w-full max-w-xs sm:w-56">
-              <label
-                htmlFor="library-tag-filter"
-                className="mb-1 flex items-center gap-1 text-label font-semibold uppercase tracking-wide text-ink-faint"
-              >
-                <Tag className="h-3 w-3" aria-hidden="true" />
-                {TAG_FILTER_LABEL}
-              </label>
-              <input
-                id="library-tag-filter"
-                type="text"
-                value={tagQuery}
-                onChange={(e) => { setTagQuery(e.target.value) }}
-                placeholder={TAG_FILTER_PLACEHOLDER}
-                className="w-full rounded-md border border-border bg-background px-3 py-2 text-label-lg text-ink placeholder:text-ink-faint focus:border-saffron focus:outline-none focus:ring-1 focus:ring-saffron/30"
-              />
-            </div>
-
-            <div className="flex min-h-touch items-center">
-              <label
-                htmlFor="library-desc-only"
-                className="flex min-h-touch cursor-pointer items-center gap-2 rounded-md border border-border bg-background px-3 text-label-lg font-medium text-ink-soft transition-colors hover:border-saffron/40 focus-ring"
-              >
-                <Checkbox
-                  id="library-desc-only"
-                  checked={hasDescriptionOnly}
-                  onCheckedChange={(checked) => { setHasDescriptionOnly(Boolean(checked)) }}
-                />
-                {HAS_DESCRIPTION_LABEL}
-              </label>
-            </div>
-
-            {hasAdvancedFilters && (
-              <button
-                onClick={clearAdvancedFilters}
-                className="flex min-h-touch items-center gap-1 rounded-md px-2 text-label-lg font-medium text-ink-faint transition-colors hover:text-ink focus-ring"
-              >
-                <X className="h-3 w-3" aria-hidden="true" />
-                {CLEAR_ADVANCED_LABEL}
-              </button>
-            )}
-            <p className="w-full text-caption text-ink-faint">{ADVANCED_FILTERS_HINT}</p>
-          </div>
-        )}
-      </div>
+      {/* Bulk tagging action bar — visible whenever selection mode is on */}
+      {bulkSelectionActive && (
+        <LibraryBulkActionBar visibleIds={visibleIds} filteredIds={filteredIds} />
+      )}
 
       {/* Empty states — only when there is truly nothing to render below */}
       {(allEntities.length === 0 || advancedFilteredEntities.length === 0) && (
@@ -462,6 +407,7 @@ export const LibraryView = () => {
           entities={visibleEntities}
           startEdit={startEdit}
           matchSignals={matchSignals}
+          selection={selection}
         />
       )}
 
@@ -473,6 +419,7 @@ export const LibraryView = () => {
           typeLabel={activePropertyTable.typeLabel}
           columns={activePropertyTable.columns}
           matchSignals={matchSignals}
+          selection={selection}
         />
       )}
       {visibleEntities.length > 0 && viewMode === 'list' && activePropertyTable === null && (
@@ -480,6 +427,7 @@ export const LibraryView = () => {
           entities={visibleEntities}
           startEdit={startEdit}
           matchSignals={matchSignals}
+          selection={selection}
         />
       )}
 
