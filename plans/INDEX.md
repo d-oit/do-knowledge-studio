@@ -12,6 +12,15 @@ carried no longer exist.
 
 ## Active work
 
+### Plan 256 — CI Quality Gate job timeout can't cover its own structural-E2E path (2026-12-14)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | Diagnose the cancelled main CI + failed auto-release on `7869d27c` | Done | Quality Gate job cancelled at its 15 min `timeout-minutes` mid-structural-E2E; auto-release correctly refused to ship without a green CI run |
+| 2 | Raise the job budget; verify on the next main run | Done | `timeout-minutes: 55` with the cancelled-run citation; verification lands with the fix commit's own CI run |
+
+See [Plan 256](256-ci-quality-gate-e2e-timeout-2026-12-14.md).
+
 ### Plan 255 — Saved-searches integration (2026-12-13)
 
 | Wave | Goal | Status | Outcome |
@@ -827,3 +836,4 @@ To preserve link stability across external discussions, commits, and PRs, files 
 | **253** | `plans/253-resume-draft-wipe-strictmode-2026-12-14.md` | Resumed new-note draft wiped by the editor's StrictMode mount flush (`latestRef` held pre-adoption blanks); fix syncs the ref at adoption with a fail-first unit regression and 11/11 home e2e specs green. |
 | **254** | `plans/254-auto-backup-unlock-waitfor-determinism-2026-12-14.md` | Auto-backup unlock spec's default 1 s `waitFor` budget expired under CI load (write landed ~1.1–1.4 s); replaced with a named 5 s `ASYNC_CHAIN_WAIT_MS`, fail-first verified with a simulated slow write. |
 | **255** | `plans/255-saved-searches-integration-2026-12-13.md` | Saved-searches integration (#1341, ADR 060 accepted): envelope + store actions with a no-default `savedSearches` field, Library saved-collections strip, checksummed optional `data/searches.json` backup path with fail-closed verification, v2 corpus-signature component, recovery-snapshot carriage; community PR #1352 integrated. |
+| **256** | `plans/256-ci-quality-gate-e2e-timeout-2026-12-14.md` | CI `quality-gate` job's 15 min timeout cancelled the gate mid-structural-E2E on the first main push to hit that path (PR #1352), failing auto-release; raised to 55 to match the e2e-tests job. |

@@ -156,7 +156,12 @@ jobs:
   quality-gate:
     name: Quality Gate
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # 15 minutes assumed the gate's own steps only; but a structural change
+    # (schema/slice/store edit) makes the gate install Playwright chromium+webkit
+    # and run the full E2E suite itself — run 49288185559 was cancelled at
+    # exactly 15 min mid-E2E on the first main push to hit that path, which
+    # then failed auto-release's green-CI gate. 55 matches the e2e-tests job.
+    timeout-minutes: 55
     needs: changes
     if: needs.changes.outputs.any_code == 'true' && github.event_name != 'schedule'
     steps:
