@@ -55,11 +55,14 @@ test.describe('Library claims list (#1343)', () => {
     await main(page).getByRole('button', { name: /Claims/ }).click();
 
     await expect(main(page).getByRole('heading', { name: 'Claims' })).toBeVisible();
-    await expect(main(page).getByText('3 claims')).toBeVisible();
+    await expect(main(page).getByText('3 claims', { exact: true })).toBeVisible();
     await expect(main(page).getByText(/Local-first keeps data local/)).toBeVisible();
     await expect(main(page).getByText(/Cloud sync is cheap/)).toBeVisible();
     await expect(main(page).getByText(/Orphan claim from a deleted note/)).toBeVisible();
-    await expect(main(page).getByText('Alpha Note')).toBeVisible();
+    // Owner note name on the row (scoped: the right panel lists entities too).
+    await expect(
+      main(page).getByRole('button', { name: /Local-first keeps data local/ }),
+    ).toContainText('Alpha Note');
     // A missing owner renders a labeled state, never a blank list row.
     await expect(main(page).getByText('Note deleted')).toBeVisible();
   });
@@ -70,7 +73,7 @@ test.describe('Library claims list (#1343)', () => {
     await expect(main(page).getByRole('combobox', { name: 'Verification' })).toHaveValue(
       'verified',
     );
-    await expect(main(page).getByText('1 claim')).toBeVisible();
+    await expect(main(page).getByText('1 claim', { exact: true })).toBeVisible();
     await expect(main(page).getByText(/Local-first keeps data local/)).toBeVisible();
     await expect(main(page).getByText(/Cloud sync is cheap/)).toHaveCount(0);
   });
@@ -79,7 +82,7 @@ test.describe('Library claims list (#1343)', () => {
     await main(page).getByRole('button', { name: /Claims/ }).click();
     await main(page).getByLabel('Filter claims by statement').fill('cloud');
 
-    await expect(main(page).getByText('1 claim')).toBeVisible();
+    await expect(main(page).getByText('1 claim', { exact: true })).toBeVisible();
     await expect(main(page).getByText(/Cloud sync is cheap/)).toBeVisible();
     await expect(main(page).getByText(/Local-first keeps data local/)).toHaveCount(0);
   });
@@ -99,7 +102,7 @@ test.describe('Library claims list (#1343)', () => {
     await page.getByRole('button', { name: 'Back to claims list' }).click();
     await expect(main(page).getByRole('heading', { name: 'Claims' })).toBeVisible();
     await expect(main(page).getByLabel('Filter claims by statement')).toHaveValue('cloud');
-    await expect(main(page).getByText('1 claim')).toBeVisible();
+    await expect(main(page).getByText('1 claim', { exact: true })).toBeVisible();
   });
 
   test('exiting returns to entity browsing', async ({ page }) => {

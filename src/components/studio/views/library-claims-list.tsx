@@ -20,6 +20,9 @@ import { cn } from '@/lib/utils'
 /** A claim row whose owner is gone still names the problem instead of hiding it. */
 const OWNER_MISSING_TONE = 'text-amber-700 dark:text-amber-400'
 
+/** Minimum overflow (px) before an ancestor counts as the view scroller. */
+const SCROLL_EPSILON = 1
+
 /** Case-insensitive statement-substring match used by the query filter. */
 const matchesStatement = (claim: Claim, query: string): boolean =>
   claim.statement.toLowerCase().includes(query)
@@ -33,7 +36,7 @@ const matchesStatement = (claim: Claim, query: string): boolean =>
 const findViewScroller = (node: HTMLElement | null): HTMLElement | null => {
   let el = node?.parentElement ?? null
   while (el && el !== document.body) {
-    if (el.clientHeight > 0 && el.scrollHeight > el.clientHeight + 1) return el
+    if (el.clientHeight > 0 && el.scrollHeight > el.clientHeight + SCROLL_EPSILON) return el
     el = el.parentElement
   }
   return null
