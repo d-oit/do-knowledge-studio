@@ -9,6 +9,8 @@ import {
 } from './archive'
 import { buildRestorePreview, composeRestore } from './restore'
 import { CURRENT_SCHEMA_VERSION } from '@/lib/studio/migrations'
+import { createSavedSearch, EMPTY_SAVED_SEARCH_FILTER } from '@/lib/studio/saved-searches'
+import { sha256Text } from './archive-crypto'
 import type { Entity, Claim } from '@/lib/studio/types'
 
 const entity = (id: string, name: string): Entity => ({
@@ -82,6 +84,16 @@ const source: BackupSource = {
   ],
   appVersion: '0.1.0',
 }
+
+const savedCollection = createSavedSearch({
+  name: 'Unverified research this week',
+  query: 'research',
+  ...EMPTY_SAVED_SEARCH_FILTER,
+  claimStatus: ['unverified'],
+  updatedWithinDays: 7,
+})
+
+const sourceWithCollections: BackupSource = { ...source, savedSearches: [savedCollection] }
 
 const parseEnvelope = (raw: string): Record<string, unknown> =>
   JSON.parse(raw) as Record<string, unknown>
@@ -214,6 +226,68 @@ describe('backup archive', () => {
       code: 'manifest',
     })
   })
+
+  it('carries saved collections in a checksummed searches payload (ADR 060)', async () => {
+    const raw = await buildBackupArchive(sourceWithCollections)
+    const envelope = parseEnvelope(raw)
+    const files = envelope.files as Record<string, string>
+    expect(Object.keys(files)).toContain(BACKUP_FILE_PATHS.searches)
+
+    const verified = await verifyBackupArchive(raw)
+    expect(verified.ok).toBe(true)
+    if (!verified.ok) return
+    expect(verified.backup.savedSearches).toEqual([savedCollection])
+  })
+
+  it('still verifies an archive written before collections existed and restores an empty list', async () => {
+    const verified = await verifyBackupArchive(await buildBackupArchive(source))
+    expect(verified.ok).toBe(true)
+    if (!verified.ok) return
+    expect(verified.backup.savedSearches).toEqual([])
+  })
+
+  it('rejects a tampered searches payload', async () => {
+    const raw = await buildBackupArchive(sourceWithCollections)
+    const envelope = parseEnvelope(raw)
+    const files = envelope.files as Record<string, string>
+    files[BACKUP_FILE_PATHS.searches] = files[BACKUP_FILE_PATHS.searches].replace(
+      'research',
+      'tampered',
+    )
+    expect(await verifyBackupArchive(JSON.stringify(envelope))).toMatchObject({
+      ok: false,
+      code: 'checksum',
+    })
+
+    // Schema-valid bytes with an invalid record: re-sign the tampered file so
+    // the failure comes from the payload validation, not the hash.
+    const resigned = parseEnvelope(raw)
+    const resignedFiles = resigned.files as Record<string, string>
+    const invalidPayload = JSON.stringify({
+      savedSearches: [{ ...savedCollection, name: 'x'.repeat(61) }],
+    })
+    resignedFiles[BACKUP_FILE_PATHS.searches] = invalidPayload
+    const manifest = resigned.manifest as { files: { path: string; bytes: number; sha256: string }[] }
+    const entry = manifest.files.find((file) => file.path === BACKUP_FILE_PATHS.searches)
+    if (entry === undefined) throw new Error('fixture failed')
+    entry.bytes = new TextEncoder().encode(invalidPayload).length
+    entry.sha256 = await sha256Text(invalidPayload)
+    expect(await verifyBackupArchive(JSON.stringify(resigned))).toMatchObject({
+      ok: false,
+      code: 'payload',
+    })
+  })
+
+  it('rejects an unknown payload file outside the required and optional sets', async () => {
+    const raw = await buildBackupArchive(source)
+    const envelope = parseEnvelope(raw)
+    const files = envelope.files as Record<string, string>
+    files['data/unknown.json'] = '{}'
+    expect(await verifyBackupArchive(JSON.stringify(envelope))).toMatchObject({
+      ok: false,
+      code: 'manifest',
+    })
+  })
 })
 
 describe('restore composition', () => {
@@ -246,5 +320,35 @@ describe('restore composition', () => {
     const composed = composeRestore(preview, current, { mode: 'merge', duplicatePolicy: 'overwrite' })
 
     expect(composed.entities.map((record) => record.name)).toEqual(['Alpha', 'Beta', 'Custom type'])
+  })
+
+  it('carries saved collections through replace and merge restore', async () => {
+    const verified = await verifyBackupArchive(await buildBackupArchive(sourceWithCollections))
+    if (!verified.ok) throw new Error('fixture failed')
+    const currentWithCollections = { ...current, savedSearches: [savedCollection] }
+
+    const replaced = composeRestore(
+      buildRestorePreview(verified.backup, currentWithCollections),
+      currentWithCollections,
+      { mode: 'replace', duplicatePolicy: 'skip' },
+    )
+    expect(replaced.savedSearches).toEqual([savedCollection])
+
+    // A backup carrying a renamed copy of the same collection id overwrites
+    // it under 'overwrite' and keeps the current record under 'skip'; either
+    // way no note is touched because collections only hold filter state.
+    const renamed = { ...savedCollection, name: 'Renamed' }
+    const overwritten = composeRestore(
+      buildRestorePreview({ ...verified.backup, savedSearches: [renamed] }, currentWithCollections),
+      currentWithCollections,
+      { mode: 'merge', duplicatePolicy: 'overwrite' },
+    )
+    expect(overwritten.savedSearches).toEqual([renamed])
+    const kept = composeRestore(
+      buildRestorePreview({ ...verified.backup, savedSearches: [renamed] }, currentWithCollections),
+      currentWithCollections,
+      { mode: 'merge', duplicatePolicy: 'skip' },
+    )
+    expect(kept.savedSearches).toEqual([savedCollection])
   })
 })

@@ -4,8 +4,10 @@ import {
   migratePersistedState,
   partializePersistedState,
   mergeHydratedState,
+  hydrateWithOutcome,
   HydrationRejectedError,
 } from './hydration'
+import { createSavedSearch, EMPTY_SAVED_SEARCH_FILTER } from './saved-searches'
 import type { Entity, Claim } from './types'
 import type { ValidatedGraph, ValidatedLink, ValidatedMindMap } from './schema'
 import type { HistorySnapshot } from './history-snapshot'
@@ -54,6 +56,7 @@ const createValidPersistedSlice = () => ({
   graphViews: [],
   customEntityTypes: [],
   proposals: [],
+  savedSearches: [],
 })
 
 describe('sanitizeHydration', () => {
@@ -272,6 +275,43 @@ describe('partializePersistedState', () => {
     expect(partial).toEqual(createValidPersistedSlice())
     expect('searchQuery' in partial).toBe(false)
     expect('selectedEntityId' in partial).toBe(false)
+  })
+})
+
+describe('saved collections in hydration (ADR 060)', () => {
+  it('fills an envelope written before collections existed with an empty list', () => {
+    const { savedSearches: _omitted, ...legacy } = createValidPersistedSlice()
+    void _omitted
+    const outcome = hydrateWithOutcome(legacy, {
+      ...createValidPersistedSlice(),
+      entityHistory: [],
+      historyIndex: 0,
+    })
+    expect(outcome.ok).toBe(true)
+    if (outcome.ok) {
+      expect(outcome.state.savedSearches).toEqual([])
+    }
+  })
+
+  it('keeps a stored collection list through hydration', () => {
+    const saved = createSavedSearch({ name: 'Weekly', query: 'ai', ...EMPTY_SAVED_SEARCH_FILTER })
+    const outcome = hydrateWithOutcome(
+      { ...createValidPersistedSlice(), savedSearches: [saved] },
+      { ...createValidPersistedSlice(), savedSearches: [], entityHistory: [], historyIndex: 0 },
+    )
+    expect(outcome.ok).toBe(true)
+    if (outcome.ok) {
+      expect(outcome.state.savedSearches).toEqual([saved])
+    }
+  })
+
+  it('carries savedSearches through partialize', () => {
+    const saved = createSavedSearch({ name: 'Weekly', query: '', ...EMPTY_SAVED_SEARCH_FILTER })
+    const partial = partializePersistedState({
+      ...createValidPersistedSlice(),
+      savedSearches: [saved],
+    } as ReturnType<typeof createValidPersistedSlice>)
+    expect(partial.savedSearches).toEqual([saved])
   })
 })
 

@@ -15,6 +15,7 @@ import {
   type ValidationError,
 } from '@/lib/studio/schema'
 import { SavedGraphViewsSchema } from '@/lib/studio/graph-views'
+import { SavedSearchesSchema, type SavedSearch } from '@/lib/studio/saved-searches'
 import { sanitizeCustomTypes } from '@/lib/studio/custom-types'
 import {
   BACKUP_FILE_PATHS,
@@ -23,6 +24,8 @@ import {
   EnvelopeSchema,
   ManifestSchema,
   MIN_SUPPORTED_SCHEMA_VERSION,
+  OPTIONAL_BACKUP_FILE_PATHS,
+  REQUIRED_BACKUP_FILE_PATHS,
   type BackupCanvas,
   type BackupEnvelope,
   type BackupErrorCode,
@@ -66,18 +69,26 @@ const countRecords = (source: BackupSource): BackupRecordCounts => ({
   tags: source.tags?.length ?? 0,
 })
 
-const buildPayloadFiles = (source: BackupSource): Record<string, string> => ({
-  [BACKUP_FILE_PATHS.entities]: JSON.stringify({ entities: source.entities }),
-  [BACKUP_FILE_PATHS.claims]: JSON.stringify({ claims: source.claims }),
-  [BACKUP_FILE_PATHS.canvas]: JSON.stringify({
-    graph: source.graph ?? null,
-    mindMap: source.mindMap ?? null,
-    links: source.links ?? null,
-    tags: source.tags ?? null,
-    graphViews: source.graphViews ?? null,
-    customEntityTypes: source.customEntityTypes ?? null,
-  }),
-})
+const buildPayloadFiles = (source: BackupSource): Record<string, string> => {
+  const files: Record<string, string> = {
+    [BACKUP_FILE_PATHS.entities]: JSON.stringify({ entities: source.entities }),
+    [BACKUP_FILE_PATHS.claims]: JSON.stringify({ claims: source.claims }),
+    [BACKUP_FILE_PATHS.canvas]: JSON.stringify({
+      graph: source.graph ?? null,
+      mindMap: source.mindMap ?? null,
+      links: source.links ?? null,
+      tags: source.tags ?? null,
+      graphViews: source.graphViews ?? null,
+      customEntityTypes: source.customEntityTypes ?? null,
+    }),
+  }
+  // Collections ride in their own checksummed file when the caller supplies
+  // them; sources that predate ADR 060 keep the legacy three-file shape.
+  if (source.savedSearches !== undefined) {
+    files[BACKUP_FILE_PATHS.searches] = JSON.stringify({ savedSearches: source.savedSearches })
+  }
+  return files
+}
 
 const buildManifestAndFiles = async (
   source: BackupSource,
@@ -156,10 +167,15 @@ const verifyFileHashes = async (
 const parsePayloadFiles = (
   files: Record<string, string>,
 ): BackupFailure | { ok: true; files: Record<string, string> } => {
-  const expected = new Set(Object.values(BACKUP_FILE_PATHS))
   const actual = new Set(Object.keys(files))
-  if (actual.size !== expected.size || [...expected].some((path) => !actual.has(path))) {
-    return failure('manifest', ['backup payload file inventory is incomplete or unexpected'])
+  const missing = REQUIRED_BACKUP_FILE_PATHS.filter((path) => !actual.has(path))
+  if (missing.length > 0) {
+    return failure('manifest', [`backup payload file inventory is incomplete: missing ${missing.join(', ')}`])
+  }
+  const allowed = new Set([...REQUIRED_BACKUP_FILE_PATHS, ...OPTIONAL_BACKUP_FILE_PATHS])
+  const unexpected = [...actual].filter((path) => !allowed.has(path))
+  if (unexpected.length > 0) {
+    return failure('manifest', [`unexpected payload file(s): ${unexpected.join(', ')}`])
   }
   return { ok: true, files }
 }
@@ -167,7 +183,13 @@ const parsePayloadFiles = (
 const validatePayload = (
   files: Record<string, string>,
   manifest: BackupManifest,
-): BackupFailure | { ok: true; entities: VerifiedBackup['entities']; claims: VerifiedBackup['claims']; canvas: BackupCanvas } => {
+): BackupFailure | {
+  ok: true
+  entities: VerifiedBackup['entities']
+  claims: VerifiedBackup['claims']
+  savedSearches: SavedSearch[]
+  canvas: BackupCanvas
+} => {
   const entitiesFile = parseJson(files[BACKUP_FILE_PATHS.entities]) as { entities?: unknown } | undefined
   const claimsFile = parseJson(files[BACKUP_FILE_PATHS.claims]) as { claims?: unknown } | undefined
   const canvasFile = parseJson(files[BACKUP_FILE_PATHS.canvas]) as BackupCanvas | undefined
@@ -187,6 +209,26 @@ const validatePayload = (
   const customEntityTypes = sanitizeCustomTypes(
     (canvasFile as { customEntityTypes?: unknown }).customEntityTypes ?? [],
   )
+  // Saved collections (ADR 060) are user data, not corpus records: an archive
+  // written before they existed restores an empty list, and a malformed or
+  // tampered searches.json fails verification instead of entering the store.
+  let savedSearches: SavedSearch[] = []
+  if (files[BACKUP_FILE_PATHS.searches] !== undefined) {
+    const searchesFile = parseJson(files[BACKUP_FILE_PATHS.searches]) as
+      | { savedSearches?: unknown }
+      | undefined
+    if (searchesFile === undefined || searchesFile.savedSearches === undefined) {
+      return failure('payload', ['searches payload file is not valid JSON'])
+    }
+    const parsedSearches = SavedSearchesSchema.safeParse(searchesFile.savedSearches)
+    if (!parsedSearches.success) {
+      return failure(
+        'payload',
+        parsedSearches.error.issues.map((issue) => `savedSearches.${issue.path.join('.')}: ${issue.message}`),
+      )
+    }
+    savedSearches = parsedSearches.data
+  }
   const validated = ExportPayloadSchema.safeParse({
     version: manifest.schemaVersion,
     exportedAt: manifest.exportedAt,
@@ -257,6 +299,7 @@ const validatePayload = (
     ok: true,
     entities,
     claims,
+    savedSearches,
     canvas: {
       graph: validated.data.graph,
       mindMap: validated.data.mindMap,
@@ -393,6 +436,7 @@ export const verifyBackupArchive = async (
       tags: payload.canvas.tags,
       graphViews: payload.canvas.graphViews ?? [],
       customEntityTypes: payload.canvas.customEntityTypes ?? [],
+      savedSearches: payload.savedSearches,
     },
   }
 }

@@ -28,6 +28,63 @@ const messages = {
   'library.noMatches.action': 'Clear all filters',
   /** Validation: entity name is required. */
   'library.entity.emptyName': 'Entity name cannot be empty',
+  // Saved collections strip (ADR 060, #1137).
+  /** Disclosure toggle that expands the saved-collections strip. */
+  'library.collections.label': 'Collections',
+  /** Accessible name of the expanded saved-collections region. */
+  'library.collections.panelLabel': 'Saved collections',
+  /** Button that saves the Library's active filter state as a new collection. */
+  'library.collections.save': 'Save current filters',
+  /** Label above the inline save form's name input. */
+  'library.collections.nameLabel': 'Collection name',
+  /** Placeholder of the collection name input. */
+  'library.collections.namePlaceholder': 'e.g. Unverified research this week',
+  /** Submit button of the inline save form. */
+  'library.collections.confirm': 'Save',
+  /** Cancel button shared by the inline save and rename forms. */
+  'library.collections.cancel': 'Cancel',
+  /** Row action that writes a collection's filters back into the Library. */
+  'library.collections.apply': 'Apply',
+  /** Row action that renames a collection. */
+  'library.collections.rename': 'Rename',
+  /** Row action that deletes a collection (never the notes it matched). */
+  'library.collections.delete': 'Delete',
+  /** Empty state shown when no collections are saved yet. */
+  'library.collections.empty':
+    'No saved collections yet. Set filters above, then save them here to reopen them later.',
+  /** Per-collection match count. */
+  'library.collections.count': (count: string) => `${count} ${count === '1' ? 'item' : 'items'}`,
+  /** Toast after a collection was saved. */
+  'library.collections.saved': (name: string) => `Saved collection "${name}"`,
+  /** Toast after a collection's filters were applied. */
+  'library.collections.applied': (name: string) => `Showing collection "${name}"`,
+  /** Toast after a collection was renamed. */
+  'library.collections.renamed': (name: string) => `Collection renamed to "${name}"`,
+  /** Toast after a collection was deleted; the notes it matched are untouched. */
+  'library.collections.deleted': (name: string) =>
+    `Deleted collection "${name}" — your notes are untouched`,
+  /** Toast when saving would exceed the collection cap. */
+  'library.collections.limitReached': 'You can save up to 50 collections',
+  /** Toast when a save or rename collides with an existing collection name. */
+  'library.collections.nameTaken': 'A collection with this name already exists',
+  /** Toast when a save or rename input fails validation. */
+  'library.collections.invalid': 'This collection could not be saved — check the name and filters',
+  /** Toast when the renamed or deleted collection is already gone. */
+  'library.collections.notFound': 'That collection no longer exists',
+  /** Refusal: the description-only toggle cannot be stored in a collection. */
+  'library.collections.error.description-only':
+    'The description-only filter cannot be saved in a collection — turn it off first',
+  /** Refusal: the search query exceeds the collection query cap. */
+  'library.collections.error.query-too-long': 'This search query is too long to save in a collection',
+  /** Refusal: a collection filters by several types the Library type filter cannot express. */
+  'library.collections.error.multiple-types':
+    'This collection filters by multiple types, which the Library type filter cannot express',
+  /** Refusal: a collection filters by several exact tags the tag filter cannot express. */
+  'library.collections.error.multiple-tags':
+    'This collection filters by several exact tags, which the Library tag filter cannot express',
+  /** Refusal: a collection uses claim/conflict/recency facets the Library does not filter on. */
+  'library.collections.error.claim-filters':
+    'This collection filters by claim status, confidence, conflicts, or recency, which the Library does not filter on',
   /** Accessible name of the sort-field selector. */
   'library.sort.ariaLabel': 'Sort by',
   /** Visible field names used in the selector options and order announcements. */

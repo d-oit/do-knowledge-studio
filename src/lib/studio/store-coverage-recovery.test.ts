@@ -1,7 +1,8 @@
 import { describe, it, expect, vi } from 'vitest'
 import { useStudioStore } from './store'
 import { restoreFromRecovery } from './recovery-helpers'
-import { makeEntity } from './test-helpers'
+import { makeEntity, resetStore } from './test-helpers'
+import { createSavedSearch, EMPTY_SAVED_SEARCH_FILTER, type SavedSearch } from './saved-searches'
 import {
   installStoreCoverageHooks,
   RECOVERY_KEY,
@@ -10,6 +11,10 @@ import {
 } from './store-coverage-support'
 
 installStoreCoverageHooks()
+
+/** Builds a valid saved collection for recovery fixtures. */
+const makeSavedSearch = (): SavedSearch =>
+  createSavedSearch({ name: 'Recovered collection', query: '', ...EMPTY_SAVED_SEARCH_FILTER })
 
 describe('Studio Store branch coverage', () => {
   describe('importWithRollback', () => {
@@ -155,6 +160,27 @@ describe('Studio Store branch coverage', () => {
       expect(localStorage.getItem(RECOVERY_KEY)).toBeNull()
     })
 
+    it('restores saved collections carried by the snapshot (ADR 060)', async () => {
+      const saved = makeSavedSearch()
+      const payload = validPayload() as ReturnType<typeof validPayload> & {
+        snapshot: { savedSearches?: unknown[] }
+      }
+      payload.snapshot.savedSearches = [saved]
+      localStorage.setItem(RECOVERY_KEY, JSON.stringify(payload))
+      resetStore({ savedSearches: [] })
+      const result = await restoreFromRecovery()
+      expect(result.success).toBe(true)
+      expect(useStudioStore.getState().savedSearches).toEqual([saved])
+    })
+
+    it('keeps the current collections when a pre-ADR snapshot carries none', async () => {
+      const kept = makeSavedSearch()
+      resetStore({ savedSearches: [kept] })
+      localStorage.setItem(RECOVERY_KEY, JSON.stringify(validPayload()))
+      const result = await restoreFromRecovery()
+      expect(result.success).toBe(true)
+      expect(useStudioStore.getState().savedSearches).toEqual([kept])
+    })
     it('returns the thrown message when storage access fails', async () => {
       stubLocalStorage({
         getItem: () => {

@@ -49,6 +49,9 @@ vi.mock('lucide-react', () => {
     SlidersHorizontal: Icon,
     Tag: Icon,
     ChevronDown: Icon,
+    Bookmark: Icon,
+    BookmarkPlus: Icon,
+    Pencil: Icon,
     CheckIcon: Icon,
     Sparkles: Icon,
   }
@@ -88,6 +91,9 @@ export const mockSetTagQuery = vi.fn()
 export const mockSetHasDescriptionOnly = vi.fn()
 export const mockSetViewMode = vi.fn()
 export const mockSetShowAll = vi.fn()
+export const mockAddSavedSearch = vi.fn()
+export const mockRenameSavedSearch = vi.fn()
+export const mockRemoveSavedSearch = vi.fn()
 
 export const mockEntities = [
   {
@@ -126,6 +132,8 @@ export const libraryViewState = {
   currentHasDescriptionOnly: false,
   currentViewMode: 'grid',
   currentShowAll: false,
+  currentClaims: [] as unknown[],
+  currentSavedSearches: [] as unknown[],
   currentEntities: mockEntities as Entity[],
   filteredEntities: mockEntities as Entity[],
 }
@@ -156,6 +164,11 @@ vi.mock('@/lib/studio/store', () => ({
       rightPanelOpen: libraryViewState.currentRightPanelOpen,
       semanticSearchEnabled: libraryViewState.currentSemanticSearchEnabled,
       setSemanticSearchEnabled: mockSetSemanticSearchEnabled,
+      claims: libraryViewState.currentClaims,
+      savedSearches: libraryViewState.currentSavedSearches,
+      addSavedSearch: mockAddSavedSearch,
+      renameSavedSearch: mockRenameSavedSearch,
+      removeSavedSearch: mockRemoveSavedSearch,
     }),
   useFilteredEntities: () => libraryViewState.filteredEntities,
 }))
@@ -193,6 +206,7 @@ export const resetLibraryViewMocks = () => {
   libraryViewState.currentHasDescriptionOnly = false
   libraryViewState.currentViewMode = 'grid'
   libraryViewState.currentShowAll = false
+  libraryViewState.currentSavedSearches = []
 }
 
 export const SEMANTIC_DEBOUNCE_PROBE_MS = 400

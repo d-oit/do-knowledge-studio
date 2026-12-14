@@ -61,9 +61,79 @@ export const normalizeSavedSearchName = (name: string): string =>
 export const createSavedSearch = (input: SavedSearchInput): SavedSearch =>
   SavedSearchSchema.parse({
     ...input,
+    // Stored names are always trimmed and length-capped, mirroring
+    // buildSavedGraphView; a whitespace-only name fails the schema here.
+    name: normalizeSavedSearchName(input.name),
     id: crypto.randomUUID(),
     createdAt: new Date().toISOString(),
   })
+
+/** Why a collection list mutation was refused. */
+export type SavedSearchMutationError =
+  | 'invalid'
+  | 'name-taken'
+  | 'limit-reached'
+  | 'not-found'
+
+/** Outcome of a validated collection list mutation. */
+export type SavedSearchMutation =
+  | { ok: true; searches: SavedSearch[]; saved: SavedSearch }
+  | { ok: false; reason: SavedSearchMutationError }
+
+/** True when another collection already uses this name, compared case-insensitively. */
+export const savedSearchNameTaken = (searches: SavedSearch[], name: string): boolean => {
+  const normalized = normalizeSavedSearchName(name).toLowerCase()
+  return searches.some((existing) => existing.name.toLowerCase() === normalized)
+}
+
+/**
+ * Appends a validated collection, enforcing the cap and name uniqueness.
+ * Never throws: invalid input is reported through the reason, so store
+ * actions stay total.
+ */
+export const addSavedSearchToList = (
+  searches: SavedSearch[],
+  input: SavedSearchInput,
+): SavedSearchMutation => {
+  if (searches.length >= MAX_SAVED_SEARCHES) return { ok: false, reason: 'limit-reached' }
+  if (savedSearchNameTaken(searches, input.name)) return { ok: false, reason: 'name-taken' }
+  try {
+    const saved = createSavedSearch(input)
+    return { ok: true, searches: [...searches, saved], saved }
+  } catch {
+    return { ok: false, reason: 'invalid' }
+  }
+}
+
+/**
+ * Renames one collection in place under the same cap and uniqueness rules.
+ * The list order is preserved so a rename never shuffles the strip.
+ */
+export const renameSavedSearchInList = (
+  searches: SavedSearch[],
+  id: string,
+  name: string,
+): SavedSearchMutation => {
+  const target = searches.find((search) => search.id === id)
+  if (target === undefined) return { ok: false, reason: 'not-found' }
+  if (savedSearchNameTaken(searches.filter((search) => search.id !== id), name)) {
+    return { ok: false, reason: 'name-taken' }
+  }
+  const normalizedName = normalizeSavedSearchName(name)
+  const renamed: SavedSearch = { ...target, name: normalizedName }
+  if (!SavedSearchSchema.safeParse(renamed).success || normalizedName.length === 0) {
+    return { ok: false, reason: 'invalid' }
+  }
+  return {
+    ok: true,
+    searches: searches.map((search) => (search.id === id ? renamed : search)),
+    saved: renamed,
+  }
+}
+
+/** Removes one collection; the notes it matched are never touched. */
+export const removeSavedSearchFromList = (searches: SavedSearch[], id: string): SavedSearch[] =>
+  searches.filter((search) => search.id !== id)
 
 /** Pure predicate: does an entity match the collection filter (text matched by caller). */
 export const entityMatchesSavedSearch = (

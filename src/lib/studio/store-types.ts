@@ -11,6 +11,7 @@ import type { ClaimReviewOutcome } from './claim-review'
 import type { CustomFieldKind, CustomTypeDef, CustomTypeTone } from './custom-types'
 import type { SynthesisProposal } from '@/lib/synthesis/types'
 import type { SavedGraphView } from './graph-views'
+import type { SavedSearch, SavedSearchInput, SavedSearchMutation } from './saved-searches'
 import type { ValidatedGraph, ValidatedMindMap, ValidatedLink, ValidatedTag } from './schema'
 import type { HistorySnapshot } from './history-snapshot'
 import type { RecoveryPersistFailure } from './recovery-helpers'
@@ -26,6 +27,8 @@ export interface ImportOptions {
   graphViews?: SavedGraphView[]
   /** Custom entity types restored from a backup; omitted imports keep the current list. */
   customEntityTypes?: CustomTypeDef[]
+  /** Saved collections restored from a backup; omitted imports keep the current list. */
+  savedSearches?: SavedSearch[]
 }
 
 /** Full shape of the Zustand store state and actions. */
@@ -169,6 +172,17 @@ export interface StudioState {
   graphViews: SavedGraphView[]
   saveGraphView: (view: SavedGraphView) => void
   deleteGraphView: (id: string) => void
+
+  // Saved collections (ADR 060, #1137). Durable user data next to the saved
+  // graph views: they ride the envelope and backups, and mutating one never
+  // touches the notes it matched.
+  savedSearches: SavedSearch[]
+  /** Saves a collection; the refusal reason names why nothing was stored. */
+  addSavedSearch: (input: SavedSearchInput) => SavedSearchMutation
+  /** Renames a collection in place; the refusal reason names why nothing changed. */
+  renameSavedSearch: (id: string, name: string) => SavedSearchMutation
+  /** Removes a collection; false when the id is unknown. */
+  removeSavedSearch: (id: string) => boolean
 
   // Theme handled by next-themes — store tracks UI side effects only
 }

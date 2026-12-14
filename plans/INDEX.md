@@ -12,6 +12,13 @@ carried no longer exist.
 
 ## Active work
 
+### Plan 255 — Saved-searches integration (2026-12-13)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1–3 | Issues #1341/ADR 060: canonical envelope + store actions, Library strip, `data/searches.json` backup payload, restore/merge carriage, v2 signature, recovery snapshot | Done | See [Plan 255](255-saved-searches-integration-2026-12-13.md) |
+| 4 | Verification | Done | New unit/component suites; LESSON-041 re-injections; lint, typecheck, tests, build, quality gate, and targeted e2e green |
+
 ### Plan 253 — Resumed new-note draft wiped by the editor's mount flush (2026-12-14)
 
 | Wave | Goal | Status | Outcome |
@@ -144,7 +151,7 @@ See [Plan 244](244-custom-type-properties-2026-12-08.md).
 | Wave | Goal | Status | Outcome |
 | --- | --- | --- | --- |
 | 1 | Audit the unwired saved-searches model and record the wiring decision | Done | ADR 060 (Proposed): canonical-envelope persistence like graphViews, no schema-version bump, `data/searches.json` backup payload, Library strip with debounced counts. See [Plan 241](241-saved-searches-adr-2026-12-04.md) |
-| 2–4 | Envelope + store actions, Library surface, backup payload + E2E | Pending approval | Implementation starts once ADR 060 is accepted |
+| 2–4 | Envelope + store actions, Library surface, backup payload + E2E | Done | Implemented under [Plan 255](255-saved-searches-integration-2026-12-13.md); ADR 060 accepted 2026-12-14 with Decision §1 amended to the no-default envelope pattern |
 
 ### Plan 240 — Auto-backup wiring (2026-12-04)
 
@@ -637,7 +644,7 @@ its file. Rows with a superseded or historical status keep that word.
 | 057 | MCP remains an optional adapter (2026-11-26) | Accepted | plans/ADRs/057-mcp-optional-adapter.md |
 | 058 | OPFS-backed binary persistence for the vector index (2026-11-30) | Proposed — evaluation only, deferred (#1216) | plans/ADRs/058-opfs-vector-index-evaluation.md |
 | 059 | Automatic rotating local backups via File System Access (2026-12-04) | Accepted (#1136) | plans/ADRs/059-auto-backup-fsa.md |
-| 060 | Saved searches (smart collections) persistence and surface (2026-12-04) | Proposed (#1137) | plans/ADRs/060-saved-searches.md |
+| 060 | Saved searches (smart collections) persistence and surface (2026-12-04) | Accepted (2026-12-14; #1137/#1341) | plans/ADRs/060-saved-searches.md |
 | 061 | do-harness-style release automation, adapted (2026-12-07) | Proposed (Plan 243) | plans/ADRs/061-release-automation.md |
 | 062 | user-defined entity types stored as constrained definitions (2026-12-07) | Accepted (Plan 242) | plans/ADRs/062-custom-entity-types.md |
 
@@ -819,3 +826,4 @@ To preserve link stability across external discussions, commits, and PRs, files 
 | **252** | `plans/252-wave11-security-review-2026-12-13.md` | Wave-11 independent security review of at-rest encryption: 36 ADR claims verified, 2 Medium (disable plaintext-before-verify, unlock rehydrate write window) and 5 Lower findings fixed or dispositioned, all with fail-first tests; Plan 214 security sign-off recorded. |
 | **253** | `plans/253-resume-draft-wipe-strictmode-2026-12-14.md` | Resumed new-note draft wiped by the editor's StrictMode mount flush (`latestRef` held pre-adoption blanks); fix syncs the ref at adoption with a fail-first unit regression and 11/11 home e2e specs green. |
 | **254** | `plans/254-auto-backup-unlock-waitfor-determinism-2026-12-14.md` | Auto-backup unlock spec's default 1 s `waitFor` budget expired under CI load (write landed ~1.1–1.4 s); replaced with a named 5 s `ASYNC_CHAIN_WAIT_MS`, fail-first verified with a simulated slow write. |
+| **255** | `plans/255-saved-searches-integration-2026-12-13.md` | Saved-searches integration (#1341, ADR 060 accepted): envelope + store actions with a no-default `savedSearches` field, Library saved-collections strip, checksummed optional `data/searches.json` backup path with fail-closed verification, v2 corpus-signature component, recovery-snapshot carriage; community PR #1352 integrated. |

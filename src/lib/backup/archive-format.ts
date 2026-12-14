@@ -5,6 +5,7 @@ import { z } from 'zod'
 import type { Entity, Claim } from '@/lib/studio/types'
 import type { CustomTypeDef } from '@/lib/studio/custom-types'
 import type { SavedGraphView } from '@/lib/studio/graph-views'
+import type { SavedSearch } from '@/lib/studio/saved-searches'
 import type {
   ValidatedGraph,
   ValidatedLink,
@@ -32,7 +33,22 @@ export const BACKUP_FILE_PATHS = {
   entities: 'data/entities.json',
   claims: 'data/claims.json',
   canvas: 'data/canvas.json',
+  /** Saved collections (ADR 060); archives written before them omit the file. */
+  searches: 'data/searches.json',
 } as const
+
+/** Payload paths every verifiable archive must carry (the pre-ADR-060 set). */
+export const REQUIRED_BACKUP_FILE_PATHS: readonly string[] = [
+  BACKUP_FILE_PATHS.entities,
+  BACKUP_FILE_PATHS.claims,
+  BACKUP_FILE_PATHS.canvas,
+]
+
+/**
+ * Payload paths an archive may omit. Absent optional files restore as an
+ * empty list, so archives written before ADR 060 still verify and restore.
+ */
+export const OPTIONAL_BACKUP_FILE_PATHS: readonly string[] = [BACKUP_FILE_PATHS.searches]
 
 export interface BackupEncryptionHeader {
   algorithm: 'AES-256-GCM'
@@ -112,6 +128,8 @@ export interface BackupCanvas {
 export interface BackupSource extends BackupCanvas {
   entities: Entity[]
   claims: Claim[]
+  /** Saved collections (ADR 060); callers that predate them omit the field. */
+  savedSearches?: SavedSearch[] | null
   appVersion: string
 }
 
@@ -120,6 +138,8 @@ export interface VerifiedBackup extends BackupCanvas {
   manifest: BackupManifest
   entities: Entity[]
   claims: Claim[]
+  /** Empty for archives written before collections existed. */
+  savedSearches: SavedSearch[]
 }
 
 /** Validation of the archive encryption header before decryption. */

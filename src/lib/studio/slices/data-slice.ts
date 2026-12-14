@@ -47,6 +47,9 @@ const corpusPatch = (entities: Entity[], claims: Claim[], options?: ImportOption
     ...(options?.graphViews ? { graphViews: options.graphViews } : {}),
     // Same rule for custom types: only a backup restore replaces the list.
     ...(options?.customEntityTypes ? { customEntityTypes: options.customEntityTypes } : {}),
+    // Same rule for saved collections (ADR 060): only a backup restore
+    // replaces the list; an empty array is a real replacement.
+    ...(options?.savedSearches ? { savedSearches: options.savedSearches } : {}),
   }
 }
 
@@ -107,6 +110,7 @@ export const createDataSlice: StudioSlice<DataSlice> = (set, get) => ({
           mindMap: snapshot.mindMap,
           links: snapshot.links,
           tags: snapshot.tags,
+          savedSearches: preImport.savedSearches,
           // A failed import may have replaced the saved-view list before
           // failing: restore it along with the corpus, or the rolled-back
           // library keeps the incoming definitions (#1332).

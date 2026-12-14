@@ -14,6 +14,7 @@ import type { ValidatedGraph, ValidatedMindMap, ValidatedLink, ValidatedTag } fr
 import type { HistorySnapshot } from './history-snapshot'
 import type { SavedGraphView } from './graph-views'
 import type { CustomTypeDef } from './custom-types'
+import type { SavedSearch } from './saved-searches'
 import { isAtRestEncryptionEnabled } from './at-rest-session'
 import { logger } from '@/lib/logging/logger'
 
@@ -42,6 +43,8 @@ export interface RecoverySnapshot {
   graphViews?: SavedGraphView[]
   /** Custom entity-type definitions carried with the corpus (#1332). */
   customEntityTypes?: CustomTypeDef[]
+  /** Saved collections carried with the corpus (ADR 060, #1341). */
+  savedSearches?: SavedSearch[]
 }
 
 /** Creates a deep-cloned recovery snapshot from the current store state. */
@@ -56,6 +59,7 @@ export const buildRecoverySnapshot = (state: {
   tags?: ValidatedTag[]
   graphViews?: SavedGraphView[]
   customEntityTypes?: CustomTypeDef[]
+  savedSearches?: SavedSearch[]
 }): RecoverySnapshot => ({
   entities: structuredClone(state.entities),
   claims: structuredClone(state.claims),
@@ -70,6 +74,7 @@ export const buildRecoverySnapshot = (state: {
   // fields" (#1332).
   graphViews: structuredClone(state.graphViews ?? []),
   customEntityTypes: structuredClone(state.customEntityTypes ?? []),
+  savedSearches: structuredClone(state.savedSearches ?? []),
 })
 
 /* ------------------------------------------------------------------------- *
