@@ -44,7 +44,7 @@ Context: Use Explore agent, check past patterns, identify available agents.
 
 ## Phase 2: Task Decomposition
 
-Use **task-decomposition** skill:
+Decompose the goal into sub-goals:
 
 ```markdown
 ### Sub-Goals
@@ -131,7 +131,6 @@ See **[execution-strategies.md](execution-strategies.md)** for details.
 
 ## Integration
 
-- **task-decomposition**: Phase 2
 - **parallel-execution**: Strategy implementation
 
 ## Summary

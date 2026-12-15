@@ -143,7 +143,7 @@ Result: Reliability maintained, context efficiency improved
 
 ## Integration with Other Skills
 
-- **task-decomposition**: Use TRIZ to identify contradictions before decomposing
+- **goap-planning**: Use TRIZ to identify contradictions before decomposing
 - **agent-coordination**: Apply IFR to coordination strategy selection
 - **iterative-refinement**: Use contradiction analysis to guide refinement cycles
 

@@ -6,7 +6,7 @@ version: "1.0"
 template_version: "1.0"
 metadata:
   source: codified from ~12 sessions of PR CI fix work
-  related-skills: codacy, git-github-workflow
+  related-skills: codacy, github-workflow
 allowed-tools: "read grep bash edit write"
 ---
 
