@@ -36,12 +36,21 @@ See [Plan 257](257-library-bulk-tagging-2026-12-14.md).
 | 1–3 | Issue #1343: claims-list session state in the ui-slice, the library claims list surface, and Home/timeline/review entry points that hand off an exact claim through `openClaimsList` | Done | See [Plan 258](258-claims-list-navigation-2026-12-14.md) |
 | 4 | Verification | Done | New unit suites with LESSON-041 re-injections recorded in the plan; lint, typecheck, typecheck:test, tests (4071), build, quality gate, and 31/31 targeted e2e green |
 
+### Plan 257 — Docs-only main pushes produce no CI run, so auto-release always fails on them (2026-12-15)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | Diagnose the auto-release failure on the docs-only merge `24df9ebc` | Done | Zero CI runs exist for the SHA; `on.push.paths-ignore` suppressed the workflow, breaking the green-run invariant auto-release's fail-closed gate requires |
+| 2 | Restore the invariant | Done | `paths-ignore` removed from the push trigger; `changes` already scopes code jobs, so docs-only pushes conclude green |
+
+See [Plan 257](257-ci-green-run-invariant-2026-12-15.md).
+
 ### Plan 256 — CI Quality Gate job timeout can't cover its own structural-E2E path (2026-12-14)
 
 | Wave | Goal | Status | Outcome |
 | --- | --- | --- | --- |
-| 1 | Diagnose the cancelled main CI + failed auto-release on `7869d27c` | Done | Quality Gate job cancelled at its 15 min `timeout-minutes` mid-structural-E2E; auto-release correctly refused to ship without a green CI run |
-| 2 | Raise the job budget; verify on the next main run | Done | `timeout-minutes: 55` with the cancelled-run citation; verification lands with the fix commit's own CI run |
+| 1 | Diagnose the cancelled main CI + failed auto-release on `7869d27c` | Done | Quality Gate job cancelled at its 15 min `timeout-minutes` mid-structural-E2E; auto-release correctly refused to ship without a green CI run. Post-merge correction: recurring since 2026-12-09 (six occurrences) |
+| 2 | Raise the job budget; verify under the real structural-E2E workload | Done | `timeout-minutes: 55`; verified by main runs 49325787073 (`7a5dbde8`) and 49370549517 (`b17e1180`) completing the gate incl. structural E2E green in ~35 min |
 
 See [Plan 256](256-ci-quality-gate-e2e-timeout-2026-12-14.md).
 
@@ -861,3 +870,4 @@ To preserve link stability across external discussions, commits, and PRs, files 
 | **254** | `plans/254-auto-backup-unlock-waitfor-determinism-2026-12-14.md` | Auto-backup unlock spec's default 1 s `waitFor` budget expired under CI load (write landed ~1.1–1.4 s); replaced with a named 5 s `ASYNC_CHAIN_WAIT_MS`, fail-first verified with a simulated slow write. |
 | **255** | `plans/255-saved-searches-integration-2026-12-13.md` | Saved-searches integration (#1341, ADR 060 accepted): envelope + store actions with a no-default `savedSearches` field, Library saved-collections strip, checksummed optional `data/searches.json` backup path with fail-closed verification, v2 corpus-signature component, recovery-snapshot carriage; community PR #1352 integrated. |
 | **256** | `plans/256-ci-quality-gate-e2e-timeout-2026-12-14.md` | CI `quality-gate` job's 15 min timeout cancelled the gate mid-structural-E2E on the first main push to hit that path (PR #1352), failing auto-release; raised to 55 to match the e2e-tests job. |
+| **257** | `plans/257-ci-green-run-invariant-2026-12-15.md` | Docs-only main pushes triggered no CI run (`paths-ignore`), so auto-release's fail-closed gate always failed on them; trigger filter removed — `changes` scopes code jobs and docs-only pushes now conclude green. |
