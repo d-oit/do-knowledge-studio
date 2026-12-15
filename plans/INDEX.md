@@ -40,8 +40,8 @@ See [Plan 257](257-library-bulk-tagging-2026-12-14.md).
 
 | Wave | Goal | Status | Outcome |
 | --- | --- | --- | --- |
-| 1 | Diagnose the cancelled main CI + failed auto-release on `7869d27c` | Done | Quality Gate job cancelled at its 15 min `timeout-minutes` mid-structural-E2E; auto-release correctly refused to ship without a green CI run |
-| 2 | Raise the job budget; verify on the next main run | Done | `timeout-minutes: 55` with the cancelled-run citation; verification lands with the fix commit's own CI run |
+| 1 | Diagnose the cancelled main CI + failed auto-release on `7869d27c` | Done | Quality Gate job cancelled at its 15 min `timeout-minutes` mid-structural-E2E; auto-release correctly refused to ship without a green CI run. Post-merge correction: recurring since 2026-12-09 (six occurrences) |
+| 2 | Raise the job budget; verify under the real structural-E2E workload | Done | `timeout-minutes: 55`; verified by main runs 49325787073 (`7a5dbde8`) and 49370549517 (`b17e1180`) completing the gate incl. structural E2E green in ~35 min |
 
 See [Plan 256](256-ci-quality-gate-e2e-timeout-2026-12-14.md).
 
