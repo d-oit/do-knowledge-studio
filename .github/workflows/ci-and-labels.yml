@@ -9,7 +9,7 @@ on:
     # the exact pushed SHA, and a push skipped by paths-ignore produces no CI
     # run at all — docs-only main pushes therefore failed auto-release every
     # time (run for 24df9ebc: "no CI run appeared … nothing is proven", plan
-    # 257). The `changes` job already scopes which code jobs run, so a
+    # 259). The `changes` job already scopes which code jobs run, so a
     # docs-only push just concludes green with everything skipped.
   pull_request:
     branches: [main, develop]
