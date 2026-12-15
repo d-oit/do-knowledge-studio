@@ -19,6 +19,16 @@ carried no longer exist.
 | 1–3 | GOAL.md spec-optional item: verified-only composition helpers in `graph-query.ts`, a labeled toolbar toggle composing over facet and query results, session-level local state (not persisted), unit/component/e2e tests | Done | See [Plan 260](260-verified-only-graph-filter-2026-12-14.md) |
 | 4 | Verification | Done | Lint, typecheck, typecheck:test, 4107+ tests, build, and quality gate green; LESSON-041 re-injections recorded in the plan; targeted e2e 3/3 on chromium |
 
+### Plan 262 — Ladybird compatibility assessment: opt-in smoke suite + report (2026-12-14)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | Opt-in WebDriver smoke suite (Issue #1204) | Done | `scripts/ladybird/smoke.mjs` + `probes.mjs`: six classified checks; clean skip without `LADYBIRD_DRIVER_URL`, classified failure on a bogus driver URL; supersedes the plan-235 binary-spawn runner |
+| 2 | Compatibility report | Done | API matrix ([research] / [verified-in-suite]), precise service-worker break list, gaps, go/no-go: keep as opt-in experiment, no CI gate or support promise |
+| 3 | Verification | Done | Lint, typecheck, typecheck:test, tests, build, quality gate green; skip + bogus-URL + LESSON-041 guard-inversion recorded in the plan |
+
+See [Plan 262](262-ladybird-compatibility-2026-12-14.md).
+
 ### Plan 257 — Library multi-select and reversible bulk tagging (2026-12-14)
 
 | Wave | Goal | Status | Outcome |
@@ -882,3 +892,4 @@ To preserve link stability across external discussions, commits, and PRs, files 
 | **256** | `plans/256-ci-quality-gate-e2e-timeout-2026-12-14.md` | CI `quality-gate` job's 15 min timeout cancelled the gate mid-structural-E2E on the first main push to hit that path (PR #1352), failing auto-release; raised to 55 to match the e2e-tests job. |
 | **259** | `plans/259-ci-green-run-invariant-2026-12-15.md` | Docs-only main pushes triggered no CI run (`paths-ignore`), so auto-release's fail-closed gate always failed on them; trigger filter removed — `changes` scopes code jobs and docs-only pushes now conclude green. |
 | **261** | `plans/261-skill-catalog-cleanup-2026-12-15.md` | Skill catalog cleanup: removed the unused `.agents/skills-optional` tree (8 skills incl. jules/jules-implement), the jules manifest entry + `create-jules-issues.yml` workflow + jules-bot auto-merge handling, and the three retired alias skills (git-github-workflow, task-decomposition, triz-analysis) with every reference updated and surfaces re-synced at 50 skills. Renumbered from 260 (duplicate) post-merge. |
+| **262** | `plans/262-ladybird-compatibility-2026-12-14.md` | Ladybird compatibility assessment: replaced the plan-235 binary-spawn runner with an opt-in WebDriver-URL smoke suite (`scripts/ladybird/smoke.mjs` + `probes.mjs`, six classified checks, clean skip without `LADYBIRD_DRIVER_URL`) and recorded the API-matrix report; go/no-go: keep as opt-in experiment, no CI gate. Renumbered from 259 (taken on main). |
