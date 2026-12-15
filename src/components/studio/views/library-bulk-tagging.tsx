@@ -79,13 +79,15 @@ export const LibraryBulkActionBar = ({ visibleIds, filteredIds }: LibraryBulkAct
   // keystroke, so the preview must not scan the corpus per selected id.
   const entityById = useMemo(() => indexEntitiesById(entities), [entities])
   // Preview against the CURRENT corpus, exactly like the commit will: the
-  // count is what would change, not what is merely selected.
+  // count is what would change, not what is merely selected. The raw input is
+  // passed through — plan/apply normalize once, matching the editor's single
+  // strip, so a double `#` cannot be stripped twice.
   const affectedCount = tag === ''
     ? 0
     : planBulkTagChange(
         entities,
         scope === 'selected' ? [...selectedIds] : filteredIds,
-        tag,
+        tagInput,
         operation,
         entityById,
       ).changed.length
@@ -94,7 +96,7 @@ export const LibraryBulkActionBar = ({ visibleIds, filteredIds }: LibraryBulkAct
     if (tag === '') return
     const outcome = applyBulkTagChange({
       ids: scope === 'selected' ? [...selectedIds] : filteredIds,
-      tag,
+      tag: tagInput,
       operation,
     })
     if (outcome.changedCount > 0) {

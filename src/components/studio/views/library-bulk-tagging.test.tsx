@@ -14,6 +14,21 @@ import {
 } from './library-view.test-helpers'
 import { LibraryBulkActionBar, LibrarySelectionToggle } from './library-bulk-tagging'
 import { LibraryView } from './library-view'
+import { indexEntitiesById, planBulkTagChange } from '@/lib/studio/bulk-tagging'
+
+// Wrap the real planner/index so the prebuilt-index wiring can be asserted
+// without changing behavior for the other tests.
+vi.mock('@/lib/studio/bulk-tagging', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/studio/bulk-tagging')>()
+  return {
+    ...actual,
+    indexEntitiesById: vi.fn(actual.indexEntitiesById),
+    planBulkTagChange: vi.fn(actual.planBulkTagChange),
+  }
+})
+
+const mockedIndexEntitiesById = vi.mocked(indexEntitiesById)
+const mockedPlanBulkTagChange = vi.mocked(planBulkTagChange)
 
 const BAR_PROPS = {
   visibleIds: ['ent-1', 'ent-2'],
@@ -84,9 +99,17 @@ describe('LibraryBulkActionBar', () => {
 
   it('plans the preview from a prebuilt id index (#1342)', () => {
     libraryViewState.bulkSelectedIds = new Set(['ent-1', 'ent-2'])
+    mockedIndexEntitiesById.mockClear()
+    mockedPlanBulkTagChange.mockClear()
     const find = vi.spyOn(libraryViewState.currentEntities, 'find')
     renderBar()
     fireEvent.change(screen.getByLabelText('Add tag'), { target: { value: 'research' } })
+    // The bar builds the id index itself and feeds it to the planner; the
+    // planner must not fall back to a per-id `find` scan over the corpus.
+    expect(mockedIndexEntitiesById).toHaveBeenCalledWith(libraryViewState.currentEntities)
+    expect(mockedPlanBulkTagChange).toHaveBeenCalled()
+    const indexArg = mockedPlanBulkTagChange.mock.calls[0]?.[4]
+    expect(indexArg).toBe(mockedIndexEntitiesById.mock.results.at(-1)?.value)
     expect(find).not.toHaveBeenCalled()
     find.mockRestore()
   })
@@ -101,7 +124,7 @@ describe('LibraryBulkActionBar', () => {
     expect(mockApplyBulkTagChange).toHaveBeenCalledTimes(1)
     expect(mockApplyBulkTagChange).toHaveBeenCalledWith({
       ids: ['ent-1'],
-      tag: 'research',
+      tag: '  research  ',
       operation: 'add',
     })
     await waitFor(() => {

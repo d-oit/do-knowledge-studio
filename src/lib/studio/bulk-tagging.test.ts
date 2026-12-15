@@ -29,6 +29,10 @@ describe('normalizeBulkTag', () => {
   it('strips one leading # like the entity editor (#1342)', () => {
     expect(normalizeBulkTag('  #research  ')).toBe('research')
   })
+
+  it('strips only one leading # so a double hash is not stripped twice', () => {
+    expect(normalizeBulkTag('##research')).toBe('#research')
+  })
 })
 
 describe('planBulkTagChange', () => {
