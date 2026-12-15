@@ -1,4 +1,8 @@
-# Plan 260 — Skill catalog cleanup: jules apparatus, skills-optional, retired aliases (2026-12-15)
+# Plan 261 — Skill catalog cleanup: jules apparatus, skills-optional, retired aliases (2026-12-15)
+
+> Renumbered from 260 post-merge (PR #1377 review): 260 was already taken by
+> `260-verified-only-graph-filter-2026-12-14.md`; creating a duplicate was a
+> hygiene violation.
 
 **Source**: user request — "cleanup skills: remove jules and other non used
 skills". The canonical catalog (`.agents/skills/`) had grown three classes of
@@ -43,18 +47,53 @@ updated, not just deleted:
 - generated agent surfaces (`.claude`, `.gemini`, `.qwen`, …) re-synced by
   `setup-skills.sh`: stale symlinks pruned, 50 skills everywhere.
 
-Historical records (`agents-docs/lessons/*`, `MIGRATION.md`) intentionally
-keep their period mentions — they describe past states, not live wiring.
+Historical records (`agents-docs/lessons/*`, `agents-docs/MAINTENANCE.md`
+PR-log table, `MIGRATION.md`) intentionally keep their period mentions —
+they describe past states, not live wiring.
 
 ## Falsifiable exit criteria
 
 - [x] `grep -ri jules` across `.agents/ .github/ scripts/ agents-docs/`
-      AGENTS.md README.md returns nothing.
+      AGENTS.md README.md returns nothing outside the intentional
+      historical mentions (see carve-out above; the PR-log table in
+      `agents-docs/MAINTENANCE.md` was initially missed and folded into
+      the carve-out after post-merge review).
 - [x] `./scripts/setup-skills.sh` and `./scripts/validate-skills.sh` pass
       with 50 canonical skills and no missing/stale symlinks.
 - [x] `node scripts/check-doc-consistency.mjs` green.
 - [x] `./scripts/quality_gate.sh` green (including the agent-surface and
       SKILL.md link validation over the shrunken catalog).
+
+## Post-merge review corrections (PR #1377)
+
+The first pass deleted skills but missed live references that skill
+validation does not cover. All fixed in the follow-up PR:
+
+- `.opencode/commands/git-github-workflow.md` — dead slash command invoking
+  the deleted skill's `run.sh`; deleted.
+- `goap-planning` SKILL.md/evals, `.claude/agents/goap-agent.md`,
+  `parallel-execution/references/guide.md`, `triz-solver` SKILL.md —
+  dangling references to `task-decomposition`; retargeted/removed.
+- `self-fix-loop` SKILL.md and `static-analysis-suppression` frontmatter —
+  dangling references to `git-github-workflow`; retargeted to
+  `github-workflow`.
+- `agents-docs/AGENTS.md` catalog table — three rows still pointed at
+  deleted skill paths; removed.
+- `.gemini/config.yaml` stale jules comment and the orphaned `.jules/`
+  `.gitignore` entry — removed.
+- Plan record duplicated number 260; renumbered to 261 (this file).
+
+## Follow-ups
+
+- Guard gap (P3): `check-doc-consistency.mjs` enforces unique numbering
+  for ADRs and LESSONS headings but not for `plans/NNN-*.md` files —
+  the duplicate-260 above passed it. Extend the guard to plans.
+- Guard gap (P3): `validate-skills.sh` does not cover
+  `.opencode/commands/`, so a command invoking a deleted skill's script
+  validates clean. Extend coverage or add a link check.
+- Test-robustness note (P3): the workflows.test.ts negative assertion pins
+  the exact `google-labs-jules[bot]` handle; a renamed handle or step-level
+  re-add would slip through.
 
 ## Outcome
 

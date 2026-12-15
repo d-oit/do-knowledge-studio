@@ -594,7 +594,7 @@ Coordination Strategy Selection:
 
 **Related Skills**:
 - **goap-agent**: Uses parallel execution in Phase 3 (strategy selection)
-- **task-decomposition**: Identifies independent tasks for parallelization
+- **goap-planning**: Identifies independent tasks for parallelization
 - **agent-coordination**: Orchestrates parallel execution
 
 ## Troubleshooting

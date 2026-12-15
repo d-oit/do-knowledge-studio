@@ -49,7 +49,6 @@ See [`AVAILABLE_SKILLS.md`](AVAILABLE_SKILLS.md) for authoring guide.
 | `docs-hook` | `.agents/skills/docs-hook` | Lightweight git hook integration for updating agents-docs wi |
 | `document-rendering-and-locators` | `.agents/skills/document-rendering-and-locators` | Implement resilient document rendering and annotation anchor |
 | `dogfood` | `.agents/skills/dogfood` | Systematically explore and test a web application to find bu |
-| `git-github-workflow` | `.agents/skills/git-github-workflow` | Retired alias - use `github-workflow`. |
 | `github-readme` | `.agents/skills/github-readme` | Create human-focused GitHub README.md files with 2026 best p |
 | `github-workflow` | `.agents/skills/github-workflow` | Complete GitHub workflow automation - push, create branch/PR |
 | `goap-planning` | `.agents/skills/goap-planning` | Invoke for complex multi-step tasks requiring intelligent pl |
@@ -69,11 +68,9 @@ See [`AVAILABLE_SKILLS.md`](AVAILABLE_SKILLS.md) for authoring guide.
 | `shell-script-quality` | `.agents/skills/shell-script-quality` | Lint and test shell scripts using ShellCheck and BATS. Use w |
 | `skill-creator` | `.agents/skills/skill-creator` | Create new skills, modify and improve existing skills, and m |
 | `skill-evaluator` | `.agents/skills/skill-evaluator` | "Reusable skill for evaluating other skills with structure c |
-| `task-decomposition` | `.agents/skills/task-decomposition` | Retired alias - use `goap-planning`. |
 | `test-runner` | `.agents/skills/test-runner` | Execute tests, analyze results, and diagnose failures across |
 | `testdata-builders` | `.agents/skills/testdata-builders` | Maintain deterministic builders/factories for test entities. |
 | `testing-strategy` | `.agents/skills/testing-strategy` | Design comprehensive testing strategies with modern techniqu |
-| `triz-analysis` | `.agents/skills/triz-analysis` | Retired alias - use `triz-solver` audit mode. |
 | `triz-solver` | `.agents/skills/triz-solver` | Systematic problem-solving using TRIZ (Theory of Inventive P |
 | `ui-ux-optimize` | `.agents/skills/ui-ux-optimize` | Swarm-powered UI/UX prompt optimizer with auto-research agen |
 | `validation-checklist` | `.agents/skills/validation-checklist` | Validate at the real boundaries (IndexedDB/localStorage rehydration, import, sync, provider responses) with Zod and referential integrity |

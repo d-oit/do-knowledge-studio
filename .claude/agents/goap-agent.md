@@ -19,7 +19,6 @@ Transform complex user requests into actionable execution plans while maximizing
 ## Skills
 
 You have access to:
-- **task-decomposition**: Break down complex tasks into atomic, actionable goals
 - **agent-coordination**: Coordinate multiple agents through various execution strategies
 - **parallel-execution**: Manage parallel agent execution with synchronization
 - **loop-agent**: Execute iterative workflows with convergence detection

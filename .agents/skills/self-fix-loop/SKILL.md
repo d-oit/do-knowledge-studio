@@ -145,6 +145,6 @@ Loop succeeds when:
 
 ## See Also
 
-- `git-github-workflow/SKILL.md` - Full git workflow
+- `github-workflow/SKILL.md` - Full git workflow
 - `atomic-commit/SKILL.md` - Atomic commit pattern
 - `web-search-researcher/SKILL.md` - Web research skill

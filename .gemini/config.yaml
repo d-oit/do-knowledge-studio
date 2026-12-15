@@ -1,6 +1,6 @@
 # .gemini/config.yaml
 code_review:
-  comment_severity_threshold: LOW  # Force Jules to care about minor issues
+  comment_severity_threshold: LOW  # include minor-severity review comments
   disable: false
 pull_request_opened:
   code_review: true
