@@ -1,4 +1,4 @@
-# Plan 257 — Docs-only main pushes produce no CI run, so auto-release always fails on them (2026-12-15)
+# Plan 259 — Docs-only main pushes produce no CI run, so auto-release always fails on them (2026-12-15)
 
 **Source**: after merging PR #1374 (docs-only Plan 256 record correction,
 `24df9ebc`), main's auto-release failed: "no CI run appeared for `24df9ebc…`
