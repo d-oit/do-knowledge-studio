@@ -32,6 +32,8 @@ export const resetStore = (overrides: Partial<StudioState> = {}): void => {
     hasDescriptionOnly: false,
     viewMode: 'grid',
     showAll: false,
+    bulkSelectionActive: false,
+    bulkSelectedIds: new Set<string>(),
     mobileDrawerOpen: false,
     mobilePanelView: 'nav',
     // Persisted user-defined types are part of the corpus shape; a reset that

@@ -188,7 +188,12 @@ export const createEntitiesSlice: StudioSlice<EntitiesSlice> = (set, get) => ({
     // the same record survives (the plan copies the CURRENT entity).
     const plan = planBulkTagChange(get().entities, input.ids, input.tag, input.operation)
     // A no-op plan must not create a history entry (#1342).
-    if (plan.changed.length > 0) get().commitEntities(plan.changed)
+    if (plan.changed.length > 0) {
+      get().commitEntities(plan.changed)
+      // The bar may offer Undo only while this bulk step is the history head;
+      // any later history write clears the flag.
+      set({ bulkUndoAvailable: true })
+    }
     return {
       changedCount: plan.changed.length,
       missingCount: plan.missingIds.length,
@@ -257,6 +262,9 @@ export const createEntitiesSlice: StudioSlice<EntitiesSlice> = (set, get) => ({
             ? { ...l, sourceId: l.sourceId === loserId ? survivorId : l.sourceId, targetId: l.targetId === loserId ? survivorId : l.targetId }
             : l,
         ),
+        bulkSelectedIds: current.bulkSelectedIds.has(loserId)
+          ? new Set([...current.bulkSelectedIds].filter((selectedId) => selectedId !== loserId))
+          : current.bulkSelectedIds,
         selectedEntityId: current.selectedEntityId === loserId ? survivorId : current.selectedEntityId,
       }
     })
@@ -283,6 +291,9 @@ export const createEntitiesSlice: StudioSlice<EntitiesSlice> = (set, get) => ({
         graph: canvas.graph,
         mindMap: canvas.mindMap,
         links: canvas.links,
+        bulkSelectedIds: state.bulkSelectedIds.has(id)
+          ? new Set([...state.bulkSelectedIds].filter((selectedId) => selectedId !== id))
+          : state.bulkSelectedIds,
         selectedEntityId: state.selectedEntityId === id ? null : state.selectedEntityId,
       }
     })

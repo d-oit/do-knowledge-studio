@@ -191,6 +191,9 @@ const buildStatePatch = (
       snapshotCorpus(entities, patch.claims ?? current.claims, canvas),
     ]
     patch.historyIndex = 0
+    // A remote change rebases history, so a Library bulk-undo shortcut from
+    // before the sync would now target a step that no longer exists.
+    patch.bulkUndoAvailable = false
   }
   return patch
 }

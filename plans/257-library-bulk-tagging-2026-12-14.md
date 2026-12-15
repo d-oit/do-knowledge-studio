@@ -1,6 +1,8 @@
 # Plan 257 — Library multi-select and reversible bulk tagging (2026-12-14)
 
-**Issues**: #1342 · **Status**: In flight
+**Issues**: #1342 · **Status**: Done (feature merged in #1363; review remediation in #1364)
+
+**Merged**: #1363 — squash `b1aa0a95` · **Remediation**: #1364
 
 ## Context
 
@@ -25,7 +27,7 @@ nothing would change.
 - [x] A no-op bulk commit creates no history entry (store test).
 - [x] A tag add that collides case-insensitively skips instead of duplicating (planner test).
 - [x] Selection survives virtualized unmount/remount and re-sorting; a query/filter change clears it (component tests).
-- [x] Targeted e2e: `library-bulk-tagging` (6/6), `search-and-filter` + `library-virtualization` + `responsive` + `touch-targets` (43/43) on chromium.
+- [x] Targeted e2e (feature): `library-bulk-tagging` (6/6), `search-and-filter` + `library-virtualization` + `responsive` + `touch-targets` (43/43) on chromium.
 
 ## LESSON-041 re-injections
 
@@ -39,3 +41,27 @@ Each defect was re-injected, observed failing against the new suites, then resto
   "no history entry for a no-op batch" store test.
 - Case-mismatched tag creating duplicates → exact-case add comparison fails
   the planner skip test.
+
+## Post-merge review (#1364)
+
+A fresh review of the merged code found three defects. #1364 fixes them
+(commit `920a6b90`):
+
+- `normalizeBulkTag` strips one leading `#`, matching the entity editor, so
+  `#research` no longer creates a near-duplicate beside `research`.
+- `indexEntitiesById` plus a memoized index in the action bar: the live
+  preview no longer scans the corpus per selected id.
+- Reset and import clear the bulk selection and exit selection mode; delete
+  and merge remove only the affected id; a failed import restores the prior
+  selection.
+
+Ten unit/component tests cover the fixes, including scope clearing for the
+type, description-only, and semantic filters. The planner and bar tests spy on
+`find` and fail if the per-id scan returns; the selection lifecycle tests fail
+with the slice changes reverted.
+
+Two e2e cases were added to `library-bulk-tagging.spec.ts`: one undo reverses a
+24-record bulk apply and redo restores it, and a no-op apply announces "No
+records changed" and consumes no undo step. The review VM cannot launch
+Chromium (missing `libglib-2.0.so.0` and no passwordless sudo to install it),
+so CI is the first run; `typecheck:e2e` covers the spec's types.

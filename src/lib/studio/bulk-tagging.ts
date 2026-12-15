@@ -40,8 +40,27 @@ export interface BulkTagPlan {
   unchangedIds: string[]
 }
 
-/** Trims the typed tag; the trimmed spelling is what gets stored. */
-export const normalizeBulkTag = (tag: string): string => tag.trim()
+/**
+ * Trims the typed tag and strips one leading `#`, matching the entity
+ * editor's tag input; the result is what gets stored.
+ */
+export const normalizeBulkTag = (tag: string): string => tag.trim().replace(/^#/, '')
+
+/** Read-only id → entity lookup shared by the preview and the commit plan. */
+export type EntityIndex = ReadonlyMap<string, Entity>
+
+/**
+ * Builds the id → entity index once per corpus version. The first duplicate
+ * wins, matching the per-id `find` this replaced (duplicate ids should not
+ * exist, but the lookup order must not change if they do).
+ */
+export const indexEntitiesById = (entities: readonly Entity[]): EntityIndex => {
+  const index = new Map<string, Entity>()
+  for (const entity of entities) {
+    if (!index.has(entity.id)) index.set(entity.id, entity)
+  }
+  return index
+}
 
 /**
  * Plans one tag operation over `requestedIds` against a corpus snapshot.
@@ -51,12 +70,16 @@ export const normalizeBulkTag = (tag: string): string => tag.trim()
  * near-duplicate — and a remove drops every case variant. Unchanged and
  * missing records are reported instead of rewritten, so `updatedAt` only
  * moves for records that actually change.
+ *
+ * Callers that plan repeatedly (the live preview) can pass a prebuilt
+ * {@link EntityIndex} so the corpus is not scanned for every id.
  */
 export const planBulkTagChange = (
   entities: readonly Entity[],
   requestedIds: readonly string[],
   rawTag: string,
   operation: BulkTagOperation,
+  entityById: EntityIndex = indexEntitiesById(entities),
 ): BulkTagPlan => {
   const tag = normalizeBulkTag(rawTag)
   const changed: Entity[] = []
@@ -69,7 +92,7 @@ export const planBulkTagChange = (
   for (const id of requestedIds) {
     if (seen.has(id)) continue
     seen.add(id)
-    const entity = entities.find((e) => e.id === id)
+    const entity = entityById.get(id)
     if (entity === undefined || tag === '') {
       if (entity === undefined) missingIds.push(id)
       continue

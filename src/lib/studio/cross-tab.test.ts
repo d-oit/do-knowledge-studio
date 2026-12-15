@@ -155,6 +155,16 @@ describe('cross-tab store coordination', () => {
     expect(current.some((e) => e.id === 'ent-b')).toBe(true)
   })
 
+  it('clears the Library bulk undo when a remote change rebases history', () => {
+    useStudioStore.setState({ bulkUndoAvailable: true })
+    const applied = applyRemoteEnvelope({ entities: [ENTITY_A], claims: [] }, 'tab-a-origin')
+    expect(applied).toBe(true)
+    const state = useStudioStore.getState()
+    // The rebase replaces the local history the shortcut pointed into.
+    expect(state.historyIndex).toBe(0)
+    expect(state.bulkUndoAvailable).toBe(false)
+  })
+
   it('performs field-level claim merge without overwriting local tab claims', () => {
     // Tab B local state has CLAIM_B
     useStudioStore.setState({ claims: [CLAIM_B] })

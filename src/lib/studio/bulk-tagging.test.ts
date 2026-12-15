@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Entity } from './types'
 import {
   BULK_TAG_ADD,
   BULK_TAG_REMOVE,
+  indexEntitiesById,
   normalizeBulkTag,
   planBulkTagChange,
 } from './bulk-tagging'
@@ -23,6 +24,14 @@ const makeEntity = (id: string, tags: string[]): Entity => ({
 describe('normalizeBulkTag', () => {
   it('trims surrounding whitespace', () => {
     expect(normalizeBulkTag('  research  ')).toBe('research')
+  })
+
+  it('strips one leading # like the entity editor (#1342)', () => {
+    expect(normalizeBulkTag('  #research  ')).toBe('research')
+  })
+
+  it('strips only one leading # so a double hash is not stripped twice', () => {
+    expect(normalizeBulkTag('##research')).toBe('#research')
   })
 })
 
@@ -68,6 +77,34 @@ describe('planBulkTagChange', () => {
     const entities = [makeEntity('a', [])]
     const plan = planBulkTagChange(entities, ['a', 'a'], 'research', BULK_TAG_ADD)
     expect(plan.changed).toHaveLength(1)
+  })
+
+  it('treats a #-prefixed add as the tag the record already has (#1342)', () => {
+    const entities = [makeEntity('a', ['research'])]
+    const plan = planBulkTagChange(entities, ['a'], '#research', BULK_TAG_ADD)
+    expect(plan.changed).toEqual([])
+    expect(plan.unchangedIds).toEqual(['a'])
+  })
+
+  it('builds an id → entity index', () => {
+    const entities = [makeEntity('a', []), makeEntity('b', [])]
+    const index = indexEntitiesById(entities)
+    expect(index.get('a')).toBe(entities[0])
+    expect(index.size).toBe(2)
+  })
+
+  it('uses a prebuilt index instead of scanning the corpus per id (#1342)', () => {
+    const entities = [makeEntity('a', []), makeEntity('b', [])]
+    const find = vi.spyOn(entities, 'find')
+    const plan = planBulkTagChange(
+      entities,
+      ['a', 'b'],
+      'research',
+      BULK_TAG_ADD,
+      indexEntitiesById(entities),
+    )
+    expect(plan.changed).toHaveLength(2)
+    expect(find).not.toHaveBeenCalled()
   })
 
   it('plans nothing for a blank tag', () => {
@@ -130,6 +167,29 @@ describe('applyBulkTagChange (store action)', () => {
     expect(outcome.changedCount).toBe(0)
     expect(outcome.missingCount).toBe(1)
     expect(useStudioStore.getState().entityHistory.length).toBe(historyAfterNoop)
+    expect(useStudioStore.getState().bulkUndoAvailable).toBe(false)
+  })
+
+  it('offers Library undo only while the bulk step is the latest history entry', () => {
+    const [first] = useStudioStore.getState().entities
+    if (!first) return
+    expect(useStudioStore.getState().bulkUndoAvailable).toBe(false)
+    useStudioStore
+      .getState()
+      .applyBulkTagChange({ ids: [first.id], tag: 'library-undo', operation: BULK_TAG_ADD })
+    expect(useStudioStore.getState().bulkUndoAvailable).toBe(true)
+    // A later edit is a new history step; the Library undo must hide.
+    const changed = useStudioStore.getState().entities.find((e) => e.id === first.id)
+    if (!changed) return
+    useStudioStore.getState().commitEntity({ ...changed, name: 'Edited after bulk' })
+    expect(useStudioStore.getState().bulkUndoAvailable).toBe(false)
+    // A fresh bulk step offers it again; undoing clears it.
+    useStudioStore
+      .getState()
+      .applyBulkTagChange({ ids: [first.id], tag: 'library-undo-2', operation: BULK_TAG_ADD })
+    expect(useStudioStore.getState().bulkUndoAvailable).toBe(true)
+    useStudioStore.getState().undo()
+    expect(useStudioStore.getState().bulkUndoAvailable).toBe(false)
   })
 
   it('re-reads the corpus at commit time so concurrent edits survive (#1342)', () => {
@@ -146,5 +206,53 @@ describe('applyBulkTagChange (store action)', () => {
     const after = useStudioStore.getState().entities.find((e) => e.id === a.id)
     expect(after?.description).toBe('Concurrent edit')
     expect(after?.tags).toContain('bulk-concurrent')
+  })
+})
+
+describe('bulk selection lifecycle (#1342)', () => {
+  beforeEach(() => {
+    useStudioStore.getState().resetStore()
+  })
+
+  /** Puts the UI slice into selection mode with the given ids. */
+  const select = (ids: string[]) => {
+    useStudioStore.setState({ bulkSelectionActive: true, bulkSelectedIds: new Set(ids) })
+  }
+
+  it('clears the selection and exits the mode when the store resets', () => {
+    const [first] = useStudioStore.getState().entities
+    if (!first) return
+    select([first.id])
+    useStudioStore.getState().resetStore()
+    const state = useStudioStore.getState()
+    expect(state.bulkSelectionActive).toBe(false)
+    expect(state.bulkSelectedIds.size).toBe(0)
+  })
+
+  it('clears the selection and exits the mode when an import replaces the corpus', () => {
+    const [first] = useStudioStore.getState().entities
+    if (!first) return
+    select([first.id])
+    useStudioStore.getState().importData([makeEntity('imported', [])], [])
+    const state = useStudioStore.getState()
+    expect(state.bulkSelectionActive).toBe(false)
+    expect(state.bulkSelectedIds.size).toBe(0)
+  })
+
+  it('removes a deleted record from the selection but keeps the other ids', () => {
+    const [first, second] = useStudioStore.getState().entities
+    if (!first || !second) return
+    select([first.id, second.id])
+    useStudioStore.getState().deleteEntity(first.id)
+    expect([...useStudioStore.getState().bulkSelectedIds]).toEqual([second.id])
+    expect(useStudioStore.getState().bulkSelectionActive).toBe(true)
+  })
+
+  it('removes the merged-away record from the selection but keeps the other ids', () => {
+    const [survivor, loser, other] = useStudioStore.getState().entities
+    if (!survivor || !loser || !other) return
+    select([loser.id, other.id])
+    expect(useStudioStore.getState().mergeEntities(survivor.id, loser.id)).toBe(true)
+    expect([...useStudioStore.getState().bulkSelectedIds]).toEqual([other.id])
   })
 })

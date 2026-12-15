@@ -174,6 +174,11 @@ export interface StudioState {
   /** Selected entity ids, tracked independently of mounted rows so a
    * virtualized scroll, layout switch, or re-sort never loses them (#1342). */
   bulkSelectedIds: ReadonlySet<string>
+  /** True only while the latest history step is the bulk tag change the
+   * Library bar just committed. Every other history write or inbound sync
+   * clears it, so the bar's Undo can never revert a later edit (#1342
+   * follow-up). Ephemeral. */
+  bulkUndoAvailable: boolean
   /** Enters or exits selection mode; either transition clears the selection. */
   setBulkSelectionActive: (active: boolean) => void
   toggleBulkSelectedId: (id: string) => void

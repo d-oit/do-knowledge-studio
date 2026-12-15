@@ -6,6 +6,9 @@
  * and redo restore verbatim. Snapshots carry claims alongside entities: an
  * entity edit no longer discards the claim edits made since the previous step,
  * and undoing a delete restores the entity *and* its claims together.
+ *
+ * Every history write clears `bulkUndoAvailable`: the Library bar's Undo is
+ * valid only while the bulk step it announced is the current head.
  */
 import { reconcileSnapshot, resolveDanglingId, snapshotCorpus } from '../history-snapshot'
 import type { StudioState } from '../store-types'
@@ -42,6 +45,7 @@ const restoreHistoryIndex = (
     claims,
     ...(canvas ? { graph: canvas.graph, mindMap: canvas.mindMap, links: canvas.links } : {}),
     historyIndex: index,
+    bulkUndoAvailable: false,
     selectedEntityId: resolveDanglingId(selectedEntityId, entities),
     editingEntityId: resolveDanglingId(editingEntityId, entities),
   }
@@ -60,6 +64,7 @@ export const createHistorySlice: StudioSlice<HistorySlice> = (set, get) => ({
     set({
       entityHistory: next,
       historyIndex: next.length - 1,
+      bulkUndoAvailable: false,
     })
   },
 

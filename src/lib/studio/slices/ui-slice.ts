@@ -6,8 +6,8 @@
  * `tagQuery`, `hasDescriptionOnly`, `viewMode`, `showAll`, and
  * `rightPanelOpen` are in PERSISTED_KEYS, so a reload restores the user's
  * filters, layout, and panel state. What `partializePersistedState` drops is
- * the genuinely ephemeral set (searchQuery, selection, mobile drawer), so
- * typing a query never serializes the corpus.
+ * the genuinely ephemeral set (searchQuery, selection, bulk undo, mobile
+ * drawer), so typing a query never serializes the corpus.
  */
 import type { ViewId, AnyEntityType } from '../types'
 import type { ClaimOpenOutcome, StudioState } from '../store-types'
@@ -43,6 +43,7 @@ export type UiSlice = Pick<
   | 'setShowAll'
   | 'bulkSelectionActive'
   | 'bulkSelectedIds'
+  | 'bulkUndoAvailable'
   | 'setBulkSelectionActive'
   | 'toggleBulkSelectedId'
   | 'setBulkSelectedIds'
@@ -83,6 +84,7 @@ const LIBRARY_CONTROL_DEFAULTS = {
   showAll: false,
   bulkSelectionActive: false,
   bulkSelectedIds: new Set<string>(),
+  bulkUndoAvailable: false,
   rightPanelOpen: true,
 } as const satisfies Pick<
   StudioState,
@@ -97,6 +99,7 @@ const LIBRARY_CONTROL_DEFAULTS = {
   | 'showAll'
   | 'bulkSelectionActive'
   | 'bulkSelectedIds'
+  | 'bulkUndoAvailable'
   | 'rightPanelOpen'
 >
 
