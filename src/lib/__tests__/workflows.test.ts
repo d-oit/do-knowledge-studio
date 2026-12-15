@@ -51,10 +51,10 @@ describe('GitHub Actions Workflows', () => {
       expect(job.if).toContain('labels')
     })
 
-    it('should only trigger for dependabot or jules bots', () => {
+    it('should only trigger for the dependabot bot', () => {
       const job = workflow.jobs['auto-merge']
       expect(job.if).toContain('dependabot[bot]')
-      expect(job.if).toContain('google-labs-jules[bot]')
+      expect(job.if).not.toContain('google-labs-jules[bot]')
     })
 
     it('should run on ubuntu-latest with timeout', () => {

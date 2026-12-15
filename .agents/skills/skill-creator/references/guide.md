@@ -572,8 +572,8 @@ When creating skills that work with agents:
 Skills can reference other skills:
 ```markdown
 ## Related Skills
-- **[task-decomposition](../task-decomposition/SKILL.md)** - Use before implementing
-- **[code-reviewer](../code-reviewer/SKILL.md)** - Use after implementing
+- **[goap-planning](../goap-planning/SKILL.md)** - Use before implementing
+- **[code-review-assistant](../code-review-assistant/SKILL.md)** - Use after implementing
 ```
 
 ### Skill Hierarchies

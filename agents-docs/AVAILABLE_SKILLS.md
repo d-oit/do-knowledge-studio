@@ -25,7 +25,6 @@
 | `deepsource` | Read DeepSource review results: issues, vulnerabilities, report cards, CVEs, coverage, analysis runs. |
 | `do-web-doc-resolver` | Resolve URLs and queries into compact LLM-ready markdown: progressive free-first cascade, quality scoring, trace evaluation. Use for docs fetching and web-source context. |
 | `docs-hook` | Lightweight git hook integration for updating agents-docs with minimal tokens. Triggered on commit/merge events to sync documentation. |
-| `git-github-workflow` | Retired alias of github-workflow. Use github-workflow for the full commit to PR to CI to merge flow. |
 | `github-readme` | Create human-focused GitHub README.md files with 2026 best practices. Use when creating new projects, improving documentation, adding quick start guides, writing contribution guidelines, or making repositories more discoverable and user-friendly. |
 | `github-workflow` | Entry skill for commit to PR to CI to merge: push, PR, Actions monitoring, auto-merge. Merge rules live in agents-docs/GIT-WORKFLOW.md. |
 | `goap-planning` | Entry point for planning multi-step work and coordinating agents: decomposition, dependency mapping, parallel/sequential/swarm execution with quality gates. |
@@ -42,10 +41,8 @@
 | `shell-script-quality` | Lint and test shell scripts using ShellCheck and BATS. Use when checking bash/sh scripts for errors, writing shell script tests, fixing ShellCheck warnings, setting up CI/CD for shell scripts, or improving bash code quality. |
 | `skill-creator` | Create, edit, and benchmark skills: new skills from scratch, evals, performance variance analysis, description optimization. |
 | `skill-evaluator` | Reusable skill for evaluating other skills with structure checks, eval coverage review, and real usage spot checks. Use when you need to check a skill, add evals, benchmark a skill, validate outputs against assertions, or compare current skill behavior against a baseline. |
-| `task-decomposition` | Retired alias of goap-planning. Use goap-planning to decompose goals and coordinate agents. |
 | `test-runner` | Execute tests, analyze results, and diagnose failures across any testing framework. Use when running test suites, debugging failing tests, or configuring CI/CD testing pipelines. |
 | `testing-strategy` | Design comprehensive testing strategies with modern techniques. Use for test planning, property-based testing, visual regression, load testing, mutation testing, and E2E test generation. Includes coverage analysis, test maintenance strategies, and CI/CD integration. |
-| `triz-analysis` | Retired alias of triz-solver audit mode. Use triz-solver for contradiction audits and inventive solving. |
 | `ui-ux-optimize` | Optimize UI/UX prompts with auto-research agents, handoff coordination, and quality gates for screen products. |
 | `validation-checklist` | Validate data at this app's real boundaries — storage rehydration, file import, sync payloads, AI responses, MCP input — with Zod and referential integrity. Trigger when adding a persisted field, migration, import/export format, sync message, or parsing external JSON. |
 | `vercel-deployment` | Diagnose Vercel deployment failures: red previews/production, plan-limit errors (api-deployments-free-per-day), vercel.json or build-command changes. |

@@ -36,6 +36,16 @@ See [Plan 257](257-library-bulk-tagging-2026-12-14.md).
 | 1–3 | Issue #1343: claims-list session state in the ui-slice, the library claims list surface, and Home/timeline/review entry points that hand off an exact claim through `openClaimsList` | Done | See [Plan 258](258-claims-list-navigation-2026-12-14.md) |
 | 4 | Verification | Done | New unit suites with LESSON-041 re-injections recorded in the plan; lint, typecheck, typecheck:test, tests (4071), build, quality gate, and 31/31 targeted e2e green |
 
+### Plan 260 — Skill catalog cleanup: jules apparatus, skills-optional, retired aliases (2026-12-15)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | Inventory usage of every skill dir (canonical, optional, retired) | Done | 8 skills-optional skills and 3 retired aliases fully unreferenced by tooling; jules referenced only by its own workflow/manifest entry |
+| 2 | Remove + update every reference; regenerate surfaces | Done | 11 skills + 1 workflow removed; manifest/rules/catalogs/surfaces consistent at 50 skills |
+| 3 | Validate (setup/validate-skills, doc-consistency, quality gate) | Done | All green on the cleaned tree |
+
+See [Plan 260](260-skill-catalog-cleanup-2026-12-15.md).
+
 ### Plan 259 — Docs-only main pushes produce no CI run, so auto-release always fails on them (2026-12-15)
 
 | Wave | Goal | Status | Outcome |
@@ -871,3 +881,4 @@ To preserve link stability across external discussions, commits, and PRs, files 
 | **255** | `plans/255-saved-searches-integration-2026-12-13.md` | Saved-searches integration (#1341, ADR 060 accepted): envelope + store actions with a no-default `savedSearches` field, Library saved-collections strip, checksummed optional `data/searches.json` backup path with fail-closed verification, v2 corpus-signature component, recovery-snapshot carriage; community PR #1352 integrated. |
 | **256** | `plans/256-ci-quality-gate-e2e-timeout-2026-12-14.md` | CI `quality-gate` job's 15 min timeout cancelled the gate mid-structural-E2E on the first main push to hit that path (PR #1352), failing auto-release; raised to 55 to match the e2e-tests job. |
 | **259** | `plans/259-ci-green-run-invariant-2026-12-15.md` | Docs-only main pushes triggered no CI run (`paths-ignore`), so auto-release's fail-closed gate always failed on them; trigger filter removed — `changes` scopes code jobs and docs-only pushes now conclude green. |
+| **260** | `plans/260-skill-catalog-cleanup-2026-12-15.md` | Skill catalog cleanup: removed the unused `.agents/skills-optional` tree (8 skills incl. jules/jules-implement), the jules manifest entry + `create-jules-issues.yml` workflow + jules-bot auto-merge handling, and the three retired alias skills (git-github-workflow, task-decomposition, triz-analysis) with every reference updated and surfaces re-synced at 50 skills. |

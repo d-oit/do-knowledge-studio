@@ -1,7 +1,7 @@
 ---
 name: Dependabot Auto-Merge
 
-# Automatically approves and enables auto-merge for dependabot/jules PRs
+# Automatically approves and enables auto-merge for dependabot PRs
 # that have the 'automerge' label. No unexpected auto-merges.
 
 # yamllint disable-line rule:truthy
@@ -12,10 +12,9 @@ permissions:
 
 jobs:
   auto-merge:
-    # Only run for dependabot or jules bots with the automerge label
+    # Only run for dependabot with the automerge label
     if: >-
-      (github.actor == 'dependabot[bot]'
-       || github.actor == 'google-labs-jules[bot]')
+      github.actor == 'dependabot[bot]'
       && contains(
          github.event.pull_request.labels.*.name, 'automerge')
     runs-on: ubuntu-latest
