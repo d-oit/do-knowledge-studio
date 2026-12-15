@@ -169,4 +169,4 @@ output_contract:
 | `agent-coordination` | Orchestration patterns |
 | `iterative-refinement` | Autoresearch loop patterns |
 | `parallel-execution` | Parallel variant generation |
-| `task-decomposition` | Multi-screen decomposition |
+| `goap-planning` | Multi-screen decomposition |

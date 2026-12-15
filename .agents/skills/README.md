@@ -58,7 +58,6 @@ Validate symlinks are intact:
 | [`document-rendering-and-locators/`](document-rendering-and-locators/) | Implement resilient document rendering and annotation anchoring: TOC, locators, highlight anchoring for EPUB/PDF. |
 | [`dogfood/`](dogfood/) | Exploratory QA of a web app with full reproduction evidence. Trigger on 'dogfood', 'bug hunt', 'exploratory test', 'find issues', app quality review. |
 | [`e2e-environment-hygiene/`](e2e-environment-hygiene/) | Diagnose the E2E environment before trusting a Playwright run: installed browsers, orphaned servers on shared ports, wedged processes, isolated reruns separating real defects from cross-talk. Trigger on 'E2E failed', 'flaky', 'port in use', 'sync spec timeout'. |
-| [`git-github-workflow/`](git-github-workflow/) | Retired alias of github-workflow. Use github-workflow for the full commit to PR to CI to merge flow. |
 | [`github-readme/`](github-readme/) | Create human-focused GitHub README.md files with 2026 best practices. Use when creating new projects, improving documentation, adding quick start guides, writing contribution guidelines, or making repositories more discoverable and user-friendly. |
 | [`github-workflow/`](github-workflow/) | Entry skill for commit to PR to CI to merge: push, PR, Actions monitoring, auto-merge. Merge rules live in agents-docs/GIT-WORKFLOW.md. |
 | [`goap-planning/`](goap-planning/) | Entry point for planning multi-step work and coordinating agents: decomposition, dependency mapping, parallel/sequential/swarm execution with quality gates. |
@@ -82,11 +81,9 @@ Validate symlinks are intact:
 | [`skill-creator/`](skill-creator/) | Create, edit, and benchmark skills: new skills from scratch, evals, performance variance analysis, description optimization. |
 | [`skill-evaluator/`](skill-evaluator/) | Reusable skill for evaluating other skills with structure checks, eval coverage review, and real usage spot checks. Use when you need to check a skill, add evals, benchmark a skill, validate outputs against assertions, or compare current skill behavior against a baseline. |
 | [`static-analysis-suppression/`](static-analysis-suppression/) | Suppress false-positive or pre-existing static-analysis findings blocking a PR: Codacy, DeepSource, ESLint. |
-| [`task-decomposition/`](task-decomposition/) | Retired alias of goap-planning. Use goap-planning to decompose goals and coordinate agents. |
 | [`test-runner/`](test-runner/) | Execute tests, analyze results, and diagnose failures across any testing framework. Use when running test suites, debugging failing tests, or configuring CI/CD testing pipelines. |
 | [`testdata-builders/`](testdata-builders/) | Maintain deterministic builders and factories for test entities, fixtures, and schema-driven test data. |
 | [`testing-strategy/`](testing-strategy/) | Design comprehensive testing strategies with modern techniques. Use for test planning, property-based testing, visual regression, load testing, mutation testing, and E2E test generation. Includes coverage analysis, test maintenance strategies, and CI/CD integration. |
-| [`triz-analysis/`](triz-analysis/) | Retired alias of triz-solver audit mode. Use triz-solver for contradiction audits and inventive solving. |
 | [`triz-solver/`](triz-solver/) | Solve hard problems with TRIZ inventive principles: audit mode finds the contradiction, solve mode resolves it. Use when stuck or facing design trade-offs. |
 | [`ui-ux-optimize/`](ui-ux-optimize/) | Optimize UI/UX prompts with auto-research agents, handoff coordination, and quality gates for screen products. |
 | [`validation-checklist/`](validation-checklist/) | Validate data at this app's real boundaries — storage rehydration, file import, sync payloads, AI responses, MCP input — with Zod and referential integrity. Trigger when adding a persisted field, migration, import/export format, sync message, or parsing external JSON. |

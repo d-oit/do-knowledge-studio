@@ -46,10 +46,6 @@
     "opencode": {
       "directory": ".opencode",
       "symlink_strategy": "none"
-    },
-    "jules": {
-      "directory": ".jules",
-      "symlink_strategy": "none"
     }
   }
 }

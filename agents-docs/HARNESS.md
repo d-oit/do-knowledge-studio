@@ -85,7 +85,6 @@ The map is machine-readable: the `do-harness` CLI (v0.6.0+) parses it through th
 | Qwen Code | `.qwen/skills/` (relative per-skill symlinks) | - |
 | Cursor | `.cursor/skills/` (relative directory symlink) | - |
 | Windsurf | `.windsurf/skills/` (relative directory symlink) | - |
-| Jules | managed via manifest (`symlink_strategy: none`) | - |
 
 > Machine-readable source of truth: `.agents/manifest.json` — update both when adding a tool.
 

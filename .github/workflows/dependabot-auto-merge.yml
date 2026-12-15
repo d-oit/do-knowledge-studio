@@ -1,7 +1,7 @@
 ---
 name: Dependabot Auto-Merge
 
-# This workflow automatically approves and enables auto-merge for dependabot/jules PRs
+# This workflow automatically approves and enables auto-merge for dependabot PRs
 # that have the 'automerge' label. This prevents unexpected auto-merges while allowing
 # explicit opt-in for dependency updates.
 
@@ -18,13 +18,12 @@ concurrency:
 
 jobs:
   auto-merge:
-    # Only run for dependabot or jules bots with the automerge label.
+    # Only run for dependabot with the automerge label.
     # Trust check uses the PR author (set by GitHub at creation, not
     # spoofable) plus a same-repo guard — never github.actor, which reflects
     # only the last actor on the PR (zizmor bot-conditions).
     if: >-
-      (github.event.pull_request.user.login == 'dependabot[bot]'
-       || github.event.pull_request.user.login == 'google-labs-jules[bot]')
+      github.event.pull_request.user.login == 'dependabot[bot]'
       && github.repository == github.event.pull_request.head.repo.full_name
       && contains(
          github.event.pull_request.labels.*.name, 'automerge')

@@ -10,7 +10,7 @@ This directory contains GitHub Actions workflows for the do-knowledge-studio pro
 - **Security Scan** (`security-scan.yml`) — Push to main, PRs, weekly
   schedule. Security scanning with ShellCheck and Trivy.
 - **Dependabot Auto-Merge** (`dependabot-auto-merge.yml`) — PRs from
-  dependabot/jules. Auto-merge dependency updates with label requirement.
+  dependabot. Auto-merge dependency updates with label requirement.
 - **Commit Lint** (`commitlint.yml`) — PRs. Validates commit messages
   follow conventional commits.
 - **YAML Lint** (`yaml-lint.yml`) — Push/PR. Validates YAML files.
@@ -21,8 +21,6 @@ This directory contains GitHub Actions workflows for the do-knowledge-studio pro
 - **Labeler** (`labeler.yml`) — PRs. Auto-labels PRs based on file paths.
 - **Knowledge Cleanup** (`knowledge-cleanup.yml`) — Schedule. Cleans up
   knowledge base.
-- **Create Jules Issues** (`create-jules-issues.yml`) — Issues. Creates
-  issues for Jules integration.
 - **Dedup Issues** (`dedup-issues.yml`) — Issues. Detects and closes
   duplicate issues.
 - **Sync Turso Skill** (`sync-turso-skill.yml`) — Push. Syncs Turso skill
@@ -68,7 +66,7 @@ Runs security analysis on every push to main and PRs:
 
 Automatically approves and enables auto-merge for dependency updates:
 
-- **Trigger**: Only for `dependabot[bot]` or `google-labs-jules[bot]`
+- **Trigger**: Only for `dependabot[bot]`
 - **Label Requirement**: PRs must have the `automerge` label
 - **Strategy**: Squash merge to keep history clean
 
@@ -135,7 +133,7 @@ pnpm run test -- --testPathPattern=workflows.test.ts
 ### Auto-Merge Not Working
 
 - Verify the PR has the `automerge` label
-- Check that the actor is `dependabot[bot]` or `google-labs-jules[bot]`
+- Check that the actor is `dependabot[bot]`
 - Ensure the workflow has permission to approve and merge PRs
 
 ### Security Scan False Positives

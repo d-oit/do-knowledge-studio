@@ -187,7 +187,7 @@ stage needs — every always-loaded instruction is a tax on every step.
 
 | Need | Load |
 |------|-------|
-| Plan a multi-step change | `goap-agent`, `goap-planning` (`task-decomposition` retired → `goap-planning`) |
+| Plan a multi-step change | `goap-planning` |
 | Split independent work | `parallel-execution`, `agent-coordination` |
 | Fix CI / monitor a PR | `self-fix-loop` skill + `scripts/self-fix-loop.sh` |
 | Review a diff adversarially | `code-review-assistant`, `code-quality` |

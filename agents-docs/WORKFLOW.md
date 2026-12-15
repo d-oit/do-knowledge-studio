@@ -91,7 +91,7 @@ dependency-range check runs when `package.json` or `pnpm-lock.yaml` changes.
 
 ## Dependabot PRs
 
-Dependabot and Jules pull requests labeled `automerge` are approved and set to GitHub auto-merge by `.github/workflows/dependabot-auto-merge.yml`. GitHub merges them after required checks pass; do not manually merge or close these opt-in pull requests.
+Dependabot pull requests labeled `automerge` are approved and set to GitHub auto-merge by `.github/workflows/dependabot-auto-merge.yml`. GitHub merges them after required checks pass; do not manually merge or close these opt-in pull requests.
 
 ## Swarm Web Research Workflow
 
