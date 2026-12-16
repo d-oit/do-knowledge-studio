@@ -29,7 +29,7 @@ set -uo pipefail
 # runs inside `pnpm run build` and its output (`public/precache-manifest.json`) is
 # served to the browser, so a change there can change what a deployed client
 # precaches.
-DOC_ONLY_PATTERN='^(plans/|agents-docs/|docs/|e2e/|\.agents/|\.claude/|\.gemini/|\.opencode/|\.github/|.*\.md$|.*\.mdx$)'
+DOC_ONLY_PATTERN='^(plans/|agents-docs/|docs/|e2e/|\.agents/|\.claude/|\.opencode/|\.github/|.*\.md$|.*\.mdx$)'
 
 previous="${VERCEL_GIT_PREVIOUS_SHA:-}"
 current="${VERCEL_GIT_COMMIT_SHA:-HEAD}"

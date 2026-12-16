@@ -17,22 +17,6 @@
       "instruction_addendum": ".agents/instructions/claude.md",
       "symlink_strategy": "relative-entries"
     },
-    "gemini": {
-      "directory": ".gemini",
-      "skills_directory": ".gemini/skills",
-      "docs": [
-        "GEMINI.md"
-      ],
-      "symlink_strategy": "relative-entries"
-    },
-    "qwen": {
-      "directory": ".qwen",
-      "skills_directory": ".qwen/skills",
-      "docs": [
-        "QWEN.md"
-      ],
-      "symlink_strategy": "relative-entries"
-    },
     "cursor": {
       "directory": ".cursor",
       "skills_directory": ".cursor/skills",

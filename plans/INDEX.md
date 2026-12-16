@@ -29,6 +29,15 @@ carried no longer exist.
 
 See [Plan 262](262-ladybird-compatibility-2026-12-14.md).
 
+### Plan 263 — Remove the Gemini CLI and Qwen Code agent surfaces (2026-12-15)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1–2 | Remove `.gemini/`, `.qwen/`, `GEMINI.md`, `QWEN.md` plus their manifest/config/script/labeler/docs wiring (jules already removed in Plan 261) | Done | Only Claude, OpenCode, Cursor, and Windsurf surfaces remain |
+| 3 | Validate (setup/validate-skills, doc-consistency, syntax checks) | Done | All green |
+
+See [Plan 263](263-remove-qwen-gemini-surfaces-2026-12-15.md).
+
 ### Plan 257 — Library multi-select and reversible bulk tagging (2026-12-14)
 
 | Wave | Goal | Status | Outcome |
@@ -896,3 +905,4 @@ To preserve link stability across external discussions, commits, and PRs, files 
 | **259** | `plans/259-ci-green-run-invariant-2026-12-15.md` | Docs-only main pushes triggered no CI run (`paths-ignore`), so auto-release's fail-closed gate always failed on them; trigger filter removed — `changes` scopes code jobs and docs-only pushes now conclude green. |
 | **261** | `plans/261-skill-catalog-cleanup-2026-12-15.md` | Skill catalog cleanup: removed the unused `.agents/skills-optional` tree (8 skills incl. jules/jules-implement), the jules manifest entry + `create-jules-issues.yml` workflow + jules-bot auto-merge handling, and the three retired alias skills (git-github-workflow, task-decomposition, triz-analysis) with every reference updated and surfaces re-synced at 50 skills. Renumbered from 260 (duplicate) post-merge. |
 | **262** | `plans/262-ladybird-compatibility-2026-12-14.md` | Ladybird compatibility assessment: replaced the plan-235 binary-spawn runner with an opt-in WebDriver-URL smoke suite (`scripts/ladybird/smoke.mjs` + `probes.mjs`, six classified checks, clean skip without `LADYBIRD_DRIVER_URL`) and recorded the API-matrix report; go/no-go: keep as opt-in experiment, no CI gate. Renumbered from 259 (taken on main). |
+| **263** | `plans/263-remove-qwen-gemini-surfaces-2026-12-15.md` | Removed the Gemini CLI and Qwen Code agent surfaces (`.gemini/`, `.qwen/`, generated `GEMINI.md`/`QWEN.md`, manifest `tools.gemini`/`tools.qwen`, config constants, script path-excludes, labeler globs, CODEOWNERS rows, live-wiring docs); surfaces now: Claude, OpenCode, Cursor, Windsurf. |

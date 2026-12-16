@@ -118,12 +118,6 @@ readonly CLAUDE_DIR=".claude"
 # OpenCode specific directory
 readonly OPCODE_DIR=".opencode"
 
-# Gemini CLI specific directory
-readonly GEMINI_DIR=".gemini"
-
-# Qwen Code specific directory
-readonly QWEN_DIR=".qwen"
-
 # ============================================================================
 # COLOR CODES (for terminal output)
 # ============================================================================

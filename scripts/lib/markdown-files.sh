@@ -15,8 +15,6 @@ if [[ -z "${MARKDOWN_FILES_LOADED:-}" ]]; then
   MARKDOWN_VENDOR_PATHSPECS=(
     ':(exclude).agents/**'
     ':(exclude).claude/**'
-    ':(exclude).gemini/**'
-    ':(exclude).qwen/**'
     ':(exclude).opencode/**'
   )
 
@@ -80,8 +78,6 @@ if [[ -z "${MARKDOWN_FILES_LOADED:-}" ]]; then
       -not -path "./.git/*" \
       -not -path "./.agents/*" \
       -not -path "./.claude/*" \
-      -not -path "./.gemini/*" \
-      -not -path "./.qwen/*" \
       -not -path "./.opencode/*" \
       -not -path "./playwright-report/*" \
       -not -path "./test-results/*" \
