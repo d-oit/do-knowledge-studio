@@ -304,6 +304,89 @@ describe('verifyBackupArchive (plain)', () => {
     expect(r.code).toBe('references')
   })
 })
+describe('verifyBackupArchive (saved-searches payload inventory, ADR 060)', () => {
+  const makeEnvelopeWithSearches = async (savedSearches: unknown): Promise<string> => {
+    const files: Record<string, string> = {
+      [BACKUP_FILE_PATHS.entities]: JSON.stringify({ entities: [] }),
+      [BACKUP_FILE_PATHS.claims]: JSON.stringify({ claims: [] }),
+      [BACKUP_FILE_PATHS.canvas]: JSON.stringify({ graph: null, mindMap: null, links: null, tags: [] }),
+    }
+    if (savedSearches !== undefined) {
+      files[BACKUP_FILE_PATHS.searches] = JSON.stringify({ savedSearches })
+    }
+    return makeEnvelope({ files })
+  }
+
+  it('verifies a 4-file archive carrying saved searches', async () => {
+    const r = await verifyBackupArchive(await makeEnvelopeWithSearches([{ id: 's1' }]))
+    expect(r.ok).toBe(true)
+  })
+
+  it('still verifies a 3-file archive written before ADR 060', async () => {
+    const r = await verifyBackupArchive(await makeEnvelopeWithSearches(undefined))
+    expect(r.ok).toBe(true)
+  })
+
+  it('rejects an unexpected extra payload file', async () => {
+    const archive = await makeEnvelope({
+      files: {
+        [BACKUP_FILE_PATHS.entities]: JSON.stringify({ entities: [] }),
+        [BACKUP_FILE_PATHS.claims]: JSON.stringify({ claims: [] }),
+        [BACKUP_FILE_PATHS.canvas]: JSON.stringify({ graph: null, mindMap: null, links: null, tags: [] }),
+        'data/extra.json': JSON.stringify({ nope: true }),
+      },
+    })
+    const r = await verifyBackupArchive(archive)
+    expect(r.ok).toBe(false)
+    if (r.ok) return
+    expect(r.code).toBe('manifest')
+  })
+
+  it('fails a present-but-malformed searches payload', async () => {
+    const archive = await makeEnvelope({
+      files: {
+        [BACKUP_FILE_PATHS.entities]: JSON.stringify({ entities: [] }),
+        [BACKUP_FILE_PATHS.claims]: JSON.stringify({ claims: [] }),
+        [BACKUP_FILE_PATHS.canvas]: JSON.stringify({ graph: null, mindMap: null, links: null, tags: [] }),
+        [BACKUP_FILE_PATHS.searches]: JSON.stringify({ nope: true }),
+      },
+    })
+    const r = await verifyBackupArchive(archive)
+    expect(r.ok).toBe(false)
+    if (r.ok) return
+    expect(r.code).toBe('payload')
+  })
+
+  it('fails a literal-null searches body with a structured failure, not a throw', async () => {
+    const archive = await makeEnvelope({
+      files: {
+        [BACKUP_FILE_PATHS.entities]: JSON.stringify({ entities: [] }),
+        [BACKUP_FILE_PATHS.claims]: JSON.stringify({ claims: [] }),
+        [BACKUP_FILE_PATHS.canvas]: JSON.stringify({ graph: null, mindMap: null, links: null, tags: [] }),
+        [BACKUP_FILE_PATHS.searches]: 'null',
+      },
+    })
+    const r = await verifyBackupArchive(archive)
+    expect(r.ok).toBe(false)
+    if (r.ok) return
+    expect(r.code).toBe('payload')
+  })
+
+  it('fails a literal-null entities body with a structured failure, not a throw', async () => {
+    const archive = await makeEnvelope({
+      files: {
+        [BACKUP_FILE_PATHS.entities]: 'null',
+        [BACKUP_FILE_PATHS.claims]: JSON.stringify({ claims: [] }),
+        [BACKUP_FILE_PATHS.canvas]: JSON.stringify({ graph: null, mindMap: null, links: null, tags: [] }),
+      },
+    })
+    const r = await verifyBackupArchive(archive)
+    expect(r.ok).toBe(false)
+    if (r.ok) return
+    expect(r.code).toBe('payload')
+  })
+})
+
 const encryptFixture = async (plaintext: string, passphrase: string): Promise<{ salt: string; iv: string; ciphertext: string; ciphertextSha256: string }> => {
   const subtle = globalThis.crypto.subtle
   const salt = globalThis.crypto.getRandomValues(new Uint8Array(16))
@@ -313,6 +396,20 @@ const encryptFixture = async (plaintext: string, passphrase: string): Promise<{ 
     for (const b of bytes) bin += String.fromCharCode(b)
     return btoa(bin)
   }
+  // The studio binds the ciphertext to the format and every KDF parameter
+  // (src/lib/backup/archive-crypto.ts `additionalData`); the fixture must
+  // encrypt the same way or core decrypt rejects real archives.
+  const additionalData = new TextEncoder().encode(
+    JSON.stringify({
+      format: BACKUP_FORMAT,
+      formatVersion: BACKUP_FORMAT_VERSION,
+      algorithm: 'AES-256-GCM',
+      kdf: 'PBKDF2-HMAC-SHA256',
+      iterations: BACKUP_KDF_ITERATIONS,
+      salt: b64(salt),
+      iv: b64(iv),
+    }),
+  )
   const keyMaterial = await subtle.importKey('raw', new TextEncoder().encode(passphrase), 'PBKDF2', false, ['deriveKey'])
   const key = await subtle.deriveKey(
     { name: 'PBKDF2', hash: 'SHA-256', salt, iterations: BACKUP_KDF_ITERATIONS },
@@ -321,7 +418,7 @@ const encryptFixture = async (plaintext: string, passphrase: string): Promise<{ 
     false,
     ['encrypt'],
   )
-  const ciphertext = new Uint8Array(await subtle.encrypt({ name: 'AES-GCM', iv, tagLength: 128 }, key, new TextEncoder().encode(plaintext)))
+  const ciphertext = new Uint8Array(await subtle.encrypt({ name: 'AES-GCM', iv, additionalData, tagLength: 128 }, key, new TextEncoder().encode(plaintext)))
   const digest = new Uint8Array(await subtle.digest('SHA-256', ciphertext))
   return {
     salt: b64(salt),

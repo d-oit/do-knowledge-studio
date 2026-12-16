@@ -9,20 +9,40 @@
  */
 
 /** Marker stored in every backup archive. */
-export const BACKUP_FORMAT = 'do-knowledge-studio-backup' as const
-/** Current archive format version. */
-export const BACKUP_FORMAT_VERSION = 1
-/** Oldest payload schema this build can verify without guessing. */
-export const MIN_SUPPORTED_SCHEMA_VERSION = 1
-/** PBKDF2-HMAC-SHA256 iterations for passphrase encryption. */
-export const BACKUP_KDF_ITERATIONS = 310_000
+export {
+  BACKUP_FORMAT,
+  BACKUP_FORMAT_VERSION,
+  MIN_SUPPORTED_SCHEMA_VERSION,
+  BACKUP_KDF_ITERATIONS,
+} from './backup-crypto.js'
+import {
+  BACKUP_FORMAT,
+  BACKUP_FORMAT_VERSION,
+  MIN_SUPPORTED_SCHEMA_VERSION,
+  decryptArchivePayload,
+} from './backup-crypto.js'
 
 /** Payload file paths inside the archive. */
 export const BACKUP_FILE_PATHS = {
   entities: 'data/entities.json',
   claims: 'data/claims.json',
   canvas: 'data/canvas.json',
+  /** Saved collections (ADR 060); archives written before them omit the file. */
+  searches: 'data/searches.json',
 } as const
+
+/** Payload paths every verifiable archive must carry (the pre-ADR-060 set). */
+export const REQUIRED_BACKUP_FILE_PATHS: readonly string[] = [
+  BACKUP_FILE_PATHS.entities,
+  BACKUP_FILE_PATHS.claims,
+  BACKUP_FILE_PATHS.canvas,
+]
+
+/**
+ * Payload paths an archive may omit. Absent optional files restore as an
+ * empty list, so archives written before ADR 060 still verify and restore.
+ */
+export const OPTIONAL_BACKUP_FILE_PATHS: readonly string[] = [BACKUP_FILE_PATHS.searches]
 
 /** Tones a stored custom type definition may carry (mirrors the studio schema). */
 const CUSTOM_TYPE_TONES: ReadonlySet<string> = new Set(['saffron', 'sky', 'clay', 'sage'])
@@ -163,40 +183,6 @@ const validateEncryptionHeader = (value: unknown): BackupFailure | { ok: true; h
   return { ok: true, header: h }
 }
 
-/** Decrypts the archive payload; mirrors the studio crypto parameters. */
-const decryptArchivePayload = async (
-  ciphertext: Uint8Array<ArrayBuffer>,
-  header: Record<string, unknown>,
-  passphrase: string,
-): Promise<string> => {
-  const subtle = globalThis.crypto.subtle
-  const keyMaterial = await subtle.importKey(
-    'raw',
-    new TextEncoder().encode(passphrase),
-    'PBKDF2',
-    false,
-    ['deriveKey'],
-  )
-  const key = await subtle.deriveKey(
-    {
-      name: 'PBKDF2',
-      hash: 'SHA-256',
-      salt: fromBase64(String(header.salt)),
-      iterations: Number(header.iterations),
-    },
-    keyMaterial,
-    { name: 'AES-GCM', length: 256 },
-    false,
-    ['decrypt'],
-  )
-  const plaintext = await subtle.decrypt(
-    { name: 'AES-GCM', iv: fromBase64(String(header.iv)), tagLength: 128 },
-    key,
-    ciphertext,
-  )
-  return new TextDecoder('utf-8', { fatal: true }).decode(plaintext)
-}
-
 /** Verifies manifest-declared hashes against the payload files. */
 const verifyFileHashes = async (
   manifest: Record<string, unknown>,
@@ -262,16 +248,37 @@ const validatePayload = (
   files: Map<string, string>,
   manifest: Record<string, unknown>,
 ): BackupFailure | { ok: true; entityCount: number; claimCount: number; graphEdgeCount: number; mindMapEdgeCount: number; linkCount: number; tagCount: number; graphViewCount: number; customEntityTypeCount: number } => {
-  const expected = new Set(Object.values(BACKUP_FILE_PATHS))
+  const required = new Set(REQUIRED_BACKUP_FILE_PATHS)
+  const allowed = new Set([...REQUIRED_BACKUP_FILE_PATHS, ...OPTIONAL_BACKUP_FILE_PATHS])
   const actual = new Set(files.keys())
-  if (actual.size !== expected.size || [...expected].some((p) => !actual.has(p))) {
-    return failure('manifest', ['backup payload file inventory is incomplete or unexpected'])
+  const missing = [...required].filter((p) => !actual.has(p))
+  if (missing.length > 0) {
+    return failure('manifest', [`backup payload file inventory is incomplete: missing ${missing.join(', ')}`])
+  }
+  const unexpected = [...actual].filter((p) => !allowed.has(p))
+  if (unexpected.length > 0) {
+    return failure('manifest', [`unexpected payload file(s): ${unexpected.join(', ')}`])
   }
   const entitiesFile = parseJson(files.get(BACKUP_FILE_PATHS.entities) ?? '') as { entities?: unknown } | undefined
   const claimsFile = parseJson(files.get(BACKUP_FILE_PATHS.claims) ?? '') as { claims?: unknown } | undefined
   const canvasFile = parseJson(files.get(BACKUP_FILE_PATHS.canvas) ?? '') as Record<string, unknown> | undefined
-  if (entitiesFile === undefined || claimsFile === undefined || canvasFile === undefined) {
+  // parseJson maps both parse failures and a literal `null` body to
+  // undefined/null — either way the file is not usable JSON.
+  if (entitiesFile == null || claimsFile == null || canvasFile == null) {
     return failure('payload', ['payload file is not valid JSON'])
+  }
+  // Saved collections (ADR 060) are user data: an archive written before they
+  // existed omits the file, but a present file must at least carry a
+  // `savedSearches` array — a malformed or tampered payload fails
+  // verification instead of blessing the archive.
+  if (files.get(BACKUP_FILE_PATHS.searches) !== undefined) {
+    const searchesFile = parseJson(files.get(BACKUP_FILE_PATHS.searches) ?? '') as
+      | { savedSearches?: unknown }
+      | null
+      | undefined
+    if (!searchesFile || !Array.isArray(searchesFile.savedSearches)) {
+      return failure('payload', ['searches payload file is not valid JSON'])
+    }
   }
   const entities = entitiesFile.entities
   const claims = claimsFile.claims
@@ -420,7 +427,7 @@ export const verifyBackupArchive = async (raw: string, passphrase?: string): Pro
       ])
     }
     const inner = parseJson(plaintext) as { manifest?: unknown; files?: unknown } | undefined
-    if (inner === undefined || inner.manifest === undefined || inner.files === undefined) {
+    if (inner == null || inner.manifest === undefined || inner.files === undefined) {
       return failure('format', ['decrypted backup payload is malformed'])
     }
     if (typeof inner.files !== 'object' || inner.files === null || Array.isArray(inner.files)) {

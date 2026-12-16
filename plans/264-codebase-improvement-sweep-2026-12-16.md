@@ -1,0 +1,94 @@
+# Plan 264 — Codebase Improvement Sweep (2026-12-16)
+
+Status: **wave 1 executed; waves 2–5 open**. Method: GOAP-orchestrated parallel sweep —
+4 read-only analysis agents over disjoint areas (store/persistence,
+UI/components, AI/search/export, packages/scripts/CI), every headline claim
+re-verified against `main` (`cc165627`) by the orchestrator before recording.
+Dedupe check against plans 134/162: the doc-truth items (S1–S3, D1–D3) are
+resolved on `main`; none of the findings below duplicate landed work.
+
+## Findings (ranked)
+
+### P1 — correctness
+
+| # | Finding | Evidence | Fix | Size |
+|---|---|---|---|---|
+| 1 | `dks backup verify` rejects every studio backup containing saved searches: core requires the payload set to exactly equal its 3-entry `BACKUP_FILE_PATHS`; the studio (ADR 060) writes an optional 4th `data/searches.json`. Orchestrator-verified by reading both files. | `packages/dks-core/src/backup.ts:25-29,265-267` vs `src/lib/backup/archive.ts:88,171-175` | Port the `REQUIRED`/`OPTIONAL` path split into core; add a cross-package round-trip test (studio `buildBackupArchive` → core `verifyBackupArchive`). | M |
+| 2 | Core decrypt omits the AES-GCM additionalData the studio binds, so `dks backup verify --passphrase-env` fails on **every** passphrase-encrypted studio archive. Agent reproduced with Node WebCrypto; orchestrator verified `additionalData` present in studio crypto, absent in core. | `packages/dks-core/src/backup.ts:185-194` vs `src/lib/backup/archive-crypto.ts:47-56,100` | Reconstruct the identical AAD in core decrypt (or share the module — see #3); add a studio-style encrypted fixture. | M |
+| 3 | The backup verifier is a hand-maintained mirror of `src/lib/backup/archive.ts` (445 LOC) + `archive-crypto.ts`; constants and `sha256Hex`/`fromBase64` exist in two (encrypt: three) implementations. Findings 1–2 are symptoms: the "single business-logic implementation" rule is violated for the most safety-critical format in the repo. | `packages/dks-core/src/backup.ts:1-29` vs `src/lib/backup/archive-format.ts:16-35`, `src/lib/export/encrypt.ts:35-45` | Make dks-core the one archive verifier; studio keeps Zod payload validation injected as a callback; delete mirrored constants. | L |
+| 4 | Flaky studio test suite: per-file `import 'fake-indexeddb/auto'` patches the worker-shared `globalThis.indexedDB`; in 4 of 8 full `vitest run src/lib/studio` runs 1–6 data-safety tests failed with cross-file state (the 5 MB entity from `store-coverage-recovery.test.ts` leaking into `canonical-storage`/`at-rest-workspace` envelopes). | `src/lib/studio/canonical-storage.test.ts:1`, `src/lib/studio/at-rest-workspace.test.ts:1` (+8 more `/auto` imports) | Install a fresh per-file IDB factory in `src/test/setup.ts` (`vi.stubGlobal`, restored per file) and delete the scattered `/auto` imports — or split IDB tests into a separate vitest project. | M |
+| 5 | Closed Overlay steals focus on mount: the `open === false` branch runs `restoreOverlayFocus` with `previousFocusRef.current === null` → `focusBodyFallback()` (`body.focus()`). Command palette, shortcuts dialog, mobile drawer are mounted permanently closed; the editor's claims panel mounts on every editor open, yanking focus from the activating control. | `src/components/studio/ui/overlay.tsx:144-186` (+ `command-palette.tsx:267`, `shortcuts-dialog.tsx:239`, `mobile-drawer.tsx:261`, `editor-claims-panel.tsx:424`) | Track a `hasOpenedRef`; on the closed branch return early when no open cycle has happened. | S |
+| 6 | Mind map: Ctrl/Cmd+Enter handled twice — the treeitem keydown handles unmodified Enter without `stopPropagation`, and the container listener's add-child shortcut then also navigates to the editor. | `src/components/studio/views/mindmap-view.tsx:114-118,137,268-272,444` | Ignore modified Enter in the treeitem branch (or own all keys there with `stopPropagation`). | S |
+
+### P2 — robustness / consistency
+
+| # | Finding | Evidence | Fix | Size |
+|---|---|---|---|---|
+| 7 | Worker search ships and re-indexes the whole corpus per request: structured-clone defeats the worker's reference-identity BM25 cache, so every keystroke/chat turn pays a full-corpus clone + re-tokenization. | `src/lib/search/search-worker-client.ts:157-183` vs `packages/dks-core/src/pwa-retrieval.ts:310` | Add a `SET_CORPUS` message posted on corpus change; `SEARCH` carries only `{query, limit}`. | M |
+| 8 | Cross-tab inbound merge silently drops every persisted non-corpus slice (`chat`, `graphViews`, `customEntityTypes`, `proposals`, `savedSearches`) that the broadcast payload still pays to serialize. | `src/lib/studio/cross-tab.ts:155-236,276` | Merge the last-writer-wins list fields in `buildStatePatch`, or strip them at broadcast and document the exclusion. | M |
+| 9 | Non-streaming provider responses: a 200 with non-JSON body throws raw `SyntaxError`, schema mismatch throws raw `ZodError` — neither is an `AppError`, so users get generic copy. Streaming paths already tolerate malformed frames. | `src/lib/ai/providers.ts:204,291,400` | Wrap `res.json()` + `.parse`, rethrow as `AppError(AI_PROVIDER_ERROR)`; test a 200 + HTML body. | S |
+| 10 | Local adapter throws plain `Error`s carrying translated, specific copy that `friendlyErrorMessage` discards — every fetch adapter classifies via `provider-errors.ts`; this one doesn't. | `src/lib/ai/local-adapter.ts:149,231` | Throw `AppError` with the translated message. | S |
+| 11 | JSON export hardcodes `version: 1` next to the imported `EXPORT_SCHEMA_VERSION` constant — a schema bump would make the app emit exports its own importer rejects. | `src/components/studio/views/export-helpers.ts:45` vs `src/lib/studio/constants.ts:8` | Write `version: EXPORT_SCHEMA_VERSION`. | S |
+| 12 | AI tool-call `limit` guard accepts `NaN` (`typeof NaN === 'number'`) → `.slice(0, NaN)` returns zero results silently; no clamping; default `5` duplicated with the schema string. | `src/lib/ai/tools.ts:119,48` | `Number.isFinite` + clamp to a named `TOOL_SEARCH_LIMIT_MAX`; malformed-arg tests. | S |
+| 13 | Abort plumbing re-implemented four times with drifted semantics (three `raceWithAbort`, three `isAbortError`, plus an inline DOMException). | `src/lib/search/vector-store.ts:330,336,376`, `embeddings.ts:173-183`, `src/lib/ai/local-adapter.ts:167`, `provider-errors.ts:57` | Extract one `raceWithAbort`/`isAbortError`/`abortError()` into a shared module. | M |
+| 14 | Selection-mode library card is a click-only `<div>` (no role/tabIndex/key handler) — axe `click-events-have-key-events`. | `src/components/studio/views/library-entities.tsx:152-154` | Render as a `<label>` wrapping the Checkbox, or a toggling `<button>` like the non-selecting branch. | S |
+| 15 | Editor `isDirty` duplicates `use-editor-draft.ts`'s per-field comparison and runs un-memoized per keystroke. | `src/components/studio/views/editor-view.tsx:170-180` vs `use-editor-draft.ts:74-82` | Export `fieldsFromEntity`/`valuesEqual` and express `isDirty` in a `useMemo`. | S |
+| 16 | `FsPort` Node implementation duplicated verbatim between CLI and MCP (symlink-refusal/path-safety layer — a one-side fix leaves the other weaker). | `packages/dks-cli/src/fs-port.ts:86-135` vs `packages/dks-mcp/src/bundle-reader.ts:15-72` | Extract one shared Node FsPort module. | M |
+| 17 | Single-file Markdown export grammar defined twice (writer in components/, reader in lib/) with no shared constants; writer HTML-escapes the type in plain-text Markdown and the reader never unescapes — type `Q&A` re-imports as `Q&amp;A`. | `src/components/studio/views/export-helpers.ts:64-124` vs `src/lib/import/markdown-export-parse.ts:13-30` | Move both into one format module in dks-core; shared round-trip test including `& < > " '`. | M |
+| 18 | Write-queue drain loop (`whenCanonicalWriteSettles`) and the queued-behind-in-flight branch have no test coverage; recovery tests only persist sequentially. | `src/lib/studio/canonical-storage-write.ts:336-344,393-404` | Test: second write fired without awaiting the first; assert FIFO order and tail-settles-with-latest. | M |
+| 19 | `canonical-storage-write.ts` at 464/500 LOC — next addition forces a rushed split. | `src/lib/studio/canonical-storage-write.ts` | Proactively split session-routing/latch state from queue mechanics. | S |
+| 20 | Graph-canvas wheel handler nests a `setPanOffset` update inside the `setZoom` updater (impure updater; StrictMode double-invocation). | `src/components/studio/views/use-graph-canvas-gestures.ts:129-132` | Keep zoom in a ref or pair zoom+pan in one reducer; dispatch updates as siblings. | S |
+
+### P3 — polish
+
+| # | Finding | Evidence | Fix | Size |
+|---|---|---|---|---|
+| 21 | Hardcoded English + `'en-US'` scattered through translated views (graph toolbar labels, canvas aria-labels, mind-map hints, home copy, relative-time locale policy). | `graph-toolbar.tsx:91-208`, `graph-view.tsx:413,422`, `mindmap-view.tsx:444-452`, `home-view.tsx:28`, `relative-time.ts:6`, `right-panel.tsx:392` | Move strings into the message modules; one locale policy in `relative-time.ts`. | M |
+| 22 | `handleSend` identity changes per streamed chunk (`messages` in deps) — children re-render per token. | `src/components/studio/views/use-ai-harness-chat.ts:164,329` | Read `messages` through the existing latest-ref; drop from deps. | S |
+| 23 | Four view files within 12 LOC of the 500 cap; `mindmap-view.tsx` rebuilds a ~120-line recursive renderNode closure per state change. | `editor-claims-panel.tsx` (488), `library-entities.tsx` (485), `mindmap-view.tsx` (484), `graph-view.tsx` (483) | Extract memoized `MindMapNode`; `useCallback` the graph-toolbar handlers. | M |
+| 24 | Research snippet cap `3000` is a bare magic number; fetched web content enters the system prompt unfenced (untrusted-content isolation concern of the local-chat policy). | `src/lib/ai/research.ts:276` vs `:5` | Extract `RESEARCH_SNIPPET_MAX_LENGTH`; fence fetched content as untrusted. | S |
+| 25 | OpenRouter/Ollama adapters duplicate request construction between `send`/`sendStream` (~60 lines). | `src/lib/ai/providers.ts:180-243,267-329` | Extract per-adapter `buildRequest(request, {stream})`. | S/M |
+| 26 | Dead code: throwing hydration wrapper `mergeHydratedState` + `HydrationRejectedError` referenced only by tests; `STUDIO_AI_TOOLS` imported by nothing but its own test. | `src/lib/studio/hydration.ts:102,222`; `src/lib/ai/tools.ts` | Delete or move to test helpers; keep the AI tools only if the tool-calling feature is imminent. | S |
+| 27 | Magic numbers / weak invariants: `useStats` `.slice(0, 5)`; `buildSeedState` clones only 3 of the seed keys while its header promises full cloning; encrypted-reader copy hardcodes "600k iterations" instead of interpolating `PBKDF2_ITERATIONS`; skill rules (300-char budget) duplicated across dks-cli and `agent-surface.py` with no parity test; `CLI_VERSION`/`SERVER_VERSION` hand-synced outside `propagate-version.sh`. | `store.ts:358`, `seed-state.ts:59-63`, `src/lib/export/encrypt.ts:166`, `packages/dks-cli/src/commands/skills.ts:18`, `packages/dks-mcp/src/server.ts:17` | Extract constants; extend the clone or add a type-level guard; interpolate the copy; shared fixtures for the parity test; verify versions in `check-doc-consistency.mjs`. | S each |
+
+### Clean areas (verified, no action)
+
+`.github/workflows/` (SHA-pinned actions, per-job permissions/timeouts, injection-safe env indirection, enforced by gates); `scripts/` (shellcheck-clean, fail-soft fallbacks); the CLI's thin-command discipline; graph hot-path memoization; the editor draft/unmount-flush patterns; snapshot validation and encryption round-trip tests.
+
+## Execution order (proposed)
+
+1. **Wave 1 — backup correctness (findings 1–2, P1): DONE in the PR carrying
+   this plan.** Core now accepts the studio's REQUIRED/OPTIONAL payload split
+   (including `data/searches.json`) and binds the same AES-GCM AAD as the
+   studio's `archive-crypto.ts` on decrypt; the test fixture encrypts
+   studio-style. Fail-first verified: with the old core, 3 new tests fail
+   (`packages/dks-core/src/backup.test.ts`, `src/lib/backup/archive.test.ts`
+   cross-package round-trip: studio `buildBackupArchive` → core
+   `verifyBackupArchive`, plain + encrypted). The crypto layer moved to
+   `packages/dks-core/src/backup-crypto.ts` (constants re-exported from
+   `backup.ts`; public surface unchanged) after the pre-commit file-size gate
+   correctly blocked a 531-line `backup.ts`. Finding 3 (shared verifier)
+   remains open as its own follow-up — the round-trip tests make the later
+   refactor safe.
+2. **Wave 2 — test determinism (finding 4, P1):** per-file IDB factory in
+   `src/test/setup.ts`; re-run the studio suite 8× to prove stability
+   (fail-first: run before the fix to record the flake rate).
+3. **Wave 3 — interaction P1s (findings 5–6, S each):** overlay focus guard
+   with an e2e/unit regression; mind-map modified-Enter fix.
+4. **Wave 4 — P2 batches** grouped by area (search worker protocol; cross-tab
+   merge; AI error taxonomy + tools guard; export constants + Markdown
+   round-trip; shared abort module; FsPort extraction; write-queue tests).
+5. **Wave 5 — P3 polish** in opportunistic batches alongside touching files.
+
+## Quality gates
+
+- Every wave: `pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run build` green, zero warnings.
+- Findings 1–2: a cross-package test (studio-built archive verified by core) is the falsifiable exit criterion.
+- Finding 4: 8 consecutive clean `vitest run src/lib/studio` runs post-fix.
+- UI changes: `pnpm run test:e2e`.
+- Persistence-adjacent changes (7, 8, 18, 19): shadow + canary per the delivery lifecycle.
+
+## Follow-ups
+
+- Finding 3 (shared verifier) may be split into its own plan if the AAD fix lands first — the round-trip tests from 1–2 make the later refactor safe.
+- `src/lib/ai/tools.ts` dead-code decision should wait for the tool-calling feature roadmap call.
