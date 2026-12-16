@@ -1,4 +1,4 @@
-import 'fake-indexeddb/auto'
+import '@/test/fake-idb'
 import { describe, it, expect } from 'vitest'
 import {
   loadBackupDirectory,

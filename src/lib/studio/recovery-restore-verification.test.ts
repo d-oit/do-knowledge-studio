@@ -1,3 +1,4 @@
+import '@/test/fake-idb'
 /**
  * Verified restore tests (Issue #1327).
  *
@@ -8,7 +9,6 @@
  * survives until the restore's own write completes AND the persisted record's
  * content is the corpus that was applied.
  */
-import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   persistRecoverySnapshot,

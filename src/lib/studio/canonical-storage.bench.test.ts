@@ -1,4 +1,4 @@
-import 'fake-indexeddb/auto'
+import '@/test/fake-idb'
 import { describe, expect, it } from 'vitest'
 import { CURRENT_SCHEMA_VERSION } from './migrations'
 import { STUDIO_STORAGE_KEY } from './hydration'

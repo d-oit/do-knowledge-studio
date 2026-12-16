@@ -1,3 +1,4 @@
+import '@/test/fake-idb'
 /**
  * Logging half of #1162 acceptance criterion 2: the encryption lifecycle must
  * never log the passphrase or raw key bytes.
@@ -8,7 +9,6 @@
  * enable failure also requires the recorder to contain the real rollback log,
  * so an empty call list cannot make the test pass vacuously (LESSON-046).
  */
-import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 /** One logger call with the untransformed arguments the app passed. */

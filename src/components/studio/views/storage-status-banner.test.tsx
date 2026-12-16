@@ -1,10 +1,10 @@
+import '@/test/fake-idb'
 /**
  * Storage write-failure banner tests (Issue #1326).
  *
  * After one failed save the banner must appear and stay until a verified write
  * clears the status, with retry and export actions reachable.
  */
-import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'

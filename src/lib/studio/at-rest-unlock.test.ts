@@ -1,4 +1,4 @@
-import 'fake-indexeddb/auto'
+import '@/test/fake-idb'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { resetCanonicalStorageForTests } from './canonical-storage'
 import { readAllRevisionRecords, readIndexedRawRecord, writeRevisionRecords } from './canonical-storage-idb'
