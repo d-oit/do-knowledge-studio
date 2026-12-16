@@ -125,6 +125,9 @@ Non-obvious toolchain facts; full detail in `agents-docs/LESSONS.md` (same id se
 - **Dependabot never updates `pnpm-lock.yaml` for workspace subdirectory PRs** — `ERR_PNPM_OUTDATED_LOCKFILE` on Install dependencies is a missing lockfile, and `@dependabot recreate` can't fix it; regenerate with `pnpm install --lockfile-only` on the branch (LESSON-065).
 - **do-harness dispositions bind to the head SHA** — any push/base-update re-fires `conversation_needs_triage` (including the tool's own stale markers); re-disposition against the current head, then re-sweep (LESSON-066).
 - **`UNSTABLE` merge state with all-green checks is staleness** — close/reopen the PR to force recompute (the diagnoser only fires on PR events); merge commits must still use conventional types (LESSON-067).
+- **Parallel sessions collide on plan numbers and the guard doesn't check them** — `check-doc-consistency.mjs` only polices ADR/LESSONS numbering; take highest `plans/NNN` +1 before filing, and renumber file + heading + INDEX rows together on collision (LESSON-068).
+- **Deleting a skill leaves refs the validators never see** — `.opencode/commands/`, backticked See-Also paths, eval prose, `.claude/agents` mirrors, and the hand-maintained `agents-docs/AGENTS.md` table are outside `validate-skills.sh`; grep every removed name across all agent surfaces before merge (LESSON-069).
+- **GitHub auto-updates PR branches, staling force-with-lease** — fetch the PR branch and lease against the fresh OID in the same command; commitlint rejects `fixup!` messages; the pre-commit gate needs ≥300 s (LESSON-070).
 
 ## Skills
 
