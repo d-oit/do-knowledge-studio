@@ -6,8 +6,6 @@
     "/.agents/skills",
     "/.claude/skills",
     "/.cursor/skills",
-    "/.gemini/skills",
-    "/.qwen/skills",
     "/.windsurf/skills"
   ],
   "testRunner": "vitest",

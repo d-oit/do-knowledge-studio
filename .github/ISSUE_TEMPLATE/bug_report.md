@@ -24,7 +24,7 @@ If applicable, add screenshots to help explain your problem.
 
 **Desktop (please complete the following information):**
 - OS: [e.g., macOS, Linux, Windows]
-- Agent tool: [e.g., Claude Code, Gemini CLI, Qwen Code]
+- Agent tool: [e.g., Claude Code, OpenCode]
 - Version: [e.g., 1.0.0]
 
 **Additional context**

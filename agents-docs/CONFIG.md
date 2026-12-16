@@ -11,7 +11,7 @@
 
 | File | Purpose | Audience |
 |------|---------|----------|
-| `AGENTS.md` | Human-readable guidelines, style rules | AI agents (Claude, Gemini, OpenCode, etc.) |
+| `AGENTS.md` | Human-readable guidelines, style rules | AI agents (Claude, OpenCode, etc.) |
 | `.agents/config.sh` | Machine-readable constants, shell functions | Bash scripts, quality gates, CI/CD |
 
 **Benefits:**

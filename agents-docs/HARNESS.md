@@ -22,8 +22,8 @@ Throw away what does not help - more config is not always better.
 
 ## Skills (Single Canonical Source)
 
-All skills live in `.agents/skills/`. Claude Code, Gemini CLI, and Qwen Code use
-relative symlinks for each skill inside their skills directories. Cursor and
+All skills live in `.agents/skills/`. Claude Code uses
+relative symlinks for each skill inside its skills directory. Cursor and
 Windsurf use relative directory symlinks to the canonical skills directory.
 `./scripts/setup-skills.sh` synchronizes both declared strategies.
 OpenCode reads skills directly from `.agents/skills/` - no symlinks needed.
