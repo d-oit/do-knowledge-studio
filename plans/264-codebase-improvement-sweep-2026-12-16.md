@@ -82,9 +82,17 @@ resolved on `main`; none of the findings below duplicate landed work.
    DB race (finding 18, partial). A/B under 10 back-to-back full-suite runs:
    baseline 7 failures in 3/10 runs, all concentrated in `canonical-storage`
    (the cross-file leak signature); post-fix 4 scattered single-test
-   failures that all pass 8/8 in isolation — CPU-contention timing noise, not
-   state leakage; the remaining within-file queue semantics stay open under
-   finding 18. CI runs the suite once per push in a fresh environment.
+   failures that all pass 8/8 in isolation. The four, named, with mechanism:
+   `at-rest-unlock` "requires 16 characters…" and `at-rest-workspace`
+   "encrypts the corpus…" — a straggler write from the previous test landing
+   after reset (finding 18; the recurring pair), `canonical-storage`
+   "leaves an older supported version…" / "lets two tabs read…" — within-file
+   write-queue ordering (finding 18), and `use-filtered-entities` "sorts
+   returned matches…" — search-debounce timing under contention, no IDB
+   involvement (recorded here because it surfaced only under the synthetic
+   10× stress load; CI's single run has not hit it). The remaining
+   within-file queue semantics stay open under finding 18. CI runs the suite
+   once per push in a fresh environment.
 3. **Wave 3 — interaction P1s (findings 5–6, S each):** overlay focus guard
    with an e2e/unit regression; mind-map modified-Enter fix.
 4. **Wave 4 — P2 batches** grouped by area (search worker protocol; cross-tab

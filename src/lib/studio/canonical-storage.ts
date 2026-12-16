@@ -87,9 +87,12 @@ const log = logger.child({ area: 'store' })
 /**
  * Bounded reset convergence: each round drains the write queue, deletes the
  * database, and reads back; a straggler that lands between delete and read
- * is removed by the next round. Three rounds leave a vanishingly small
- * window (the straggler must be enqueued after the final drain and land
- * after the final read) while keeping a stuck queue from hanging the reset.
+ * is removed by the next round. NOTE: `RESET_DRAIN_ROUNDS` bounds only the
+ * delete/read-back rounds — `whenCanonicalWriteSettles()` itself has no
+ * timeout and will hang if a queued write's promise never resolves (e.g. a
+ * deferred test mock). A timeout-bounded drain belongs to finding 18's
+ * queue-semantics work; this reset is tests-only, so a hang surfaces as a
+ * test timeout in the file that created the stuck write, not in production.
  */
 const RESET_DRAIN_ROUNDS = 3
 
