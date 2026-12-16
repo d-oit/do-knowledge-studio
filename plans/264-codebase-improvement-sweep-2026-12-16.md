@@ -70,8 +70,8 @@ resolved on `main`; none of the findings below duplicate landed work.
    correctly blocked a 531-line `backup.ts`. Finding 3 (shared verifier)
    remains open as its own follow-up — the round-trip tests make the later
    refactor safe.
-2. **Wave 2 — test determinism (finding 4, P1): DONE in the PR carrying this
-   update.** The per-file `fake-indexeddb/auto` imports are replaced by
+2. **Wave 2 — test determinism (finding 4, P1): DONE** — merged as squash
+   commit `25435211` (PR #1385, verified ancestor of `main`). The per-file `fake-indexeddb/auto` imports are replaced by
    `src/test/fake-idb.ts`, a source-file helper Vitest re-evaluates per test
    file, installing a fresh IDB factory plus the full constructor-globals set
    (`IDBObjectStore` etc. — tests spy on their prototypes). The singleton that
