@@ -356,6 +356,35 @@ describe('verifyBackupArchive (saved-searches payload inventory, ADR 060)', () =
     if (r.ok) return
     expect(r.code).toBe('payload')
   })
+
+  it('fails a literal-null searches body with a structured failure, not a throw', async () => {
+    const archive = await makeEnvelope({
+      files: {
+        [BACKUP_FILE_PATHS.entities]: JSON.stringify({ entities: [] }),
+        [BACKUP_FILE_PATHS.claims]: JSON.stringify({ claims: [] }),
+        [BACKUP_FILE_PATHS.canvas]: JSON.stringify({ graph: null, mindMap: null, links: null, tags: [] }),
+        [BACKUP_FILE_PATHS.searches]: 'null',
+      },
+    })
+    const r = await verifyBackupArchive(archive)
+    expect(r.ok).toBe(false)
+    if (r.ok) return
+    expect(r.code).toBe('payload')
+  })
+
+  it('fails a literal-null entities body with a structured failure, not a throw', async () => {
+    const archive = await makeEnvelope({
+      files: {
+        [BACKUP_FILE_PATHS.entities]: 'null',
+        [BACKUP_FILE_PATHS.claims]: JSON.stringify({ claims: [] }),
+        [BACKUP_FILE_PATHS.canvas]: JSON.stringify({ graph: null, mindMap: null, links: null, tags: [] }),
+      },
+    })
+    const r = await verifyBackupArchive(archive)
+    expect(r.ok).toBe(false)
+    if (r.ok) return
+    expect(r.code).toBe('payload')
+  })
 })
 
 const encryptFixture = async (plaintext: string, passphrase: string): Promise<{ salt: string; iv: string; ciphertext: string; ciphertextSha256: string }> => {

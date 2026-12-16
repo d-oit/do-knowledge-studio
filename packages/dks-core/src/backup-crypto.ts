@@ -25,7 +25,10 @@ const fromBase64 = (text: string): Uint8Array<ArrayBuffer> => {
  * AAD binds the ciphertext to the format and every KDF parameter — byte-for-
  * byte identical to the studio's `archive-crypto.ts` construction (same key
  * order; JSON.stringify preserves insertion order), otherwise encrypted
- * studio archives cannot be decrypted here.
+ * studio archives cannot be decrypted here. The format constants below must
+ * move in lockstep with the studio's `archive-format.ts`: an envelope whose
+ * version fails the format gate never reaches decrypt, but a one-sided bump
+ * would silently mismatch the AAD for same-version archives.
  */
 const encryptionAdditionalData = (header: Record<string, unknown>): Uint8Array<ArrayBuffer> =>
   new TextEncoder().encode(

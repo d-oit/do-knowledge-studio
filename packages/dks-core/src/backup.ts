@@ -262,7 +262,9 @@ const validatePayload = (
   const entitiesFile = parseJson(files.get(BACKUP_FILE_PATHS.entities) ?? '') as { entities?: unknown } | undefined
   const claimsFile = parseJson(files.get(BACKUP_FILE_PATHS.claims) ?? '') as { claims?: unknown } | undefined
   const canvasFile = parseJson(files.get(BACKUP_FILE_PATHS.canvas) ?? '') as Record<string, unknown> | undefined
-  if (entitiesFile === undefined || claimsFile === undefined || canvasFile === undefined) {
+  // parseJson maps both parse failures and a literal `null` body to
+  // undefined/null — either way the file is not usable JSON.
+  if (entitiesFile == null || claimsFile == null || canvasFile == null) {
     return failure('payload', ['payload file is not valid JSON'])
   }
   // Saved collections (ADR 060) are user data: an archive written before they
@@ -273,7 +275,7 @@ const validatePayload = (
     const searchesFile = parseJson(files.get(BACKUP_FILE_PATHS.searches) ?? '') as
       | { savedSearches?: unknown }
       | undefined
-    if (searchesFile === undefined || !Array.isArray(searchesFile.savedSearches)) {
+    if (searchesFile === undefined || searchesFile === null || !Array.isArray(searchesFile.savedSearches)) {
       return failure('payload', ['searches payload file is not valid JSON'])
     }
   }
@@ -424,7 +426,7 @@ export const verifyBackupArchive = async (raw: string, passphrase?: string): Pro
       ])
     }
     const inner = parseJson(plaintext) as { manifest?: unknown; files?: unknown } | undefined
-    if (inner === undefined || inner.manifest === undefined || inner.files === undefined) {
+    if (inner == null || inner.manifest === undefined || inner.files === undefined) {
       return failure('format', ['decrypted backup payload is malformed'])
     }
     if (typeof inner.files !== 'object' || inner.files === null || Array.isArray(inner.files)) {
