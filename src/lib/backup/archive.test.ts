@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { verifyBackupArchive as verifyBackupArchiveCore } from 'dks-core'
 import {
   BACKUP_FILE_PATHS,
   BACKUP_FORMAT,
@@ -350,5 +351,34 @@ describe('restore composition', () => {
       { mode: 'merge', duplicatePolicy: 'skip' },
     )
     expect(kept.savedSearches).toEqual([savedCollection])
+  })
+})
+
+describe('cross-package parity: dks-core verifies studio-built archives (plan 264)', () => {
+  it('core verifies a plain studio archive carrying saved searches', async () => {
+    const raw = await buildBackupArchive(sourceWithCollections)
+    const r = await verifyBackupArchiveCore(raw)
+    expect(r.ok).toBe(true)
+  })
+
+  it('core verifies a passphrase-encrypted studio archive (AAD binding)', async () => {
+    const raw = await buildBackupArchive(sourceWithCollections, 'correct horse battery staple')
+    const r = await verifyBackupArchiveCore(raw, 'correct horse battery staple')
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.encrypted).toBe(true)
+  })
+
+  it('core rejects an encrypted studio archive with the wrong passphrase', async () => {
+    const raw = await buildBackupArchive(sourceWithCollections, 'correct horse battery staple')
+    const r = await verifyBackupArchiveCore(raw, 'wrong')
+    expect(r.ok).toBe(false)
+    if (r.ok) return
+    expect(r.code).toBe('decrypt-failed')
+  })
+
+  it('core still verifies a studio archive without saved searches', async () => {
+    const r = await verifyBackupArchiveCore(await buildBackupArchive(source))
+    expect(r.ok).toBe(true)
   })
 })

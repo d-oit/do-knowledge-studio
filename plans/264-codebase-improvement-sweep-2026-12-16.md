@@ -64,7 +64,10 @@ resolved on `main`; none of the findings below duplicate landed work.
    studio-style. Fail-first verified: with the old core, 3 new tests fail
    (`packages/dks-core/src/backup.test.ts`, `src/lib/backup/archive.test.ts`
    cross-package round-trip: studio `buildBackupArchive` → core
-   `verifyBackupArchive`, plain + encrypted). Finding 3 (shared verifier)
+   `verifyBackupArchive`, plain + encrypted). The crypto layer moved to
+   `packages/dks-core/src/backup-crypto.ts` (constants re-exported from
+   `backup.ts`; public surface unchanged) after the pre-commit file-size gate
+   correctly blocked a 531-line `backup.ts`. Finding 3 (shared verifier)
    remains open as its own follow-up — the round-trip tests make the later
    refactor safe.
 2. **Wave 2 — test determinism (finding 4, P1):** per-file IDB factory in
