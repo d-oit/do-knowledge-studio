@@ -44,9 +44,9 @@ AGENTS.md (concise, universal)
 For efficient retrieval of past project knowledge, use the `memory-context` skill (`csm` CLI) instead of loading the entire `LESSONS.md` file.
 
 All skills are canonical in `.agents/skills/`.
-Claude Code, Gemini CLI, and Qwen Code use symlinks (`.claude/skills/`, `.gemini/skills/`, `.qwen/skills/`);
+Claude Code uses symlinks (`.claude/skills/`);
 OpenCode reads directly from `.agents/skills/`.
-Run `./scripts/setup-skills.sh` to create symlinks for Claude Code, Gemini CLI, and Qwen Code.
+Run `./scripts/setup-skills.sh` to create symlinks for Claude Code.
 
 ## Anti-Patterns
 

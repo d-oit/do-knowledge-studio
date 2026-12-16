@@ -100,8 +100,6 @@ readonly SKILL_CATEGORIES=("Analysis" "General" "Innovation Problem Solving" "Kn
 readonly SKILLS_SOURCE_DIR=".agents/skills"
 readonly CLAUDE_DIR=".claude"
 readonly OPCODE_DIR=".opencode"
-readonly GEMINI_DIR=".gemini"
-readonly QWEN_DIR=".qwen"
 ```
 
 ### Color Codes

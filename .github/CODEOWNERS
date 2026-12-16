@@ -5,12 +5,10 @@
 # here a supply-chain surface.
 /.github/ @d-oit
 
-# Agent surface: AGENTS.md is the single source of truth; CLAUDE.md, GEMINI.md
-# and QWEN.md are generated from it via scripts/agent-surface.py sync.
+# Agent surface: AGENTS.md is the single source of truth; CLAUDE.md is
+# generated from it via scripts/agent-surface.py sync.
 /AGENTS.md @d-oit
 /CLAUDE.md @d-oit
-/GEMINI.md @d-oit
-/QWEN.md @d-oit
 /.agents/ @d-oit
 /agents-docs/ @d-oit
 

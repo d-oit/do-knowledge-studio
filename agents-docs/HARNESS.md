@@ -80,9 +80,7 @@ The map is machine-readable: the `do-harness` CLI (v0.6.0+) parses it through th
 | Agent | Skills Location | Sub-agents |
 |-------|-----------------|------------|
 | Claude Code | `.claude/skills/` (relative per-skill symlinks) | `.claude/agents/` |
-| Gemini CLI | `.gemini/skills/` (relative per-skill symlinks) | - |
 | OpenCode | `.agents/skills/` (direct) | `.opencode/agents/` |
-| Qwen Code | `.qwen/skills/` (relative per-skill symlinks) | - |
 | Cursor | `.cursor/skills/` (relative directory symlink) | - |
 | Windsurf | `.windsurf/skills/` (relative directory symlink) | - |
 

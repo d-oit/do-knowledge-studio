@@ -33,8 +33,8 @@ def load_manifest(repo_root: Path) -> dict:
 def validate_broken_symlinks(repo_root: Path) -> list[str]:
     """Check for broken symlinks in skill directories."""
     errors = []
-    for skills_dir in [".agents/skills", ".claude/skills", ".gemini/skills",
-                       ".qwen/skills", ".cursor/skills", ".windsurf/skills"]:
+    for skills_dir in [".agents/skills", ".claude/skills",
+                       ".cursor/skills", ".windsurf/skills"]:
         dir_path = repo_root / skills_dir
         if not dir_path.exists():
             continue

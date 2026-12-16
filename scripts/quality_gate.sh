@@ -52,8 +52,6 @@ else
             -not -path "./.git/*" \
             -not -path "./.agents/*" \
             -not -path "./.claude/*" \
-            -not -path "./.gemini/*" \
-            -not -path "./.qwen/*" \
             -not -path "./.opencode/*" \
             -not -path "./playwright-report/*" \
             -not -path "./test-results/*" \

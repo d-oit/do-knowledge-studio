@@ -43,13 +43,11 @@ README_INTRO = """\
 
 This is the **single canonical location** for all skills in this repository.
 
-Claude Code, Gemini CLI, and Qwen Code use per-skill links. Cursor and Windsurf use
+Claude Code uses per-skill links. Cursor and Windsurf use
 directory links; OpenCode reads `.agents/skills/` directly:
 
 ```
   .claude/skills/<name>       -> ../../.agents/skills/<name>
-  .gemini/skills/<name>       -> ../../.agents/skills/<name>
-  .qwen/skills/<name>         -> ../../.agents/skills/<name>
   .cursor/skills              -> ../.agents/skills
   .windsurf/skills            -> ../.agents/skills
 ```

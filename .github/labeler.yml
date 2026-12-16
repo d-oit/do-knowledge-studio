@@ -18,8 +18,6 @@ skills:
           - '.agents/skills/**/*'
           - '.claude/skills/**/*'
           - '.cursor/skills/**/*'
-          - '.gemini/skills/**/*'
-          - '.qwen/skills/**/*'
           - '.windsurf/skills/**/*'
 # END GENERATED SKILLS LABELS
 
@@ -44,8 +42,6 @@ config:
       - any-glob-to-any-file:
           - 'AGENTS.md'
           - 'CLAUDE.md'
-          - 'GEMINI.md'
-          - 'QWEN.md'
           - '**/*.json'
           - '**/*.yaml'
           - '**/*.yml'
