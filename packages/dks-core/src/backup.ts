@@ -274,8 +274,9 @@ const validatePayload = (
   if (files.get(BACKUP_FILE_PATHS.searches) !== undefined) {
     const searchesFile = parseJson(files.get(BACKUP_FILE_PATHS.searches) ?? '') as
       | { savedSearches?: unknown }
+      | null
       | undefined
-    if (searchesFile === undefined || searchesFile === null || !Array.isArray(searchesFile.savedSearches)) {
+    if (!searchesFile || !Array.isArray(searchesFile.savedSearches)) {
       return failure('payload', ['searches payload file is not valid JSON'])
     }
   }
