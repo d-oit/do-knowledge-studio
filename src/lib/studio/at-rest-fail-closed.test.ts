@@ -1,4 +1,4 @@
-import 'fake-indexeddb/auto'
+import '@/test/fake-idb'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CURRENT_SCHEMA_VERSION, STUDIO_STORAGE_KEY, partializePersistedState } from './hydration'
 import {

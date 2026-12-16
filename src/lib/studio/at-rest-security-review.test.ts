@@ -1,4 +1,4 @@
-import 'fake-indexeddb/auto'
+import '@/test/fake-idb'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { partializePersistedState } from './hydration'
 import {

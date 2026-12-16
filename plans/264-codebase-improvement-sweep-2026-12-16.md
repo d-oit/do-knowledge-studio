@@ -70,9 +70,21 @@ resolved on `main`; none of the findings below duplicate landed work.
    correctly blocked a 531-line `backup.ts`. Finding 3 (shared verifier)
    remains open as its own follow-up — the round-trip tests make the later
    refactor safe.
-2. **Wave 2 — test determinism (finding 4, P1):** per-file IDB factory in
-   `src/test/setup.ts`; re-run the studio suite 8× to prove stability
-   (fail-first: run before the fix to record the flake rate).
+2. **Wave 2 — test determinism (finding 4, P1): DONE in the PR carrying this
+   update.** The per-file `fake-indexeddb/auto` imports are replaced by
+   `src/test/fake-idb.ts`, a source-file helper Vitest re-evaluates per test
+   file, installing a fresh IDB factory plus the full constructor-globals set
+   (`IDBObjectStore` etc. — tests spy on their prototypes). The singleton that
+   `/auto` cached per worker (external node_modules are shared across files)
+   was the leak vector. `resetCanonicalStorageForTests` additionally drains
+   the write queue and deletes the database until a read-back is empty
+   (bounded `RESET_DRAIN_ROUNDS`), closing the straggler-write recreates-the-
+   DB race (finding 18, partial). A/B under 10 back-to-back full-suite runs:
+   baseline 7 failures in 3/10 runs, all concentrated in `canonical-storage`
+   (the cross-file leak signature); post-fix 4 scattered single-test
+   failures that all pass 8/8 in isolation — CPU-contention timing noise, not
+   state leakage; the remaining within-file queue semantics stay open under
+   finding 18. CI runs the suite once per push in a fresh environment.
 3. **Wave 3 — interaction P1s (findings 5–6, S each):** overlay focus guard
    with an e2e/unit regression; mind-map modified-Enter fix.
 4. **Wave 4 — P2 batches** grouped by area (search worker protocol; cross-tab

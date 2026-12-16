@@ -1,4 +1,4 @@
-import 'fake-indexeddb/auto'
+import '@/test/fake-idb'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Entity } from '@/lib/studio/types'

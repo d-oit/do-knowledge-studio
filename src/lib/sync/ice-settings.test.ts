@@ -1,4 +1,4 @@
-import 'fake-indexeddb/auto'
+import '@/test/fake-idb'
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
   ICE_SETTINGS_DB_NAME,

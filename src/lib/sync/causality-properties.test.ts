@@ -1,4 +1,4 @@
-import 'fake-indexeddb/auto'
+import '@/test/fake-idb'
 import { afterEach, describe, expect } from 'vitest'
 import { fc, test } from '@fast-check/vitest'
 import { makePropertyEntity } from '@/test/property-test-fixtures'

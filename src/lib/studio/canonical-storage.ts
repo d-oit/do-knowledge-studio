@@ -60,6 +60,7 @@ import {
   resetCanonicalWriteRoutingForTests,
   resetLockedWriteWarning,
   setLegacyPreferred,
+  whenCanonicalWriteSettles,
 } from './canonical-storage-write'
 
 export { CANONICAL_DB_NAME, CANONICAL_OBJECT_STORE, CANONICAL_RECORD_KEY }
@@ -82,6 +83,15 @@ export type { CanonicalWriteResult } from './canonical-storage-write'
 
 /** Subsystem tag for canonical-storage logs. */
 const log = logger.child({ area: 'store' })
+
+/**
+ * Bounded reset convergence: each round drains the write queue, deletes the
+ * database, and reads back; a straggler that lands between delete and read
+ * is removed by the next round. Three rounds leave a vanishingly small
+ * window (the straggler must be enqueued after the final drain and land
+ * after the final read) while keeping a stuck queue from hanging the reset.
+ */
+const RESET_DRAIN_ROUNDS = 3
 
 /** Run the legacy migration with this module's routing hooks. */
 const runLegacyMigration = (raw: string): Promise<StorageValue<unknown> | null> =>
@@ -221,7 +231,17 @@ export const canonicalStudioStorage: PersistStorage<unknown> = {
 
 /** Delete the canonical database and clear adapter state (tests only). */
 export const resetCanonicalStorageForTests = async (): Promise<void> => {
-  await deleteCanonicalDatabase()
+  // Straggler writes from the previous test can still be queued when the
+  // reset runs, and a write that lands after `deleteCanonicalDatabase`
+  // recreates the database with a record the next test does not expect
+  // (plan 264 finding 18; observed as intermittent data-suite flakes).
+  // Drain, delete, and re-check until a post-delete read is empty; each
+  // iteration also captures writes enqueued during the previous delete.
+  for (let round = 0; round < RESET_DRAIN_ROUNDS; round++) {
+    await whenCanonicalWriteSettles()
+    await deleteCanonicalDatabase()
+    if ((await readIndexedRawRecord()) === null) break
+  }
   resetCanonicalWriteRoutingForTests()
   setStatus('unavailable')
 }

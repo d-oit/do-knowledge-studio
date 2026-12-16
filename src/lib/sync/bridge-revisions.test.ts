@@ -1,4 +1,4 @@
-import 'fake-indexeddb/auto'
+import '@/test/fake-idb'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { deleteCanonicalDatabase } from '@/lib/studio/canonical-storage-idb'
 import { resetRevisionCaptureForTests } from '@/lib/studio/revision-capture'

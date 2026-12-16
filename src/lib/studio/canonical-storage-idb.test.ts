@@ -1,5 +1,5 @@
+import '@/test/fake-idb'
 import { describe, it, expect, beforeEach } from 'vitest'
-import 'fake-indexeddb/auto'
 import {
   CANONICAL_DB_NAME,
   CANONICAL_DB_VERSION,

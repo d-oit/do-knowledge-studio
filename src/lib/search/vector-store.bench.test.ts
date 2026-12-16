@@ -1,4 +1,4 @@
-import 'fake-indexeddb/auto'
+import '@/test/fake-idb'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const transformersMock = vi.hoisted(() => ({ pipeline: vi.fn() }))
