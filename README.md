@@ -87,7 +87,7 @@ Agent Skills (.agents/skills/, portable in OKF bundles)
 
 Skills package reusable agent workflows. Installation, discovery, and authoring conventions:
 
-- **Repository skills** live in `.agents/skills/` — the canonical source. After cloning, run `./scripts/setup-skills.sh` once to create the per-tool symlinks (Claude Code, Gemini CLI, Qwen Code, Cursor, Windsurf, OpenCode) and `./scripts/validate-skills.sh` to verify them.
+- **Repository skills** live in `.agents/skills/` — the canonical source. After cloning, run `./scripts/setup-skills.sh` once to create the per-tool symlinks (Claude Code, Cursor, Windsurf, OpenCode) and `./scripts/validate-skills.sh` to verify them.
 - **Discovery**: the catalog is auto-generated at [`agents-docs/AVAILABLE_SKILLS.md`](./agents-docs/AVAILABLE_SKILLS.md); regenerate with `./scripts/generate-skills-docs.py` after adding a skill.
 - **Authoring**: create `.agents/skills/<skill-name>/SKILL.md` with `name` and `description` frontmatter (name must equal the directory name, description is a single line within 300 characters) plus optional reference files beside it. Walkthrough: [`.agents/skills/README.md`](./.agents/skills/README.md).
 - **Portable skills in exports**: an OKF bundle can carry an `.agents/skills/` tree; `dks skills list`, `dks skills validate [name]` and `dks skills test` discover and validate them.

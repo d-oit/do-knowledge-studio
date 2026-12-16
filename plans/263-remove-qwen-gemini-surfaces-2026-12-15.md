@@ -28,14 +28,45 @@ two remaining unused agent surfaces. Both were pure derivative sync targets
 
 ## Falsifiable exit criteria
 
-- [x] `grep -rin "gemini|qwen"` over `.agents/ scripts/ .github/
+- [x] `grep -rniE 'qwen|gemini'` over `.agents/ scripts/ .github/
       agents-docs/HARNESS.md agents-docs/CONTEXT.md agents-docs/CONFIG.md
-      AGENTS.md README.md` returns nothing outside the historical carve-out.
+      AGENTS.md README.md` returns nothing outside the historical
+      carve-out. (The original criterion used a BRE pattern
+      `"gemini|qwen"` whose unescaped `|` is a literal — it matched only
+      the string `gemini|qwen` and passed vacuously; corrected to an
+      `-E` alternation after post-merge review, which surfaced the
+      residual doc prose listed below.)
 - [x] `./scripts/setup-skills.sh` and `./scripts/validate-skills.sh` pass
       with 50 canonical skills; the remaining surfaces are `.claude`,
       `.cursor`, `.windsurf`, `.opencode`.
 - [x] `node scripts/check-doc-consistency.mjs` green; manifest JSON parses;
       touched shell/Python files pass syntax checks.
+
+## Post-merge review corrections (PR #1380)
+
+- `agents-docs/HARNESS.md` still claimed "Claude Code, Gemini CLI, and
+  Qwen Code use relative symlinks" — prose fixed.
+- `scripts/generate-skills-docs.py` template (and the README +
+  `.agents/skills/README.md` text it generates) still advertised the
+  removed surfaces as symlink targets — template fixed and docs
+  regenerated.
+- `.github/ISSUE_TEMPLATE/bug_report.md` agent-tool examples and
+  `agents-docs/CONFIG.md` AGENTS.md-audience row — updated.
+- `.gitattributes` linguist/export-ignore entries for `GEMINI.md` and
+  `.gemini/**`, and `stryker.config.json` `/.gemini/skills` +
+  `/.qwen/skills` ignore patterns — removed.
+
+## Follow-ups
+
+- `.agents/skills/impeccable/scripts/` still wires a `gemini` provider
+  transformer (`transformers/providers.js`, `transformers/index.js`,
+  `lib/utils.js`, `build.js`, `pin.mjs`) — dead wiring inside vendored
+  skill tooling; left untouched to avoid diverging from upstream skill
+  internals (P3).
+- `tests/agent-surface-generated.bats` fixtures still embed a
+  gemini/qwen manifest; they exercise the generator's *generic* provider
+  handling, not the removed surfaces, and pass — intentionally kept
+  (P3).
 
 ## Outcome
 

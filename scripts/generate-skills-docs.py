@@ -71,7 +71,7 @@ Validate symlinks are intact:
 1. Create `.agents/skills/<skill-name>/SKILL.md` (see `agents-docs/AVAILABLE_SKILLS.md`)
 2. Add `reference/` folder for detailed content (optional)
 3. Run `./scripts/setup-skills.sh` to create links for all managed tools
-4. The skill is available in Claude Code, Gemini CLI, Qwen Code, Cursor, Windsurf, and OpenCode
+4. The skill is available in Claude Code, Cursor, Windsurf, and OpenCode
 
 ## Skills in This Repository
 
