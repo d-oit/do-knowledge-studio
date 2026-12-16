@@ -57,8 +57,8 @@ resolved on `main`; none of the findings below duplicate landed work.
 
 ## Execution order (proposed)
 
-1. **Wave 1 — backup correctness (findings 1–2, P1): DONE in the PR carrying
-   this plan.** Core now accepts the studio's REQUIRED/OPTIONAL payload split
+1. **Wave 1 — backup correctness (findings 1–2, P1): DONE** — merged as
+   squash commit `3dfed037` (PR #1382, verified ancestor of `main`). Core now accepts the studio's REQUIRED/OPTIONAL payload split
    (including `data/searches.json`) and binds the same AES-GCM AAD as the
    studio's `archive-crypto.ts` on decrypt; the test fixture encrypts
    studio-style. Fail-first verified: with the old core, 3 new tests fail
