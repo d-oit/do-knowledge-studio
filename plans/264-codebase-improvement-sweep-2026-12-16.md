@@ -93,8 +93,9 @@ resolved on `main`; none of the findings below duplicate landed work.
    10× stress load; CI's single run has not hit it). The remaining
    within-file queue semantics stay open under finding 18. CI runs the suite
    once per push in a fresh environment.
-3. **Wave 3 — interaction P1s (findings 5–6, S each): DONE in the PR carrying
-   this update.** Finding 5: `useOverlayFocus` tracks `hasOpenedRef`; the
+3. **Wave 3 — interaction P1s (findings 5–6, S each): DONE** — merged as
+   squash commit `e3e45780` (PR #1387, verified ancestor of `main`).
+   Finding 5: `useOverlayFocus` tracks `hasOpenedRef`; the
    closed branch returns early until a real open cycle has happened, so
    permanently-closed overlays (command palette, shortcuts dialog, mobile
    drawer) and the editor claims panel no longer yank focus to `<body>` on
