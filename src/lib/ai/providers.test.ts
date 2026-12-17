@@ -1292,9 +1292,12 @@ describe('non-streaming responses reject malformed 2xx bodies as AppError', () =
 
   it('a 200 whose body fails the schema surfaces as AI_PROVIDER_ERROR, not a raw ZodError', async () => {
     const originalFetch = globalThis.fetch
+    // `content` must be a string: this genuinely violates OllamaResponseSchema
+    // and exercises parseProviderResponse's safeParse failure branch (a body
+    // of unknown keys would be stripped and parse successfully).
     globalThis.fetch = vi.fn().mockResolvedValueOnce({
       ok: true,
-      json: () => ({ totally: 'unexpected' }),
+      json: () => ({ message: { content: 42 } }),
     } as unknown as Response)
     try {
       const adapter = getAdapter('ollama')
