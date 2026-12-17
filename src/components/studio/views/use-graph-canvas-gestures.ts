@@ -126,12 +126,13 @@ export const useGraphCanvasGestures = ({
     const rect = svg.getBoundingClientRect()
     const focalPoint = { x: e.clientX - rect.left, y: e.clientY - rect.top }
     const clientRect = { width: rect.width, height: rect.height }
-    setZoom((currentZoom) => {
-      const nextZoom = computeZoom(currentZoom, e.deltaY)
-      setPanOffset((currentPan) => computeFocalZoom(currentZoom, nextZoom, currentPan, canvas, focalPoint, clientRect).panOffset)
-      return nextZoom
-    })
-  }, [canvas, setZoom, setPanOffset])
+    // Sibling dispatches computed from the closure zoom: nesting setPanOffset
+    // inside the setZoom updater made it impure (StrictMode double-invoked
+    // pan math) — plan 264, finding 20.
+    const nextZoom = computeZoom(zoom, e.deltaY)
+    setZoom(nextZoom)
+    setPanOffset((currentPan) => computeFocalZoom(zoom, nextZoom, currentPan, canvas, focalPoint, clientRect).panOffset)
+  }, [canvas, zoom, setZoom, setPanOffset])
 
   return { svgRef, isDraggingRef, handlePointerDown, handlePointerMove, handlePointerUp, handleWheel }
 }

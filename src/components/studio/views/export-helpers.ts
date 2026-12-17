@@ -42,7 +42,7 @@ export const buildJsonExport = (
     new Set(entities.map((entity) => entity.id)),
   )
   const payload = {
-    version: 1,
+    version: EXPORT_SCHEMA_VERSION,
     exportedAt: new Date().toISOString(),
     entities,
     claims,

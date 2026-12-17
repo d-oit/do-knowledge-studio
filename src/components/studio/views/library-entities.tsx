@@ -145,13 +145,14 @@ const GridCard = ({
       </div>
     </>
   )
-  // Selection mode turns the card into a plain toggle surface: no nested
-  // button, and clicking never opens the editor (#1342).
+  // Selection mode turns the card into a label for the row checkbox: native
+  // label→control activation gives click and keyboard (Tab + Space) toggling
+  // without a nested interactive element (#1342, plan 264 finding 14).
   if (selecting) {
     return (
-      <div onClick={toggleSelect} style={style} className={cardClass}>
+      <label style={style} className={cardClass}>
         {cardBody}
-      </div>
+      </label>
     )
   }
   return (

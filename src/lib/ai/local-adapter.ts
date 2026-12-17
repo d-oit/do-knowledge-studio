@@ -1,6 +1,7 @@
 import type { ChatRequest, ChatResult, ProviderAdapter, ProviderId } from './types'
 import { toProviderMessages } from './provider-messages'
 import { translate } from '@/lib/i18n/messages/ai'
+import { AppError, ErrorCode } from '@/lib/errors'
 
 // The transformers.js package is deliberately absent from the static import
 // graph: it is a heavyweight client-only bundle, so it is reached ONLY via
@@ -146,7 +147,7 @@ const loadTransformersRuntime = (
       pipelineCache.delete(key)
       if (error instanceof DOMException && error.name === ABORT_ERROR_NAME) throw error
       const reason = error instanceof Error ? error.message : String(error)
-      throw new Error(translate('ai.local.error.loadFailed', model, reason))
+      throw new AppError(ErrorCode.AI_PROVIDER_ERROR, translate('ai.local.error.loadFailed', model, reason))
     })
   pipelineCache.set(key, pending)
   return pending
@@ -228,7 +229,7 @@ const runGeneration = async (
     const full = extractGeneratedContent(output)
     if (streamed) return streamed
     if (full) return full
-    throw new Error(translate('ai.local.error.empty'))
+    throw new AppError(ErrorCode.AI_PROVIDER_ERROR, translate('ai.local.error.empty'))
   } finally {
     signal?.removeEventListener('abort', onAbort)
   }

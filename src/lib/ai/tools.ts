@@ -110,14 +110,24 @@ export const STUDIO_AI_TOOLS: AiToolDefinition[] = [
   },
 ]
 
+/** Default result cap for tool searches; mirrors the schema's advertised default. */
+export const TOOL_SEARCH_LIMIT_DEFAULT = 5
+/** Hard clamp so a malformed model argument cannot request an unbounded result set. */
+export const TOOL_SEARCH_LIMIT_MAX = 50
+
+/** Coerces a model-supplied `limit` argument: finite numbers only, clamped. */
+const coerceSearchLimit = (raw: unknown): number => {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return TOOL_SEARCH_LIMIT_DEFAULT
+  return Math.max(1, Math.min(TOOL_SEARCH_LIMIT_MAX, Math.floor(raw)))
+}
+
 const handleSearchLibrary = (
   args: Record<string, unknown>,
   entities: Entity[],
   claims: Claim[],
 ) => {
   const query = typeof args.query === 'string' ? args.query : ''
-  const limit = typeof args.limit === 'number' ? args.limit : 5
-  return search(entities, claims, query, limit)
+  return search(entities, claims, query, coerceSearchLimit(args.limit))
 }
 
 const handleGetEntityClaims = (

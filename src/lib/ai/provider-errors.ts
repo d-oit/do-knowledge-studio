@@ -141,6 +141,35 @@ const toHttpError = async (label: string, response: Response): Promise<AppError>
   return new AppError(ErrorCode.AI_PROVIDER_ERROR, detail, { cause: context })
 }
 
+/**
+ * Parses and validates a 2xx provider response body. A 200 with non-JSON
+ * content or a schema mismatch used to surface as a raw `SyntaxError` /
+ * `ZodError` — neither is an `AppError`, so users got generic copy (plan 264,
+ * finding 9). Both are rethrown as `AI_PROVIDER_ERROR` with the raw failure
+ * attached as cause.
+ */
+export const parseProviderResponse = async <T>(
+  label: string,
+  schema: { safeParse: (body: unknown) => { success: true; data: T } | { success: false; error: unknown } },
+  response: Response,
+): Promise<T> => {
+  let body: unknown
+  try {
+    body = await response.json()
+  } catch (error) {
+    throw new AppError(ErrorCode.AI_PROVIDER_ERROR, `${label} returned a malformed response body`, {
+      cause: error,
+    })
+  }
+  const parsed = schema.safeParse(body)
+  if (!parsed.success) {
+    throw new AppError(ErrorCode.AI_PROVIDER_ERROR, `${label} returned an unexpected response shape`, {
+      cause: parsed.error,
+    })
+  }
+  return parsed.data
+}
+
 /** Classifies a thrown fetch failure (timeout vs. network/other) for `label`. */
 const toRequestError = (label: string, error: unknown): AppError => {
   if (error instanceof DOMException && error.name === TIMEOUT_ERROR_NAME) {

@@ -1267,3 +1267,47 @@ describe('streaming frame reader flushes the final unterminated frame', () => {
     expect(seen).toEqual(['hello'])
   })
 })
+
+describe('non-streaming responses reject malformed 2xx bodies as AppError', () => {
+  it('a 200 with an HTML body surfaces as AI_PROVIDER_ERROR, not a raw SyntaxError (plan 264 finding 9)', async () => {
+    const originalFetch = globalThis.fetch
+    globalThis.fetch = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.reject(new SyntaxError('Unexpected token < in JSON')),
+    } as unknown as Response)
+    try {
+      const adapter = getAdapter('ollama')
+      await expect(
+        adapter.send({
+          provider: 'ollama',
+          model: 'llama3',
+          apiKey: '',
+          messages: [{ role: 'user', content: 'hello' }],
+        }),
+      ).rejects.toMatchObject({ code: ErrorCode.AI_PROVIDER_ERROR })
+    } finally {
+      globalThis.fetch = originalFetch
+    }
+  })
+
+  it('a 200 whose body fails the schema surfaces as AI_PROVIDER_ERROR, not a raw ZodError', async () => {
+    const originalFetch = globalThis.fetch
+    globalThis.fetch = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      json: () => ({ totally: 'unexpected' }),
+    } as unknown as Response)
+    try {
+      const adapter = getAdapter('ollama')
+      await expect(
+        adapter.send({
+          provider: 'ollama',
+          model: 'llama3',
+          apiKey: '',
+          messages: [{ role: 'user', content: 'hello' }],
+        }),
+      ).rejects.toMatchObject({ code: ErrorCode.AI_PROVIDER_ERROR })
+    } finally {
+      globalThis.fetch = originalFetch
+    }
+  })
+})
