@@ -93,8 +93,21 @@ resolved on `main`; none of the findings below duplicate landed work.
    10× stress load; CI's single run has not hit it). The remaining
    within-file queue semantics stay open under finding 18. CI runs the suite
    once per push in a fresh environment.
-3. **Wave 3 — interaction P1s (findings 5–6, S each):** overlay focus guard
-   with an e2e/unit regression; mind-map modified-Enter fix.
+3. **Wave 3 — interaction P1s (findings 5–6, S each): DONE in the PR carrying
+   this update.** Finding 5: `useOverlayFocus` tracks `hasOpenedRef`; the
+   closed branch returns early until a real open cycle has happened, so
+   permanently-closed overlays (command palette, shortcuts dialog, mobile
+   drawer) and the editor claims panel no longer yank focus to `<body>` on
+   mount. Regression coverage in `overlay.test.tsx` (mount-closed does not
+   steal focus; open moves focus in; close restores). The pre-existing
+   shared-primitives fallback test needed keyed fragment children — its
+   unkeyed JSX-shape change remounted the Overlay, and its `tabindex`
+   assertion had been silently relying on the buggy mount-time
+   `body.focus()`. Finding 6: the mind-map treeitem keydown ignores
+   modified Enter/Space so Ctrl/Cmd+Enter reaches only the canvas add-child
+   handler (verified both with and without the guard: the two new
+   mind-map tests fail against the old code). Finding 21's mind-map hint
+   strings are left for wave 5.
 4. **Wave 4 — P2 batches** grouped by area (search worker protocol; cross-tab
    merge; AI error taxonomy + tools guard; export constants + Markdown
    round-trip; shared abort module; FsPort extraction; write-queue tests).

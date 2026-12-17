@@ -265,6 +265,11 @@ export const MindMapView = () => {
               setView('editor')
             }}
             onKeyDown={(e) => {
+              // Modified Enter belongs to the canvas-level shortcuts
+              // (Ctrl/Cmd+Enter adds a child): without this guard the treeitem
+              // navigated to the editor on the same keypress (plan 264,
+              // finding 6). The event still bubbles to the canvas handler.
+              if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault()
                 selectEntity(node.entity.id)
