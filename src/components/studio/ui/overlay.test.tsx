@@ -9,15 +9,17 @@ const settle = () => act(async () => { await new Promise((resolve) => setTimeout
 const Harness = ({
   open,
   onClose = () => {},
+  initialFocusRef,
 }: {
   open: boolean
   onClose?: () => void
+  initialFocusRef?: React.RefObject<HTMLElement | null>
 }) => (
   <div>
     <button type="button" onClick={() => {}}>
       Trigger
     </button>
-    <Overlay open={open} onClose={onClose} aria-label="Test dialog">
+    <Overlay open={open} onClose={onClose} initialFocusRef={initialFocusRef} aria-label="Test dialog">
       <button type="button" onClick={() => {}}>
         Inside
       </button>
@@ -53,11 +55,15 @@ describe('Overlay focus', () => {
     expect(document.activeElement).toBe(outside)
   })
 
-  it('does not steal focus when a permanently-closed overlay re-renders', () => {
-    const { rerender } = render(<Harness open={false} />)
+  it('does not steal focus when a re-render re-runs the closed effect', () => {
+    // A fresh `initialFocusRef` identity per render is an effect dependency,
+    // so the closed branch really re-runs — without the hasOpenedRef guard
+    // each re-run would call focusBodyFallback() and yank focus to <body>.
+    const { rerender } = render(<Harness open={false} initialFocusRef={{ current: null }} />)
     const trigger = screen.getByRole('button', { name: 'Trigger' })
     trigger.focus()
-    rerender(<Harness open={false} onClose={() => {}} />)
+    rerender(<Harness open={false} onClose={() => {}} initialFocusRef={{ current: null }} />)
+    rerender(<Harness open={false} initialFocusRef={{ current: null }} />)
     expect(document.activeElement).toBe(trigger)
   })
 

@@ -104,10 +104,12 @@ resolved on `main`; none of the findings below duplicate landed work.
    unkeyed JSX-shape change remounted the Overlay, and its `tabindex`
    assertion had been silently relying on the buggy mount-time
    `body.focus()`. Finding 6: the mind-map treeitem keydown ignores
-   modified Enter/Space so Ctrl/Cmd+Enter reaches only the canvas add-child
-   handler (verified both with and without the guard: the two new
-   mind-map tests fail against the old code). Finding 21's mind-map hint
-   strings are left for wave 5.
+   Ctrl/Meta/Alt-modified keys so Ctrl/Cmd+Enter reaches only the canvas
+   add-child handler while Shift keeps moving focus (Arrow*/Home/End are
+   treeitem-handled; review feedback narrowed the first broad guard that
+   swallowed Shift). Verified with and without the guard: the new
+   mind-map tests fail against the defective variants. Finding 21's
+   mind-map hint strings are left for wave 5.
 4. **Wave 4 — P2 batches** grouped by area (search worker protocol; cross-tab
    merge; AI error taxonomy + tools guard; export constants + Markdown
    round-trip; shared abort module; FsPort extraction; write-queue tests).

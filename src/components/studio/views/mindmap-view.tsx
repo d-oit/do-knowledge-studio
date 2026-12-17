@@ -269,9 +269,10 @@ export const MindMapView = () => {
               // (Ctrl/Cmd+Enter adds a child): without this guard the treeitem
               // navigated to the editor on the same keypress (plan 264,
               // finding 6). The event still bubbles to the canvas handler.
-              // Deliberately broad: every modifier defers to the canvas-level
-              // contract, so future shortcuts there never double-handle.
-              if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
+              // Shift is deliberately NOT swallowed: Shift+Arrow*/Home/End
+              // keep moving focus here, and the canvas contract never claims
+              // a Shift-modified key.
+              if (e.ctrlKey || e.metaKey || e.altKey) return
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault()
                 selectEntity(node.entity.id)

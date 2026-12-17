@@ -216,4 +216,13 @@ describe('MindMapView', () => {
     expect(mockCommitEntities).toHaveBeenCalledOnce()
     expect(mockSetView).not.toHaveBeenCalledWith('editor')
   })
+
+  it('Shift+ArrowDown still moves focus (shift is not swallowed by the modifier guard)', () => {
+    render(<MindMapView />)
+    const first = screen.getByRole('treeitem', { name: /Root Entity/ })
+    const second = screen.getByRole('treeitem', { name: /Child Entity/ })
+    fireEvent.focus(first)
+    fireEvent.keyDown(first, { key: 'ArrowDown', shiftKey: true })
+    expect(document.activeElement).toBe(second)
+  })
 })
