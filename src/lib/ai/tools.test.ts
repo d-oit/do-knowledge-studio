@@ -78,9 +78,22 @@ describe('AI Tools Module', () => {
     expect(zero.success).toBe(true)
     expect((zero.data as unknown[]).length).toBeGreaterThan(0)
 
-    const huge = executeStudioTool('search_library', { query: 'Altshuller', limit: 10_000 }, sampleEntities, sampleClaims)
+    // More matching documents than TOOL_SEARCH_LIMIT_MAX, so the upper clamp
+    // actually binds (a small fixture would make the assertion vacuous).
+    const many: Entity[] = Array.from({ length: TOOL_SEARCH_LIMIT_MAX + 10 }, (_, i) => ({
+      id: `ent-clamp-${i}`,
+      name: `Clamp Probe ${i}`,
+      type: 'concept' as const,
+      description: 'clamp fixture',
+      content: '',
+      tags: [],
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      links: [],
+    }))
+    const huge = executeStudioTool('search_library', { query: 'Clamp Probe', limit: 10_000 }, many, [])
     expect(huge.success).toBe(true)
-    expect((huge.data as unknown[]).length).toBeLessThanOrEqual(TOOL_SEARCH_LIMIT_MAX)
+    expect((huge.data as unknown[]).length).toBe(TOOL_SEARCH_LIMIT_MAX)
   })
 
   it('executes get_entity_claims tool successfully', () => {
