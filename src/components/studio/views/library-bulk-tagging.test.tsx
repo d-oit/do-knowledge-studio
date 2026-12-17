@@ -204,11 +204,15 @@ describe('LibraryView selection mode', () => {
     render(<LibraryView />)
     expect(screen.getByRole('checkbox', { name: 'Select Alpha Concept' })).toBeDefined()
     expect(screen.getByText('1 selected')).toBeDefined()
-    const card = screen.getByText('Alpha Concept').closest('div')
-    if (!card) throw new Error('card div not found')
+    // The card is a <label> for the row checkbox (plan 264, finding 14): real
+    // browsers forward card clicks to the checkbox; jsdom does not, so the
+    // toggle contract is asserted through the checkbox itself.
+    const card = screen.getByText('Alpha Concept').closest('label')
+    if (!card) throw new Error('card label not found')
     fireEvent.click(card)
-    expect(mockToggleBulkSelectedId).toHaveBeenCalledWith('ent-1')
     expect(mockStartEdit).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Alpha Concept' }))
+    expect(mockToggleBulkSelectedId).toHaveBeenCalledWith('ent-1')
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select Beta Note' }))
     expect(mockToggleBulkSelectedId).toHaveBeenCalledWith('ent-2')
   })

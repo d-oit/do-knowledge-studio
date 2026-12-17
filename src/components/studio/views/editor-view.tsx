@@ -20,7 +20,7 @@ import { EditorTemplatePicker } from './editor-template-picker'
 import { useEditorAliases, useEditorProperties, useTemplateApplier } from './use-editor-draft-fields'
 import { useEditorCommit } from './use-editor-commit'
 import { removeDraft } from '@/lib/editor'
-import { useEditorDraft } from '../use-editor-draft'
+import { useEditorDraft, valuesEqual, baselineFromEntity } from '../use-editor-draft'
 
 import {
   EditorMentionPicker,
@@ -167,16 +167,14 @@ export const EditorView = () => {
     [content],
   )
   const charCount = content.length
-  const isDirty = editing
-    ? editing.name !== name ||
-      editing.content !== content ||
-      editing.type !== type ||
-      editing.description !== description ||
-      (editing.sourceUrl || '') !== sourceUrl ||
-      JSON.stringify(editing.tags) !== JSON.stringify(tags) ||
-      JSON.stringify(editing.aliases ?? []) !== JSON.stringify(aliases) ||
-      JSON.stringify(editing.properties ?? {}) !== JSON.stringify(properties)
-    : name.trim() !== '' || content.trim() !== ''
+  // Field snapshot reuses the draft module's comparison (plan 264, finding 15)
+  // instead of a hand-rolled per-keystroke duplicate; memoized so each
+  // keystroke does one structural compare.
+  const isDirty = useMemo(() => {
+    if (!editing) return name.trim() !== '' || content.trim() !== ''
+    const current = { name, content, description, type, sourceUrl, tags, aliases, properties }
+    return !valuesEqual(current, baselineFromEntity(editing))
+  }, [editing, name, content, description, type, sourceUrl, tags, aliases, properties])
 
   /**
    * Mention autocomplete (`@` and `[[` openers, N3 + #1055): the trigger

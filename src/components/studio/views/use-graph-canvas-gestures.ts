@@ -30,6 +30,14 @@ export const useGraphCanvasGestures = ({
   setPanOffset,
 }: GraphCanvasGestureOptions) => {
   const svgRef = useRef<SVGSVGElement>(null)
+  // Synchronous mirror of the committed zoom: wheel/pointer bursts deliver
+  // several events between commits, and each must compose from the previous
+  // event's result (plan 264, finding 20 review). Re-synced after every
+  // commit so parent-initiated zoom changes (apply-view, reset) are picked up.
+  const zoomRef = useRef(zoom)
+  useEffect(() => {
+    zoomRef.current = zoom
+  })
   const pointerOriginRef = useRef<{ x: number; y: number } | null>(null)
   const isDraggingRef = useRef(false)
   const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map())
@@ -85,6 +93,7 @@ export const useGraphCanvasGestures = ({
         { width: rect.width, height: rect.height },
       )
       setZoom(result.zoom)
+      zoomRef.current = result.zoom
       setPanOffset(result.panOffset)
       return
     }
@@ -126,11 +135,15 @@ export const useGraphCanvasGestures = ({
     const rect = svg.getBoundingClientRect()
     const focalPoint = { x: e.clientX - rect.left, y: e.clientY - rect.top }
     const clientRect = { width: rect.width, height: rect.height }
-    setZoom((currentZoom) => {
-      const nextZoom = computeZoom(currentZoom, e.deltaY)
-      setPanOffset((currentPan) => computeFocalZoom(currentZoom, nextZoom, currentPan, canvas, focalPoint, clientRect).panOffset)
-      return nextZoom
-    })
+    // Sibling dispatches composed through zoomRef: wheel bursts deliver
+    // several events per commit, each must advance from the previous event's
+    // zoom; nesting setPanOffset inside the setZoom updater was impure
+    // (StrictMode double-invoked pan math) — plan 264, finding 20 + review.
+    const currentZoom = zoomRef.current
+    const nextZoom = computeZoom(currentZoom, e.deltaY)
+    zoomRef.current = nextZoom
+    setZoom(nextZoom)
+    setPanOffset((currentPan) => computeFocalZoom(currentZoom, nextZoom, currentPan, canvas, focalPoint, clientRect).panOffset)
   }, [canvas, setZoom, setPanOffset])
 
   return { svgRef, isDraggingRef, handlePointerDown, handlePointerMove, handlePointerUp, handleWheel }

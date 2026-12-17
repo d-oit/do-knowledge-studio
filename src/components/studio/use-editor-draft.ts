@@ -71,7 +71,7 @@ interface UseEditorDraftParams {
 }
 
 /** Field-level equality: scalars directly, collections structurally. */
-const valuesEqual = (a: EditorFieldValues, b: EditorFieldValues): boolean =>
+export const valuesEqual = (a: EditorFieldValues, b: EditorFieldValues): boolean =>
   a.name === b.name &&
   a.content === b.content &&
   a.description === b.description &&
@@ -80,6 +80,18 @@ const valuesEqual = (a: EditorFieldValues, b: EditorFieldValues): boolean =>
   JSON.stringify(a.tags) === JSON.stringify(b.tags) &&
   JSON.stringify(a.aliases) === JSON.stringify(b.aliases) &&
   JSON.stringify(a.properties) === JSON.stringify(b.properties)
+
+/** Baseline captured from the stored entity when no draft exists yet. */
+export const baselineFromEntity = (entity: Entity): EditorFieldValues => ({
+  name: entity.name,
+  content: entity.content,
+  description: entity.description,
+  type: entity.type,
+  sourceUrl: entity.sourceUrl || '',
+  tags: entity.tags,
+  aliases: entity.aliases ?? [],
+  properties: entity.properties ?? {},
+})
 
 /** Builds a draft record from the current field values. */
 const buildDraft = (draftId: string, editing: Entity | null, values: EditorFieldValues): EditorDraft => ({
@@ -96,18 +108,6 @@ const buildDraft = (draftId: string, editing: Entity | null, values: EditorField
   createdAt: editing?.createdAt || new Date().toISOString(),
   updatedAt: new Date().toISOString(),
   version: CURRENT_DRAFT_VERSION,
-})
-
-/** Baseline captured from the stored entity when no draft exists yet. */
-const baselineFromEntity = (entity: Entity): EditorFieldValues => ({
-  name: entity.name,
-  content: entity.content,
-  description: entity.description,
-  type: entity.type,
-  sourceUrl: entity.sourceUrl || '',
-  tags: entity.tags,
-  aliases: entity.aliases ?? [],
-  properties: entity.properties ?? {},
 })
 
 /** Baseline captured from a restored draft: storage already holds it. */

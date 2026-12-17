@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { STUDIO_AI_TOOLS, executeStudioTool } from './tools'
+import { STUDIO_AI_TOOLS, executeStudioTool, TOOL_SEARCH_LIMIT_MAX } from './tools'
 import { buildSystemPrompt, buildMessages } from './context'
 import type { Entity, Claim } from '@/lib/studio/types'
 
@@ -60,6 +60,40 @@ describe('AI Tools Module', () => {
     const data = res.data as { name: string }[]
     expect(data.length).toBeGreaterThan(0)
     expect(data[0].name).toContain('Altshuller')
+  })
+
+  it('treats a NaN limit argument as the default, not zero results (plan 264 finding 12)', () => {
+    const res = executeStudioTool(
+      'search_library',
+      { query: 'Altshuller', limit: Number.NaN },
+      sampleEntities,
+      sampleClaims,
+    )
+    expect(res.success).toBe(true)
+    expect((res.data as unknown[]).length).toBeGreaterThan(0)
+  })
+
+  it('clamps an out-of-range limit argument to the bounded range', () => {
+    const zero = executeStudioTool('search_library', { query: 'Altshuller', limit: 0 }, sampleEntities, sampleClaims)
+    expect(zero.success).toBe(true)
+    expect((zero.data as unknown[]).length).toBeGreaterThan(0)
+
+    // More matching documents than TOOL_SEARCH_LIMIT_MAX, so the upper clamp
+    // actually binds (a small fixture would make the assertion vacuous).
+    const many: Entity[] = Array.from({ length: TOOL_SEARCH_LIMIT_MAX + 10 }, (_, i) => ({
+      id: `ent-clamp-${i}`,
+      name: `Clamp Probe ${i}`,
+      type: 'concept' as const,
+      description: 'clamp fixture',
+      content: '',
+      tags: [],
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      links: [],
+    }))
+    const huge = executeStudioTool('search_library', { query: 'Clamp Probe', limit: 10_000 }, many, [])
+    expect(huge.success).toBe(true)
+    expect((huge.data as unknown[]).length).toBe(TOOL_SEARCH_LIMIT_MAX)
   })
 
   it('executes get_entity_claims tool successfully', () => {

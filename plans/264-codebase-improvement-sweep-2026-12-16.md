@@ -114,6 +114,9 @@ resolved on `main`; none of the findings below duplicate landed work.
 4. **Wave 4 — P2 batches** grouped by area (search worker protocol; cross-tab
    merge; AI error taxonomy + tools guard; export constants + Markdown
    round-trip; shared abort module; FsPort extraction; write-queue tests).
+   Batch A (findings 9–12, 14, 15, 20 — the S-sized AI/export/UI fixes) DONE
+   in the PR carrying this update; batches B (13, 16, 18, 19) and
+   C (7, 8, 17) remain.
 5. **Wave 5 — P3 polish** in opportunistic batches alongside touching files.
 
 ## Quality gates

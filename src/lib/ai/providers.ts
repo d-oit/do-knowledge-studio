@@ -11,7 +11,7 @@ import { localAdapter } from './local-adapter'
 import { chromeAdapter } from './chrome-adapter'
 import { toProviderMessages } from './provider-messages'
 import { validateOllamaUrl } from './url-guard'
-import { fetchProviderWithRetry } from './provider-errors'
+import { fetchProviderWithRetry, parseProviderResponse } from './provider-errors'
 import { AppError, ErrorCode } from '@/lib/errors'
 import { logger } from '@/lib/logging/logger'
 
@@ -201,7 +201,7 @@ class OpenRouterAdapter implements ProviderAdapter {
       signal,
     })
 
-    const data = OpenRouterResponseSchema.parse(await res.json())
+    const data = await parseProviderResponse('OpenRouter', OpenRouterResponseSchema, res)
     const content = data.choices?.[0]?.message?.content
     if (!content) throw new AppError(ErrorCode.AI_PROVIDER_ERROR, 'OpenRouter returned an empty response')
     return { content, provider: 'openrouter', model: modelSlug }
@@ -288,7 +288,7 @@ class OllamaAdapter implements ProviderAdapter {
       signal,
     })
 
-    const data = OllamaResponseSchema.parse(await res.json())
+    const data = await parseProviderResponse('Ollama', OllamaResponseSchema, res)
     const content = data.message?.content
     if (!content) throw new AppError(ErrorCode.AI_PROVIDER_ERROR, 'Ollama returned an empty response')
     return { content, provider: 'ollama', model: modelSlug }
@@ -397,7 +397,7 @@ export const fetchOllamaModels = async (
     // it, so the directive trails this one rather than sitting on its own line.
     const res = await fetch(`${validatedUrl}/api/tags`, { signal: controller.signal, redirect: 'error' }) // nosemgrep: rules.lgpl.javascript.ssrf.rule-node-ssrf
     if (!res.ok) throw new Error(`Ollama tags error ${res.status}`)
-    const data = OllamaTagsSchema.parse(await res.json())
+    const data = await parseProviderResponse('Ollama tags', OllamaTagsSchema, res)
     return data.models?.map((m) => m.name) ?? []
   } finally {
     clearTimeout(timeoutId)
