@@ -186,4 +186,43 @@ describe('MindMapView', () => {
     expect(screen.getByText('Root Entity')).toBeDefined()
     expect(screen.getByText('Child Entity')).toBeDefined()
   })
+
+  it('unmodified Enter on a treeitem navigates to the editor', () => {
+    render(<MindMapView />)
+    const item = screen.getByRole('treeitem', { name: /Root Entity/ })
+    fireEvent.focus(item)
+    fireEvent.keyDown(item, { key: 'Enter' })
+    expect(mockSelectEntity).toHaveBeenCalledWith('ent-1')
+    expect(mockSetView).toHaveBeenCalledWith('editor')
+  })
+
+  it('Ctrl+Enter on a treeitem adds a child without navigating to the editor', () => {
+    render(<MindMapView />)
+    const item = screen.getByRole('treeitem', { name: /Root Entity/ })
+    fireEvent.focus(item)
+    fireEvent.keyDown(item, { key: 'Enter', ctrlKey: true })
+    // The canvas-level shortcut commits the child…
+    expect(mockCommitEntities).toHaveBeenCalledOnce()
+    // …and the treeitem must not also navigate to the editor (finding 6).
+    expect(mockSetView).not.toHaveBeenCalledWith('editor')
+    expect(mockSelectEntity).not.toHaveBeenCalled()
+  })
+
+  it('Cmd+Enter on a treeitem adds a child without navigating to the editor', () => {
+    render(<MindMapView />)
+    const item = screen.getByRole('treeitem', { name: /Root Entity/ })
+    fireEvent.focus(item)
+    fireEvent.keyDown(item, { key: 'Enter', metaKey: true })
+    expect(mockCommitEntities).toHaveBeenCalledOnce()
+    expect(mockSetView).not.toHaveBeenCalledWith('editor')
+  })
+
+  it('Shift+ArrowDown still moves focus (shift is not swallowed by the modifier guard)', () => {
+    render(<MindMapView />)
+    const first = screen.getByRole('treeitem', { name: /Root Entity/ })
+    const second = screen.getByRole('treeitem', { name: /Child Entity/ })
+    fireEvent.focus(first)
+    fireEvent.keyDown(first, { key: 'ArrowDown', shiftKey: true })
+    expect(document.activeElement).toBe(second)
+  })
 })

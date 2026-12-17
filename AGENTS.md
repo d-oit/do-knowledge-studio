@@ -83,12 +83,7 @@ pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run build
 
 ## Delivery Lifecycle
 
-```text
-production → failure → reproduce → candidate fix → evaluate
-           → adversarial → shadow → canary → promote | rollback
-```
-
-Every stage needs a falsifiable exit criterion recorded in `plans/`. Depth by blast radius: docs → Evaluate; bug fix → reproduce → evaluate → adversarial; persistence/hydration/undo/redo/sync → plus shadow and canary. **Data-loss bugs start at production** — drive persistence changes against a real corpus in a real browser. Details: `agents-docs/DELIVERY-LIFECYCLE.md`.
+Stages: production → failure → reproduce → candidate fix → evaluate → adversarial → shadow → canary → promote | rollback. Every stage needs a falsifiable exit criterion recorded in `plans/`. Depth by blast radius: docs → Evaluate; bug fix → reproduce → evaluate → adversarial; persistence/hydration/undo/redo/sync → plus shadow and canary. **Data-loss bugs start at production** — drive persistence changes against a real corpus in a real browser. Details: `agents-docs/DELIVERY-LIFECYCLE.md`.
 
 This repo has **no** flag library, **no** error telemetry, one global Vercel deployment. A flag is a store field or `localStorage` read, default-off, and must work offline.
 
@@ -144,3 +139,11 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->

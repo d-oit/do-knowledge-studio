@@ -169,15 +169,22 @@ const useOverlayFocus = (
 ) => {
   const previousFocusRef = useRef<HTMLElement | null>(null)
   const focusableCacheRef = useRef<HTMLElement[]>([])
+  // Overlays are often mounted permanently closed (command palette, shortcuts
+  // dialog, mobile drawer); without this guard the closed branch would run on
+  // mount and `focusBodyFallback()` would yank focus from the control the user
+  // is on. Only an open→closed transition of a real open cycle may restore.
+  const hasOpenedRef = useRef(false)
 
   useEffect(() => {
     if (open) {
+      hasOpenedRef.current = true
       const activeElement = document.activeElement
       previousFocusRef.current = activeElement instanceof HTMLElement ? activeElement : null
       const container = containerRef.current
       if (container) focusOverlay(container, initialFocusRef, focusableCacheRef)
       return undefined
     }
+    if (!hasOpenedRef.current) return undefined
     restoreOverlayFocus(previousFocusRef, focusableCacheRef)
     return undefined
   }, [open, initialFocusRef, containerRef])

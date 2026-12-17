@@ -275,8 +275,8 @@ describe('Overlay', () => {
   it('restores focus to a connected fallback when the trigger has unmounted', () => {
     const { rerender } = render(
       <>
-        <button data-testid="trigger">Open</button>
-        <Overlay open={false} onClose={() => undefined} aria-label="Detached trigger">
+        <button key="trigger" data-testid="trigger">Open</button>
+        <Overlay key="dialog" open={false} onClose={() => undefined} aria-label="Detached trigger">
           <button data-testid="inside">Inside</button>
         </Overlay>
       </>,
@@ -286,8 +286,8 @@ describe('Overlay', () => {
 
     rerender(
       <>
-        <button data-testid="trigger">Open</button>
-        <Overlay open onClose={() => undefined} aria-label="Detached trigger">
+        <button key="trigger" data-testid="trigger">Open</button>
+        <Overlay key="dialog" open onClose={() => undefined} aria-label="Detached trigger">
           <button data-testid="inside">Inside</button>
         </Overlay>
       </>,
@@ -295,7 +295,7 @@ describe('Overlay', () => {
     // Unmount the trigger while the dialog is still open.
     rerender(
       <>
-        <Overlay open onClose={() => undefined} aria-label="Detached trigger">
+        <Overlay key="dialog" open onClose={() => undefined} aria-label="Detached trigger">
           <button data-testid="inside">Inside</button>
         </Overlay>
       </>,
@@ -303,7 +303,7 @@ describe('Overlay', () => {
     expect(trigger.isConnected).toBe(false)
 
     rerender(
-      <Overlay open={false} onClose={() => undefined} aria-label="Detached trigger">
+      <Overlay key="dialog" open={false} onClose={() => undefined} aria-label="Detached trigger">
         <button data-testid="inside">Inside</button>
       </Overlay>,
     )
