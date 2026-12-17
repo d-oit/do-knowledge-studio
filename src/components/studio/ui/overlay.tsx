@@ -178,7 +178,7 @@ const useOverlayFocus = (
   useEffect(() => {
     if (open) {
       hasOpenedRef.current = true
-            const activeElement = document.activeElement
+      const activeElement = document.activeElement
       previousFocusRef.current = activeElement instanceof HTMLElement ? activeElement : null
       const container = containerRef.current
       if (container) focusOverlay(container, initialFocusRef, focusableCacheRef)
