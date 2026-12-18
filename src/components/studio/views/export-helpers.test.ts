@@ -201,7 +201,8 @@ describe('buildMarkdownExport', () => {
   it('includes entity name and type', () => {
     const md = buildMarkdownExport(SAMPLE_ENTITIES, SAMPLE_CLAIMS)
     expect(md).toContain('# Test Entity')
-    expect(md).toContain('Note')
+    // Type values are written verbatim since the shared grammar (#1398).
+    expect(md).toContain('**Type:** note')
   })
 
   it('includes claims', () => {
@@ -268,6 +269,20 @@ describe('buildHtmlExport', () => {
     expect(html).not.toContain('<script>alert(1)</script>')
     expect(html).toContain('concept&quot; onload=&quot;alert(1)')
     expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;')
+  })
+
+  it('still escapes type names in the HTML export (#1398 guard)', () => {
+    // The HTML writer is a real HTML sink: unlike the Markdown writer it must
+    // keep escaping entity type names.
+    const html = buildHtmlExport([hostileEntity({ type: 'Q&A' })], [])
+    expect(html).toContain('Q&amp;A')
+    expect(html).not.toContain('Q&A')
+  })
+
+  it('writes type names verbatim in the Markdown export (#1398)', () => {
+    const md = buildMarkdownExport([hostileEntity({ type: 'Q&A' })], [])
+    expect(md).toContain('**Type:** Q&A')
+    expect(md).not.toContain('Q&amp;')
   })
 
   it('renders safe sourceUrl and strips dangerous schemes in HTML, Markdown, and DOCX exports', async () => {
