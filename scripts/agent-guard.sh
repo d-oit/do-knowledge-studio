@@ -1,14 +1,24 @@
 #!/usr/bin/env bash
-# Agent guard for hard AGENTS.md rules (#1144).
+# Agent guard for hard AGENTS.md rules (#1144, #1388).
 #
 # Registered as a PreToolUse hook in .claude/settings.json. Reads the tool
-# payload as JSON on stdin, exits 1 with a reason to block, 0 to allow.
+# payload as JSON on stdin and reports by exit code, per the PreToolUse hook
+# contract (exit 2 is the only blocking code; its stderr becomes the denial
+# reason the agent sees):
+#   0 — allow (permitted operation, or the explicit human override)
+#   2 — block (a hard AGENTS.md rule would be violated; reason on stderr)
+#   1 — unexpected runtime failure (non-blocking; never misread as a denial)
 # Matching is substring-based and dependency-free (no jq/python) so the
 # hook runs on any machine; patterns err toward allowing reads and blocking
 # writes/executions.
 #
 # Human override: DKS_AGENT_GUARD_OFF=1 (explicit, per-session, never stored).
-set -uo pipefail
+set -Euo pipefail
+
+# Runtime failures (missing commands, unreadable stdin, broken pipeline) are
+# crashes, not policy decisions: they exit 1 so they stay distinct from both
+# allowances (0) and policy denials (2).
+trap 'echo "agent-guard: unexpected runtime failure (non-blocking; not a policy denial)" >&2; exit 1' ERR
 
 if [ "${DKS_AGENT_GUARD_OFF:-0}" = "1" ]; then
   echo "agent-guard: bypassed via DKS_AGENT_GUARD_OFF=1" >&2
@@ -24,7 +34,7 @@ fi
 block() {
   echo "agent-guard: DENIED: $1" >&2
   echo "agent-guard: this is a hard AGENTS.md rule; a human can override with DKS_AGENT_GUARD_OFF=1" >&2
-  exit 1
+  exit 2
 }
 
 is_write_tool() {
