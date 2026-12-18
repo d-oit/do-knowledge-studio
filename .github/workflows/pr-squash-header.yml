@@ -1,0 +1,62 @@
+---
+name: PR Squash Header
+
+# A squash merge turns a pull request into one commit whose subject is the
+# PR title plus an " (#N)" suffix. That commit does not exist while the PR is
+# open, so commit-range linting can pass a title whose projected squash
+# header violates commitlint.config.cjs — the failure then lands on main
+# after the merge (main run 50124843308 rejected #1392's 137-character
+# header). This workflow projects the header and validates it against the
+# same config on every PR event that can change it, including edits, so a
+# violating title is caught while it can still be edited. There is
+# deliberately no paths-ignore: a docs-only pull request produces a squash
+# commit on main too, so its title must pass as well.
+# yamllint disable-line rule:truthy
+on:
+  pull_request:
+    types:
+      - opened
+      - edited
+      - reopened
+      - synchronize
+
+permissions:
+  contents: read
+
+# A newer title or push supersedes the older verdict; one run per PR.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  squash-header:
+    name: Check projected squash header
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: '22'
+          # Keep setup-node's automatic npm cache disabled.
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check projected squash header
+        # The title is untrusted input: it reaches the check as an
+        # environment variable, never interpolated into the shell command.
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: node scripts/check-squash-header.mjs

@@ -595,6 +595,97 @@ describe('GitHub Actions Workflows', () => {
     })
   })
 
+  describe('Commit Lint Workflow', () => {
+    let workflow: Workflow
+
+    beforeAll(() => {
+      workflow = loadWorkflow('commitlint.yml')
+    })
+
+    it('should be valid YAML', () => {
+      expect(workflow).toBeDefined()
+      expect(workflow.name).toBe('Commit Lint')
+    })
+
+    it('should keep commit-range linting on push and pull_request', () => {
+      expect(workflow.on).toHaveProperty('push')
+      expect(workflow.on).toHaveProperty('pull_request')
+      expect(workflow.on.push.branches).toContain('main')
+      const steps = workflow.jobs.commitlint.steps as Array<{
+        uses?: string
+        with?: { configFile?: string }
+      }>
+      const commitlint = steps.find((step) =>
+        step.uses?.startsWith('wagoid/commitlint-github-action@')
+      )
+      expect(commitlint).toBeDefined()
+      expect(commitlint?.with?.configFile).toBe('commitlint.config.cjs')
+    })
+  })
+
+  describe('PR Squash Header Workflow', () => {
+    let workflow: Workflow
+
+    beforeAll(() => {
+      workflow = loadWorkflow('pr-squash-header.yml')
+    })
+
+    it('should be valid YAML', () => {
+      expect(workflow).toBeDefined()
+      expect(workflow.name).toBe('PR Squash Header')
+    })
+
+    it('should run on every pull_request event that can change the title', () => {
+      // A title edit must re-run the check on its own (no push involved), and
+      // synchronize keeps the check present on every later head commit.
+      const trigger = workflow.on as { pull_request: { types: string[] } }
+      expect([...trigger.pull_request.types].sort()).toEqual([
+        'edited',
+        'opened',
+        'reopened',
+        'synchronize'
+      ])
+    })
+
+    it('should not skip any pull request via paths-ignore', () => {
+      // A docs-only pull request still produces a squash commit on main, so
+      // its title must be checked too (Issue #1393).
+      const trigger = workflow.on as { pull_request: Record<string, unknown> }
+      expect(trigger.pull_request['paths-ignore']).toBeUndefined()
+    })
+
+    it('should have proper permissions and concurrency', () => {
+      expectWorkflowPermissions(workflow, { contents: 'read' })
+      expect(workflow.concurrency.group).toContain('github.workflow')
+      expect(workflow.concurrency['cancel-in-progress']).toBe(true)
+    })
+
+    it('should run the check script with the title passed as data', () => {
+      const steps = workflow.jobs['squash-header'].steps as Array<{
+        name?: string
+        run?: string
+        env?: Record<string, string>
+      }>
+      const check = steps.find(
+        (step) => step.name === 'Check projected squash header'
+      )
+      expect(check).toBeDefined()
+      expect(check?.run).toBe('node scripts/check-squash-header.mjs')
+      // Untrusted titles reach the script as environment variables, never
+      // interpolated into the shell command.
+      expect(check?.env?.PR_TITLE).toBe('${{ github.event.pull_request.title }}')
+      expect(check?.env?.PR_NUMBER).toBe('${{ github.event.pull_request.number }}')
+      expect(check?.run).not.toContain('${{')
+    })
+
+    it('should reference an existing check script and commitlint config', () => {
+      expect(existsSync(join(process.cwd(), 'scripts/check-squash-header.mjs'))).toBe(
+        true
+      )
+      expect(existsSync(join(process.cwd(), 'commitlint.config.cjs'))).toBe(true)
+    })
+  })
+
   describe('Workflow Template', () => {
     it('should have a valid CI template with matching properties file', () => {
       const templatePath = join(
