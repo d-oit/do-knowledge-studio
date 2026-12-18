@@ -82,12 +82,24 @@ export {
   BACKUP_FILE_PATHS,
   BACKUP_KDF_ITERATIONS,
   MIN_SUPPORTED_SCHEMA_VERSION,
+  OPTIONAL_BACKUP_FILE_PATHS,
+  REQUIRED_BACKUP_FILE_PATHS,
   verifyBackupArchive,
   type BackupErrorCode,
   type BackupFailure,
   type BackupVerifyResult,
   type VerifiedBackupSummary,
 } from './backup.js'
+export {
+  decodeAndVerifyCiphertext,
+  decryptArchiveInner,
+  verifyArchiveDigests,
+  verifyEncryptionHeaderShape,
+  verifyManifestShape,
+  verifyPayloadInventory,
+  type EncryptionHeaderFields,
+  type VerifiedEncryptionHeader,
+} from './backup-checks.js'
 export type {
   BundleClaim,
   BundleConcept,

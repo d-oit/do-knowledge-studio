@@ -37,12 +37,15 @@ import {
   type VerifiedBackup,
 } from './archive-format'
 import {
-  decryptArchivePayload,
   encryptArchivePayload,
-  fromBase64,
-  sha256Hex,
   sha256Text,
 } from './archive-crypto'
+import {
+  decodeAndVerifyCiphertext,
+  decryptArchiveInner,
+  verifyArchiveDigests,
+  verifyPayloadInventory,
+} from 'dks-core'
 
 export * from './archive-format'
 export type { BackupCanvas, BackupSource, VerifiedBackup }
@@ -144,39 +147,13 @@ export const buildBackupArchive = async (
   return JSON.stringify(envelope)
 }
 
-const verifyFileHashes = async (
-  manifest: BackupManifest,
-  files: Record<string, string>,
-): Promise<BackupFailure | { ok: true }> => {
-  for (const entry of manifest.files) {
-    const content = files[entry.path]
-    if (content === undefined) {
-      return failure('checksum', [`missing payload file: ${entry.path}`])
-    }
-    const bytes = new TextEncoder().encode(content)
-    if (bytes.length !== entry.bytes) {
-      return failure('checksum', [`payload size mismatch: ${entry.path}`])
-    }
-    if ((await sha256Hex(bytes)) !== entry.sha256) {
-      return failure('checksum', [`payload checksum mismatch: ${entry.path}`])
-    }
-  }
-  return { ok: true }
-}
-
 const parsePayloadFiles = (
   files: Record<string, string>,
 ): BackupFailure | { ok: true; files: Record<string, string> } => {
-  const actual = new Set(Object.keys(files))
-  const missing = REQUIRED_BACKUP_FILE_PATHS.filter((path) => !actual.has(path))
-  if (missing.length > 0) {
-    return failure('manifest', [`backup payload file inventory is incomplete: missing ${missing.join(', ')}`])
-  }
-  const allowed = new Set([...REQUIRED_BACKUP_FILE_PATHS, ...OPTIONAL_BACKUP_FILE_PATHS])
-  const unexpected = [...actual].filter((path) => !allowed.has(path))
-  if (unexpected.length > 0) {
-    return failure('manifest', [`unexpected payload file(s): ${unexpected.join(', ')}`])
-  }
+  // Path checks are shared with dks-core (Issue #1394): one inventory rule
+  // for both readers.
+  const inventory = verifyPayloadInventory(new Map(Object.entries(files)), REQUIRED_BACKUP_FILE_PATHS, OPTIONAL_BACKUP_FILE_PATHS)
+  if (!inventory.ok) return inventory
   return { ok: true, files }
 }
 
@@ -343,27 +320,14 @@ const decodeEncryptedPayload = async (
   if (envelope.ciphertext === null) {
     return failure('format', ['encrypted backup is missing its ciphertext'])
   }
-  let ciphertext: Uint8Array
-  try {
-    ciphertext = fromBase64(envelope.ciphertext)
-  } catch {
-    return failure('unreadable', ['backup ciphertext is not valid base64'])
-  }
-  if ((await sha256Hex(ciphertext)) !== envelope.encryption.ciphertextSha256) {
-    return failure('checksum', ['backup ciphertext checksum mismatch'])
-  }
-  let plaintext: string
-  try {
-    plaintext = await decryptArchivePayload(ciphertext, envelope.encryption, passphrase)
-  } catch {
-    return failure('decrypt-failed', [
-      'backup could not be decrypted; the passphrase is wrong or the archive was tampered with',
-    ])
-  }
-  const inner = parseJson(plaintext) as { manifest?: unknown; files?: unknown } | undefined
-  if (inner === undefined || inner.manifest === undefined || inner.files === undefined) {
-    return failure('format', ['decrypted backup payload is malformed'])
-  }
+  // Digest and decryption checks are shared with dks-core (Issue #1394):
+  // base64 decoding, the ciphertext hash, the PBKDF2/AES-GCM unwrap, and the
+  // inner manifest/files shape run through one implementation for both
+  // readers. The studio's typed manifest schema stays on top.
+  const verified = await decodeAndVerifyCiphertext(envelope.ciphertext, envelope.encryption.ciphertextSha256)
+  if (!verified.ok) return verified
+  const inner = await decryptArchiveInner(verified.ciphertext, envelope.encryption, passphrase)
+  if (!inner.ok) return inner
   const manifest = ManifestSchema.safeParse(inner.manifest)
   if (!manifest.success) {
     return failure(
@@ -371,10 +335,7 @@ const decodeEncryptedPayload = async (
       manifest.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`),
     )
   }
-  if (typeof inner.files !== 'object' || inner.files === null || Array.isArray(inner.files)) {
-    return failure('payload', ['decrypted payload files are malformed'])
-  }
-  return { ok: true, manifest: manifest.data, files: inner.files as Record<string, string> }
+  return { ok: true, manifest: manifest.data, files: Object.fromEntries(inner.files) }
 }
 
 /**
@@ -419,7 +380,9 @@ export const verifyBackupArchive = async (
   if (!version.ok) return version
   const inventory = parsePayloadFiles(files)
   if (!inventory.ok) return inventory
-  const hashes = await verifyFileHashes(manifest, files)
+  // Digest checks are shared with dks-core (Issue #1394); own-property-safe
+  // reads close the prototype-chain hole an untrusted manifest path had here.
+  const hashes = await verifyArchiveDigests(manifest.files, new Map(Object.entries(files)))
   if (!hashes.ok) return hashes
   const payload = validatePayload(files, manifest)
   if (!payload.ok) return payload

@@ -22,6 +22,32 @@ const fromBase64 = (text: string): Uint8Array<ArrayBuffer> => {
 }
 
 /**
+ * The encryption-header fields the crypto layer consumes, typed loosely:
+ * callers pass either a JSON-parsed record or a validated typed header, and
+ * the crypto layer coerces with String()/Number() exactly below. Shared by
+ * `backup-checks.ts` (re-exported) so checks and crypto accept the same
+ * header shape.
+ */
+export interface EncryptionHeaderFields {
+  algorithm: unknown
+  kdf: unknown
+  iterations: unknown
+  salt: unknown
+  iv: unknown
+}
+
+/** A header that passed the structural shape check: the digest is a string. */
+export interface VerifiedEncryptionHeader extends EncryptionHeaderFields {
+  ciphertextSha256: string
+}
+
+/** Computes the hex SHA-256 of bytes. */
+export const sha256Hex = async (bytes: Uint8Array<ArrayBuffer>): Promise<string> => {
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes)
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+/**
  * AAD binds the ciphertext to the format and every KDF parameter — byte-for-
  * byte identical to the studio's `archive-crypto.ts` construction (same key
  * order; JSON.stringify preserves insertion order), otherwise encrypted
@@ -30,7 +56,7 @@ const fromBase64 = (text: string): Uint8Array<ArrayBuffer> => {
  * version fails the format gate never reaches decrypt, but a one-sided bump
  * would silently mismatch the AAD for same-version archives.
  */
-const encryptionAdditionalData = (header: Record<string, unknown>): Uint8Array<ArrayBuffer> =>
+const encryptionAdditionalData = (header: EncryptionHeaderFields): Uint8Array<ArrayBuffer> =>
   new TextEncoder().encode(
     JSON.stringify({
       format: BACKUP_FORMAT,
@@ -46,7 +72,7 @@ const encryptionAdditionalData = (header: Record<string, unknown>): Uint8Array<A
 /** Decrypts the archive payload; mirrors the studio crypto parameters. */
 export const decryptArchivePayload = async (
   ciphertext: Uint8Array<ArrayBuffer>,
-  header: Record<string, unknown>,
+  header: EncryptionHeaderFields,
   passphrase: string,
 ): Promise<string> => {
   const subtle = globalThis.crypto.subtle

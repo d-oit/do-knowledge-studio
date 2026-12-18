@@ -502,6 +502,9 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: ^1.32.2
         version: 1.32.2(supports-color@7.2.0)(zod@4.6.7)
+      dks-cli:
+        specifier: workspace:*
+        version: link:../dks-cli
       dks-core:
         specifier: workspace:*
         version: link:../dks-core
