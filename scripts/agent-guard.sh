@@ -1,14 +1,24 @@
 #!/usr/bin/env bash
-# Agent guard for hard AGENTS.md rules (#1144).
+# Agent guard for hard AGENTS.md rules (#1144, #1388).
 #
 # Registered as a PreToolUse hook in .claude/settings.json. Reads the tool
-# payload as JSON on stdin, exits 1 with a reason to block, 0 to allow.
+# payload as JSON on stdin and reports by exit code, per the PreToolUse hook
+# contract (exit 2 is the only blocking code; its stderr becomes the denial
+# reason the agent sees):
+#   0 — allow (permitted operation, or the explicit human override)
+#   2 — block (a hard AGENTS.md rule would be violated; reason on stderr)
+#   1 — unexpected runtime failure (non-blocking; never misread as a denial)
 # Matching is substring-based and dependency-free (no jq/python) so the
 # hook runs on any machine; patterns err toward allowing reads and blocking
 # writes/executions.
 #
 # Human override: DKS_AGENT_GUARD_OFF=1 (explicit, per-session, never stored).
-set -uo pipefail
+set -Euo pipefail
+
+# Runtime failures (missing commands, unreadable stdin, broken pipeline) are
+# crashes, not policy decisions: they exit 1 so they stay distinct from both
+# allowances (0) and policy denials (2).
+trap 'echo "agent-guard: unexpected runtime failure (non-blocking; not a policy denial)" >&2; exit 1' ERR
 
 if [ "${DKS_AGENT_GUARD_OFF:-0}" = "1" ]; then
   echo "agent-guard: bypassed via DKS_AGENT_GUARD_OFF=1" >&2
@@ -18,13 +28,22 @@ fi
 PAYLOAD="$(cat)"
 TOOL=""
 if [[ "$PAYLOAD" == *'"tool_name"'* ]]; then
-  TOOL="$(printf '%s' "$PAYLOAD" | grep -o '"tool_name"[[:space:]]*:[[:space:]]*"[^"]*"' | head -n 1 | cut -d'"' -f4)"
+  # -m 1 bounds the probe at the first match: with plain `head -n 1` a payload
+  # padded with enough tool_name matches could SIGPIPE-kill grep, trip the ERR
+  # trap and exit 1 (non-blocking) — crashing the guard to bypass it.
+  # The herestring feeds grep from a file, not a pipe, so -m 1's early exit
+  # cannot race the producer's exit code under pipefail (SC2337).
+  # || true keeps a present-but-malformed tool_name (a no-match grep fails
+  # the pipeline under pipefail) on the graceful path: TOOL falls back to
+  # empty and every content rule below still runs — a payload can never turn
+  # a parse hiccup into a fail-open crash.
+  TOOL="$(grep -m 1 -o '"tool_name"[[:space:]]*:[[:space:]]*"[^"]*"' <<<"$PAYLOAD" | cut -d'"' -f4 || true)"
 fi
 
 block() {
   echo "agent-guard: DENIED: $1" >&2
   echo "agent-guard: this is a hard AGENTS.md rule; a human can override with DKS_AGENT_GUARD_OFF=1" >&2
-  exit 1
+  exit 2
 }
 
 is_write_tool() {
