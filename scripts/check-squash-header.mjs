@@ -23,7 +23,6 @@
 //   1  the projected squash header violates the config
 //   2  usage or configuration error (missing inputs, unloadable config) —
 //      fail closed: an unknown state must never read as a pass
-import { existsSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import load from '@commitlint/load'
@@ -103,20 +102,20 @@ const parsePrNumber = (raw) => {
 }
 
 const run = async (env) => {
-  const title = env[PR_TITLE_VAR]
+  // Destructured literal keys: untrusted input reaches the check as data,
+  // never through a computed member access or shell interpolation.
+  const { PR_TITLE: title, PR_NUMBER: rawNumber, REPO_ROOT: repoRootOverride } = env
   if (title === undefined || title === '') {
     return { code: EXIT_USAGE, message: `${PR_TITLE_VAR} is required (set it to the pull-request title)` }
   }
-  const number = parsePrNumber(env[PR_NUMBER_VAR])
+  const number = parsePrNumber(rawNumber)
   if (number.error !== undefined) {
     return { code: EXIT_USAGE, message: number.error }
   }
 
-  const repoRoot = env.REPO_ROOT || resolve(dirname(fileURLToPath(import.meta.url)), '..')
-  const configPath = resolve(repoRoot, CONFIG_FILE)
-  if (!existsSync(configPath)) {
-    return { code: EXIT_USAGE, message: `commitlint config not found: ${configPath}` }
-  }
+  const repoRoot = repoRootOverride || resolve(dirname(fileURLToPath(import.meta.url)), '..')
+  // No existsSync pre-check: a missing or broken config makes load() throw,
+  // which the catch below reports as the same fail-closed usage error.
 
   let outcome
   try {
