@@ -56,8 +56,9 @@ graph TD
   subtleties) stay in `src/lib/studio` adapters; `dks-core` never imports them
   or React/Next.js (`dks-core` has zero runtime dependencies except `yaml`).
 - **Node filesystem** exists only behind `FsPort`, implemented solely in
-  `dks-cli` (reviewed entry point, plan 217); CLI code never assumes
-  IndexedDB, MCP never assumes either.
+  `dks-cli` (reviewed entry point, plan 217) and imported by `dks-mcp` from
+  the `dks-cli/fs-port` subpath so the two runtimes cannot drift (plan 269);
+  CLI code never assumes IndexedDB, MCP never assumes either.
 - Studio-only persisters (`canonical-storage*`, `cross-tab*`) are PWA
   infrastructure, not shared domain rules.
 

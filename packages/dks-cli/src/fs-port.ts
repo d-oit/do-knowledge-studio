@@ -2,6 +2,13 @@
  * Node.js implementation of dks-core's `FsPort` — the ONLY module in this
  * package allowed to import `node:fs` (reviewed entry point, plans/217).
  *
+ * Since plan 269 / issue #1399 this is also the ONLY Node `FsPort`
+ * implementation in the workspace: `dks-mcp` imports it through the
+ * `dks-cli/fs-port` subpath instead of keeping its own copy, so the
+ * symlink-refusal and path-safety layer below cannot drift between the two
+ * consumers (plan 264 finding 16). One fixture suite pins the shared
+ * behavior through both consumers (`tests/bundle-loader-contract.test.ts`).
+ *
  * LESSON-063 application: Codacy's
  * `security_detect-non-literal-fs-filename` is purely syntactic — it fires
  * on any non-literal first argument to an `fs` call and does not model
