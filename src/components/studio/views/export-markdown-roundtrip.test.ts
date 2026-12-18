@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { Claim, Entity } from '@/lib/studio/types'
 import { buildMentionToken } from '@/lib/editor/mention'
-import { buildMarkdownExport } from './export-helpers'
+import { buildClaimsByEntityId } from './export-types'
+import { EXPORT_DATE_FORMAT, buildMarkdownExport } from './export-helpers'
+import { escapeHtml } from '@/lib/security'
+import { renderTokensAsWikilinks } from '@/lib/editor/wikilinks'
 import { isMarkdownExportFile, parseMarkdownExport } from '@/lib/import/markdown-export-parse'
+import { MARKDOWN_EXPORT_FORMAT_VERSION } from '@/lib/export/markdown-grammar'
 
 /** Seed library exercising metadata, wikilinked content, and every claim shape. */
 const seedEntities = (): Entity[] => [
@@ -111,5 +115,230 @@ describe('Markdown export round-trip', () => {
     if (!result.success) throw new Error(result.error)
     expect(result.claims).toHaveLength(1)
     expect(result.warnings.some((w) => w.includes('unparseable claim'))).toBe(true)
+  })
+})
+
+/** An entity whose only interesting field is its type. */
+const entityWithType = (type: string): Entity => ({
+  id: 'e-typed',
+  name: 'Typed Entity',
+  type,
+  description: '',
+  content: '',
+  tags: [],
+  createdAt: '2026-08-01T00:00:00.000Z',
+  updatedAt: '2026-08-01T00:00:00.000Z',
+  links: [],
+})
+
+/** Reads the single parsed entity out of a successful import result. */
+const importOne = (exported: string): Entity => {
+  const result = parseMarkdownExport(exported)
+  expect(result.success).toBe(true)
+  if (!result.success) throw new Error(result.error)
+  expect(result.entities).toHaveLength(1)
+  return result.entities[0] as Entity
+}
+
+describe('Markdown export type names (#1398)', () => {
+  it.each([
+    ['Q&A', 'a plain ampersand'],
+    ['Q&amp;A', 'literal entity text as the name'],
+    ['a<b>c', 'angle brackets'],
+    ['say "hi"', 'double quotes'],
+    ["it's", 'single quote'],
+    ['Résumé & Café ☕', 'unicode'],
+  ])('round-trips the custom type %j (%s)', (type) => {
+    const exported = buildMarkdownExport([entityWithType(type)], [])
+    // The writer emits the name verbatim — the Markdown file stays readable.
+    expect(exported).toContain(`**Type:** ${type}  `)
+    const parsed = importOne(exported)
+    expect(parsed.type).toBe(type)
+  })
+
+  it.each(['note', 'concept', 'person', 'project'])(
+    'round-trips the built-in type %s',
+    (type) => {
+      const parsed = importOne(buildMarkdownExport([entityWithType(type)], []))
+      expect(parsed.type).toBe(type)
+    },
+  )
+
+  it('never HTML-escapes the Markdown type line', () => {
+    const exported = buildMarkdownExport([entityWithType('Q&A')], [])
+    expect(exported).toContain('**Type:** Q&A')
+    expect(exported).not.toContain('Q&amp;')
+  })
+
+  it('stamps the export format version into the header block', () => {
+    const exported = buildMarkdownExport(seedEntities(), seedClaims())
+    expect(exported).toContain(`Export format: ${MARKDOWN_EXPORT_FORMAT_VERSION}`)
+  })
+
+  it('rejects an unsupported future format version', () => {
+    const exported = buildMarkdownExport(seedEntities(), seedClaims()).replace(
+      `Export format: ${MARKDOWN_EXPORT_FORMAT_VERSION}`,
+      'Export format: 99',
+    )
+    const result = parseMarkdownExport(exported)
+    expect(result.success).toBe(false)
+    if (!result.success) expect(result.error).toContain('99')
+  })
+
+  it('ignores format-version lines inside entity content', () => {
+    const entity: Entity = {
+      ...entityWithType('note'),
+      name: 'Sneaky Prose',
+      content: 'Export format: 99\nplain line',
+    }
+    const parsed = importOne(buildMarkdownExport([entity], []))
+    expect(parsed.type).toBe('note')
+    expect(parsed.content).toContain('Export format: 99')
+  })
+
+  it('round-trips multiline content containing markup characters', () => {
+    const entity: Entity = {
+      ...entityWithType('note'),
+      name: 'Rich Body',
+      content: 'Line one & <b>bold</b>\nLine "two" with \'quotes\'\nLine three — café ☕',
+    }
+    const parsed = importOne(buildMarkdownExport([entity], []))
+    expect(parsed.content).toBe(entity.content)
+  })
+})
+
+/**
+ * Byte-for-byte replica of the pre-#1398 `buildMarkdownExport` (the writer as
+ * it shipped before the shared grammar existed), used to generate legacy
+ * fixtures. Verified against the real pre-fix writer before the fix landed;
+ * only the locale-dependent timestamp line differs by construction, and the
+ * parser never reads it.
+ */
+const legacyBuildMarkdownExport = (entities: Entity[], claims: Claim[]): string => {
+  const claimsByEntity = buildClaimsByEntityId(claims)
+  const parts: string[] = []
+  parts.push('# DO Knowledge Studio — export\n')
+  parts.push(`Exported ${EXPORT_DATE_FORMAT.format(new Date())}. ${entities.length} entities, ${claims.length} claims.\n`)
+  for (const e of entities) {
+    const tags = e.tags.length ? e.tags.map((t) => `#${t}`).join('  ') : '—'
+    const created = e.createdAt ? new Date(e.createdAt).toISOString().slice(0, 10) : '—'
+    const updated = e.updatedAt ? new Date(e.updatedAt).toISOString().slice(0, 10) : '—'
+    const links = e.links.length
+      ? e.links.map((l) => `- → ${l.targetId} — ${l.relation}`).join('\n')
+      : '—'
+
+    parts.push('\n---\n')
+    parts.push(`# ${e.name}\n`)
+    const safeType = escapeHtml(e.type)
+    parts.push(`**Type:** ${safeType.charAt(0).toUpperCase() + safeType.slice(1)}  `)
+    parts.push(`**Tags:** ${tags}  `)
+    parts.push(`**Created:** ${created}  `)
+    parts.push(`**Updated:** ${updated}\n`)
+    if (e.description) parts.push(`> ${e.description}\n`)
+    const exportableContent = e.content ? renderTokensAsWikilinks(e.content, entities) : '_(no body content)_'
+    parts.push(`\n${exportableContent}\n`)
+    parts.push(`\n**Links:**\n${links}\n`)
+
+    const entityClaims = claimsByEntity.get(e.id) ?? []
+    if (entityClaims.length) {
+      parts.push('\n## Claims\n')
+      for (const c of entityClaims) {
+        const pct = Math.round(c.confidence * 100)
+        const src = c.source ? `, source: ${c.source}` : ''
+        const ev = c.evidence ? ` — _${c.evidence}_` : ''
+        parts.push(`- [${c.verification}] ${c.statement} (confidence: ${pct}%${src})${ev}`)
+      }
+    } else {
+      parts.push('\n## Claims\n_(none)_')
+    }
+    parts.push('')
+  }
+  return parts.join('\n')
+}
+
+/** Legacy fixture entities: every escaping hazard the old writer produced. */
+const legacyEntities = (): Entity[] => [
+  { ...entityWithType('Q&A'), name: 'Ampersand Type' },
+  { ...entityWithType('Q&amp;A'), name: 'Literal Entity Type' },
+  { ...entityWithType('&lt;'), name: 'Literal Angle Type' },
+  { ...entityWithType('project'), name: 'Builtin Project' },
+]
+
+describe('legacy Markdown exports (pre-format-2)', () => {
+  it('decodes the entities the legacy writer emitted in the Type line', () => {
+    const exported = legacyBuildMarkdownExport(legacyEntities(), [])
+    // The legacy bytes really are escaped, capitalized, and version-less.
+    expect(exported).toContain('**Type:** Q&amp;A  ')
+    expect(exported).toContain('**Type:** Q&amp;amp;A  ')
+    expect(exported).toContain('**Type:** &amp;lt;  ')
+    expect(exported).toContain('**Type:** Project  ')
+    expect(exported).not.toContain('Export format:')
+
+    const result = parseMarkdownExport(exported)
+    expect(result.success).toBe(true)
+    if (!result.success) throw new Error(result.error)
+    const typeByName = new Map(result.entities.map((e) => [e.name, e.type]))
+    expect(typeByName.get('Ampersand Type')).toBe('Q&A')
+    // Decoded exactly once: the legacy file for a type literally named
+    // `Q&amp;A` stores `Q&amp;amp;A`, which must not collapse to `Q&A`.
+    expect(typeByName.get('Literal Entity Type')).toBe('Q&amp;A')
+    // Single pass: `&amp;lt;` is the legacy encoding of the literal `&lt;`,
+    // never of `<`.
+    expect(typeByName.get('Literal Angle Type')).toBe('&lt;')
+    // The legacy writer capitalized built-ins; the reader matches them
+    // case-insensitively.
+    expect(typeByName.get('Builtin Project')).toBe('project')
+  })
+
+  it('keeps every other legacy field readable', () => {
+    const entities: Entity[] = [
+      {
+        ...entityWithType('project'),
+        name: 'Atlas',
+        description: 'Mapping the unknown.',
+        content: 'Kept as prose.',
+        tags: ['maps', 'q4'],
+      },
+    ]
+    const claims: Claim[] = [
+      {
+        id: 'c-1',
+        entityId: 'e-typed',
+        statement: 'The northern passage stays open',
+        confidence: 0.9,
+        verification: 'verified',
+        source: 'field log',
+        evidence: 'three crossings',
+        createdAt: '2026-08-04T00:00:00.000Z',
+        updatedAt: '2026-08-04T00:00:00.000Z',
+        version: 1,
+        editHistory: [],
+      },
+    ]
+    const result = parseMarkdownExport(legacyBuildMarkdownExport(entities, claims))
+    expect(result.success).toBe(true)
+    if (!result.success) throw new Error(result.error)
+    expect(result.entities[0]?.name).toBe('Atlas')
+    expect(result.entities[0]?.type).toBe('project')
+    expect(result.entities[0]?.tags).toEqual(['maps', 'q4'])
+    expect(result.entities[0]?.description).toBe('Mapping the unknown.')
+    expect(result.entities[0]?.content).toBe('Kept as prose.')
+    expect(result.claims[0]).toMatchObject({
+      statement: 'The northern passage stays open',
+      confidence: 0.9,
+      verification: 'verified',
+      source: 'field log',
+      evidence: 'three crossings',
+    })
+  })
+
+  it('falls back with a warning when a legacy type is unusable', () => {
+    // 65 characters: one past the stored-type limit the schema enforces.
+    const exported = legacyBuildMarkdownExport([entityWithType('x'.repeat(65))], [])
+    const result = parseMarkdownExport(exported)
+    expect(result.success).toBe(true)
+    if (!result.success) throw new Error(result.error)
+    expect(result.entities[0]?.type).toBe('concept')
+    expect(result.warnings.some((w) => w.includes('unusable type'))).toBe(true)
   })
 })

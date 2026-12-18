@@ -1,5 +1,20 @@
 import type { Claim, Entity, VerificationStatus } from '@/lib/studio/types'
 import {
+  MARKDOWN_CLAIMS_HEADING,
+  MARKDOWN_CREATED_FIELD,
+  MARKDOWN_EXPORT_FORMAT_VERSION,
+  MARKDOWN_EXPORT_HEADER,
+  MARKDOWN_LINKS_HEADING,
+  MARKDOWN_NO_BODY_PLACEHOLDER,
+  MARKDOWN_NO_CLAIMS_PLACEHOLDER,
+  MARKDOWN_SOURCE_FIELD,
+  MARKDOWN_TAGS_FIELD,
+  MARKDOWN_TYPE_FIELD,
+  MARKDOWN_UPDATED_FIELD,
+  parseMarkdownTypeValue,
+  readMarkdownExportFormatVersion,
+} from '@/lib/export/markdown-grammar'
+import {
   buildVaultLinkIndex,
   convertVaultLinks,
   type MarkdownImportResult,
@@ -16,10 +31,16 @@ import {
  * re-resolved against the section names through the shared vault linker, so
  * export → import preserves the link graph by name (ids are library-local and
  * are re-derived).
+ *
+ * The grammar — header, format version, field markers, and the type-value
+ * codec — is shared with the writer via `@/lib/export/markdown-grammar`
+ * (#1398). Files stamped with an unsupported format version are rejected;
+ * unversioned (legacy) files are read with the legacy type-value rules
+ * documented in the grammar module.
  */
 
-/** First line of every Markdown export file. */
-export const MARKDOWN_EXPORT_HEADER = '# DO Knowledge Studio — export'
+/** The header constant lives in the shared grammar; re-exported for callers. */
+export { MARKDOWN_EXPORT_HEADER }
 
 /** Claim confidence percent shown in export lines (`confidence: 90%`). */
 const CLAIM_LINE_PATTERN =
@@ -33,13 +54,13 @@ const LINK_LINE_PATTERN = /^- → (.+) — (.+)$/
 
 /** A metadata line belongs to the header block, never to the body content. */
 const isMetadataLine = (line: string): boolean =>
-  line.startsWith('**Type:**') ||
-  line.startsWith('**Tags:**') ||
-  line.startsWith('**Source:**') ||
-  line.startsWith('**Created:**') ||
-  line.startsWith('**Updated:**') ||
+  line.startsWith(MARKDOWN_TYPE_FIELD) ||
+  line.startsWith(MARKDOWN_TAGS_FIELD) ||
+  line.startsWith(MARKDOWN_SOURCE_FIELD) ||
+  line.startsWith(MARKDOWN_CREATED_FIELD) ||
+  line.startsWith(MARKDOWN_UPDATED_FIELD) ||
   line.startsWith('> ') ||
-  line === '_(no body content)_'
+  line === MARKDOWN_NO_BODY_PLACEHOLDER
 
 /** One parsed claim line from a `## Claims` block. */
 interface ExportClaim {
@@ -84,9 +105,10 @@ const parseClaimLine = (line: string): ExportClaim | null => {
 /**
  * Splits an export section into metadata, content, links, and claims. The
  * `**Links:**` / `## Claims` markers match at their LAST exact-line occurrence
- * so entity prose containing those words still parses.
+ * so entity prose containing those words still parses. `formatVersion` selects
+ * the type-value rules (see `parseMarkdownTypeValue`).
  */
-const parseSection = (section: string, warnings: string[]): ExportSection | null => {
+const parseSection = (section: string, warnings: string[], formatVersion: number | null): ExportSection | null => {
   const lines = section.split('\n')
   const titleLine = lines[0] ?? ''
   if (!titleLine.startsWith('# ')) {
@@ -111,8 +133,8 @@ const parseSection = (section: string, warnings: string[]): ExportSection | null
   let linksAt = -1
   let claimsAt = -1
   lines.forEach((line, index) => {
-    if (line === '**Links:**') linksAt = index
-    else if (line === '## Claims') claimsAt = index
+    if (line === MARKDOWN_LINKS_HEADING) linksAt = index
+    else if (line === MARKDOWN_CLAIMS_HEADING) claimsAt = index
   })
   const metaEnd = Math.min(
     linksAt === -1 ? lines.length : linksAt,
@@ -121,23 +143,32 @@ const parseSection = (section: string, warnings: string[]): ExportSection | null
 
   for (let index = 1; index < metaEnd; index += 1) {
     const line = lines[index] ?? ''
-    if (line.startsWith('**Type:**')) {
-      const raw = line.slice('**Type:**'.length).trim().toLowerCase()
-      if (raw === 'note' || raw === 'concept' || raw === 'person' || raw === 'project') type = raw
-    } else if (line.startsWith('**Tags:**')) {
+    if (line.startsWith(MARKDOWN_TYPE_FIELD)) {
+      const raw = line.slice(MARKDOWN_TYPE_FIELD.length)
+      const parsed = parseMarkdownTypeValue(raw, formatVersion)
+      if (parsed === null) {
+        // Unusable at the validation boundary (empty, over-length, or the
+        // `all` sentinel): keep the section but fall back visibly.
+        if (raw.trim() !== '') {
+          warnings.push(`"${name}": unusable type "${raw.trim().slice(0, 40)}" — falling back to "concept"`)
+        }
+      } else {
+        type = parsed
+      }
+    } else if (line.startsWith(MARKDOWN_TAGS_FIELD)) {
       EXPORT_TAG_PATTERN.lastIndex = 0
       tags = Array.from(line.matchAll(EXPORT_TAG_PATTERN))
         .map((m) => m[1] ?? '')
         .filter((t) => t !== '')
-    } else if (line.startsWith('**Created:**')) {
-      const parsed = new Date(line.slice('**Created:**'.length).trim())
+    } else if (line.startsWith(MARKDOWN_CREATED_FIELD)) {
+      const parsed = new Date(line.slice(MARKDOWN_CREATED_FIELD.length).trim())
       if (!Number.isNaN(parsed.getTime())) createdAt = parsed.toISOString()
-    } else if (line.startsWith('**Updated:**')) {
-      const parsed = new Date(line.slice('**Updated:**'.length).trim())
+    } else if (line.startsWith(MARKDOWN_UPDATED_FIELD)) {
+      const parsed = new Date(line.slice(MARKDOWN_UPDATED_FIELD.length).trim())
       if (!Number.isNaN(parsed.getTime())) updatedAt = parsed.toISOString()
     } else if (line.startsWith('> ')) {
       descriptionParts.push(line.slice(2))
-    } else if (line === '' || line === '_(no body content)_' || line.startsWith('**Source:**')) {
+    } else if (line === '' || line === MARKDOWN_NO_BODY_PLACEHOLDER || line.startsWith(MARKDOWN_SOURCE_FIELD)) {
       // Export padding, placeholders, and decoration carry no content.
     } else if (isMetadataLine(line)) {
       // Covered above; kept for exhaustiveness.
@@ -157,7 +188,7 @@ const parseSection = (section: string, warnings: string[]): ExportSection | null
   if (claimsAt !== -1) {
     for (let index = claimsAt + 1; index < lines.length; index += 1) {
       const line = (lines[index] ?? '').trim()
-      if (line === '' || line === '_(none)_') continue
+      if (line === '' || line === MARKDOWN_NO_CLAIMS_PLACEHOLDER) continue
       const claim = parseClaimLine(line)
       if (claim) claims.push(claim)
       else warnings.push(`"${name}": skipping unparseable claim line "${line.slice(0, 60)}"`)
@@ -179,18 +210,30 @@ const parseSection = (section: string, warnings: string[]): ExportSection | null
 
 /**
  * Parses a Markdown export file back into entities + claims. Returns
- * `success: false` when the text is not an export file or holds no sections.
+ * `success: false` when the text is not an export file, holds no sections, or
+ * stamps an unsupported format version.
  */
 export const parseMarkdownExport = (text: string): MarkdownImportResult => {
   if (!isMarkdownExportFile(text)) {
     return { success: false, error: 'Not a Markdown export file (missing export header).' }
   }
   const warnings: string[] = []
+  // The header block (everything before the first `---` separator) is the only
+  // writer-controlled region, so the format version is read from there —
+  // entity prose containing a lookalike line can never forge it.
+  const [headerBlock = '', ...sectionChunks] = text.split('\n---\n')
+  const formatVersion = readMarkdownExportFormatVersion(headerBlock)
+  if (formatVersion !== null && formatVersion !== MARKDOWN_EXPORT_FORMAT_VERSION) {
+    return {
+      success: false,
+      error: `Unsupported Markdown export format version ${formatVersion}: this app reads format version ${MARKDOWN_EXPORT_FORMAT_VERSION} and legacy unversioned exports.`,
+    }
+  }
   // A `---` horizontal rule inside entity prose splits naively too, so chunks
   // only start a new section when they open with a `# Name` heading — the
   // rest are continuations glued back onto the running section verbatim.
   const rawSections: string[] = []
-  for (const chunk of text.split('\n---\n').slice(1)) {
+  for (const chunk of sectionChunks) {
     /** The chunk without the blank padding the exporter wraps sections in. */
     const clean = chunk.replace(/^\n+/, '').replace(/\n+$/, '')
     if (clean.startsWith('# ')) rawSections.push(clean)
@@ -201,7 +244,7 @@ export const parseMarkdownExport = (text: string): MarkdownImportResult => {
 
   const sections: ExportSection[] = []
   rawSections.forEach((raw) => {
-    const section = parseSection(raw, warnings)
+    const section = parseSection(raw, warnings, formatVersion)
     if (section) sections.push(section)
   })
   if (sections.length === 0) {
