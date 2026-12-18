@@ -28,7 +28,10 @@ fi
 PAYLOAD="$(cat)"
 TOOL=""
 if [[ "$PAYLOAD" == *'"tool_name"'* ]]; then
-  TOOL="$(printf '%s' "$PAYLOAD" | grep -o '"tool_name"[[:space:]]*:[[:space:]]*"[^"]*"' | head -n 1 | cut -d'"' -f4)"
+  # -m 1 bounds the probe at the first match: with plain `head -n 1` a payload
+  # padded with enough tool_name matches could SIGPIPE-kill grep, trip the ERR
+  # trap and exit 1 (non-blocking) — crashing the guard to bypass it.
+  TOOL="$(printf '%s' "$PAYLOAD" | grep -m 1 -o '"tool_name"[[:space:]]*:[[:space:]]*"[^"]*"' | cut -d'"' -f4)"
 fi
 
 block() {
