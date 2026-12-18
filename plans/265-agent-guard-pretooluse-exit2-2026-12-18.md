@@ -20,13 +20,15 @@ the AGENTS.md hard rules advisory.
 - `set -Euo pipefail` plus an `ERR` trap: genuine runtime failures (missing
   commands, unreadable stdin) print "unexpected runtime failure" and exit
   `1`, so a crash is never mistaken for a policy denial.
-- **Payload-driven paths may never reach that crash exit** (PR #1404 review):
-  the `TOOL` probe uses `grep -m 1` (a payload padded with enough
-  `tool_name` matches could otherwise SIGPIPE-kill `grep` into the trap) and
-  `|| true` (under `pipefail` a no-match `grep` fails the pipeline and would
-  fire the trap). A present-but-malformed `tool_name` therefore degrades to
-  an empty `TOOL` and full content inspection — the pre-existing graceful
-  behavior — instead of a fail-open crash.
+- **Payload-driven paths may never reach that crash exit** (PR #1404 review
+  and CI): the `TOOL` probe uses `grep -m 1` fed from a herestring (a payload
+  padded with enough `tool_name` matches could otherwise SIGPIPE-kill `grep`
+  into the trap, and a pipe-fed `-m 1` races its producer's exit code under
+  `pipefail` — CI's SC2337) and `|| true` (under `pipefail` a no-match `grep`
+  fails the pipeline and would fire the trap). A present-but-malformed
+  `tool_name` therefore degrades to an empty `TOOL` and full content
+  inspection — the pre-existing graceful behavior — instead of a fail-open
+  crash.
 - Allowed operations and the explicit `DKS_AGENT_GUARD_OFF=1` override still
   exit `0`.
 - Bats assertions are exact now: `run --separate-stderr`, denials expect
