@@ -91,6 +91,11 @@ describe('format version line', () => {
 
   it('treats a malformed version value as absent (legacy fallback)', () => {
     expect(readMarkdownExportFormatVersion('Export format: abc\n')).toBeNull()
+    // A numeric PREFIX ("2junk") is malformed, not version 2: parseInt would
+    // silently read a hand-mangled file under the current rules (PR #1411
+    // review). The whole value must be digits; anything else is legacy.
+    expect(readMarkdownExportFormatVersion('Export format: 2junk\n')).toBeNull()
+    expect(readMarkdownExportFormatVersion('Export format: 02\n')).toBe(2)
   })
 
   it('does not match the stats line', () => {

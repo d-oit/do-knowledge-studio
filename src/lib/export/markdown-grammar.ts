@@ -115,8 +115,13 @@ export const readMarkdownExportFormatVersion = (headerBlock: string): number | n
   for (const line of headerBlock.split('\n')) {
     const trimmed = line.trim()
     if (!trimmed.startsWith(MARKDOWN_EXPORT_FORMAT_PREFIX)) continue
-    const version = Number.parseInt(trimmed.slice(MARKDOWN_EXPORT_FORMAT_PREFIX.length), 10)
-    return Number.isNaN(version) ? null : version
+    // The whole value must be decimal digits: parseInt would accept a
+    // prefix ("2junk" -> 2) and silently read a malformed file under the
+    // current rules; a non-numeric value is malformed and falls back to the
+    // legacy reader, exactly like an absent format line.
+    const versionText = trimmed.slice(MARKDOWN_EXPORT_FORMAT_PREFIX.length)
+    if (!/^\d+$/.test(versionText)) return null
+    return Number.parseInt(versionText, 10)
   }
   return null
 }
