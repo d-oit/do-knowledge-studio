@@ -152,7 +152,7 @@ const parsePayloadFiles = (
 ): BackupFailure | { ok: true; files: Record<string, string> } => {
   // Path checks are shared with dks-core (Issue #1394): one inventory rule
   // for both readers.
-  const inventory = verifyPayloadInventory(files, REQUIRED_BACKUP_FILE_PATHS, OPTIONAL_BACKUP_FILE_PATHS)
+  const inventory = verifyPayloadInventory(new Map(Object.entries(files)), REQUIRED_BACKUP_FILE_PATHS, OPTIONAL_BACKUP_FILE_PATHS)
   if (!inventory.ok) return inventory
   return { ok: true, files }
 }
@@ -335,7 +335,7 @@ const decodeEncryptedPayload = async (
       manifest.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`),
     )
   }
-  return { ok: true, manifest: manifest.data, files: inner.files }
+  return { ok: true, manifest: manifest.data, files: Object.fromEntries(inner.files) }
 }
 
 /**
@@ -382,7 +382,7 @@ export const verifyBackupArchive = async (
   if (!inventory.ok) return inventory
   // Digest checks are shared with dks-core (Issue #1394); own-property-safe
   // reads close the prototype-chain hole an untrusted manifest path had here.
-  const hashes = await verifyArchiveDigests(manifest.files, files)
+  const hashes = await verifyArchiveDigests(manifest.files, new Map(Object.entries(files)))
   if (!hashes.ok) return hashes
   const payload = validatePayload(files, manifest)
   if (!payload.ok) return payload

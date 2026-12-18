@@ -80,13 +80,6 @@ export interface ManifestFileEntryLike {
 
 const HEX_64 = /^[0-9a-f]{64}$/
 
-/** Own-property-safe read of an archive file map. */
-export const readOwnRecord = (
-  files: Readonly<Record<string, string>>,
-  path: string,
-): string | undefined =>
-  Object.prototype.hasOwnProperty.call(files, path) ? files[path] : undefined
-
 /** Parses JSON; returns undefined on any parse failure. */
 export const parseArchiveJson = (text: string): unknown => {
   try {
@@ -161,7 +154,7 @@ export const decryptArchiveInner = async (
   ciphertext: Uint8Array<ArrayBuffer>,
   header: EncryptionHeaderFields,
   passphrase: string,
-): Promise<{ ok: true; manifest: unknown; files: Record<string, string> } | BackupFailure> => {
+): Promise<{ ok: true; manifest: unknown; files: Map<string, string> } | BackupFailure> => {
   let plaintext: string
   try {
     plaintext = await decryptArchivePayload(ciphertext, header, passphrase)
@@ -180,13 +173,10 @@ export const decryptArchiveInner = async (
   if (typeof inner.files !== 'object' || inner.files === null || Array.isArray(inner.files)) {
     return archiveFailure('payload', ['decrypted payload files are malformed'])
   }
-  // Object.entries yields own enumerable keys only, so prototype pollution
-  // via a crafted `__proto__` member cannot enter the file map.
-  const files: Record<string, string> = {}
-  for (const [path, content] of Object.entries(inner.files as Record<string, string>)) {
-    files[path] = content
-  }
-  return { ok: true, manifest: inner.manifest, files }
+  // Object.entries yields own enumerable keys only, and the Map keeps every
+  // later lookup own-property-only: prototype pollution via a crafted
+  // `__proto__`/`toString` member can enter neither the map nor a lookup.
+  return { ok: true, manifest: inner.manifest, files: new Map(Object.entries(inner.files as Record<string, string>)) }
 }
 
 /**
@@ -260,11 +250,11 @@ export const verifyManifestShape = (
  * path sets: every required path present, nothing outside the union.
  */
 export const verifyPayloadInventory = (
-  files: Readonly<Record<string, string>>,
+  files: ReadonlyMap<string, string>,
   required: readonly string[],
   optional: readonly string[],
 ): { ok: true } | BackupFailure => {
-  const actual = new Set(Object.keys(files))
+  const actual = new Set(files.keys())
   const missing = required.filter((path) => !actual.has(path))
   if (missing.length > 0) {
     return archiveFailure('manifest', [
@@ -285,11 +275,12 @@ export const verifyPayloadInventory = (
  */
 export const verifyArchiveDigests = async (
   entries: ReadonlyArray<ManifestFileEntryLike>,
-  files: Readonly<Record<string, string>>,
+  files: ReadonlyMap<string, string>,
 ): Promise<{ ok: true } | BackupFailure> => {
   for (const entry of entries) {
     const path = String(entry.path)
-    const content = readOwnRecord(files, path)
+    // Map.get is the own-property-safe read: no prototype-chain lookup.
+    const content = files.get(path)
     if (content === undefined) {
       return archiveFailure('checksum', [`missing payload file: ${path}`])
     }

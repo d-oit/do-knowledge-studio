@@ -120,12 +120,12 @@ const checkCustomEntityTypes = (value: unknown): BackupFailure | { ok: true; cou
 
 /** Verifies record counts and references against parsed payload files. */
 const validatePayload = (
-  files: Record<string, string>,
+  files: Map<string, string>,
   manifest: Record<string, unknown>,
 ): BackupFailure | { ok: true; entityCount: number; claimCount: number; graphEdgeCount: number; mindMapEdgeCount: number; linkCount: number; tagCount: number; graphViewCount: number; customEntityTypeCount: number } => {
-  const entitiesFile = parseJson(files[BACKUP_FILE_PATHS.entities] ?? '') as { entities?: unknown } | undefined
-  const claimsFile = parseJson(files[BACKUP_FILE_PATHS.claims] ?? '') as { claims?: unknown } | undefined
-  const canvasFile = parseJson(files[BACKUP_FILE_PATHS.canvas] ?? '') as Record<string, unknown> | undefined
+  const entitiesFile = parseJson(files.get(BACKUP_FILE_PATHS.entities) ?? '') as { entities?: unknown } | undefined
+  const claimsFile = parseJson(files.get(BACKUP_FILE_PATHS.claims) ?? '') as { claims?: unknown } | undefined
+  const canvasFile = parseJson(files.get(BACKUP_FILE_PATHS.canvas) ?? '') as Record<string, unknown> | undefined
   // parseJson maps both parse failures and a literal `null` body to
   // undefined/null — either way the file is not usable JSON.
   if (entitiesFile == null || claimsFile == null || canvasFile == null) {
@@ -135,8 +135,8 @@ const validatePayload = (
   // existed omits the file, but a present file must at least carry a
   // `savedSearches` array — a malformed or tampered payload fails
   // verification instead of blessing the archive.
-  if (files[BACKUP_FILE_PATHS.searches] !== undefined) {
-    const searchesFile = parseJson(files[BACKUP_FILE_PATHS.searches] ?? '') as
+  if (files.get(BACKUP_FILE_PATHS.searches) !== undefined) {
+    const searchesFile = parseJson(files.get(BACKUP_FILE_PATHS.searches) ?? '') as
       | { savedSearches?: unknown }
       | null
       | undefined
@@ -262,7 +262,7 @@ export const verifyBackupArchive = async (raw: string, passphrase?: string): Pro
   if (!headerCheck.ok) return headerCheck
 
   let manifest: Record<string, unknown>
-  let files: Record<string, string>
+  let files: Map<string, string>
   if (headerCheck.encrypted) {
     if (typeof envelope.ciphertext !== 'string' || envelope.ciphertext === '') {
       return archiveFailure('format', ['encrypted backup is missing its ciphertext'])
@@ -288,12 +288,9 @@ export const verifyBackupArchive = async (raw: string, passphrase?: string): Pro
     const manifestCheck = verifyManifestShape(envelope.manifest)
     if (!manifestCheck.ok) return manifestCheck
     manifest = manifestCheck.manifest
-    // Object.entries yields own enumerable keys only, so a crafted
-    // `__proto__` member cannot enter the file map.
-    files = {}
-    for (const [path, content] of Object.entries(envelope.files as Record<string, string>)) {
-      files[path] = content
-    }
+    // Object.entries yields own enumerable keys only, and the Map keeps
+    // every later lookup own-property-only (no prototype-chain reads).
+    files = new Map(Object.entries(envelope.files as Record<string, string>))
   }
 
   if (Number(manifest.schemaVersion) > Number.MAX_SAFE_INTEGER || Number(manifest.schemaVersion) < MIN_SUPPORTED_SCHEMA_VERSION) {
