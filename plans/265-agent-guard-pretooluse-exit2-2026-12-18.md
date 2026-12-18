@@ -17,12 +17,16 @@ the AGENTS.md hard rules advisory.
 
 - `block()` exits **2**; the header now documents the three codes: `0` allow,
   `2` deny, `1` unexpected runtime failure.
-- `set -Euo pipefail` plus an `ERR` trap: runtime failures (missing commands,
-  unreadable stdin) print "unexpected runtime failure" and exit `1`, so a
-  crash is never mistaken for a policy denial. (A no-match `grep` inside the
-  `TOOL` probe pipeline is a non-last pipeline command and cannot trigger the
-  trap; a present-but-malformed `tool_name` deliberately lands on the same
-  exit 1.)
+- `set -Euo pipefail` plus an `ERR` trap: genuine runtime failures (missing
+  commands, unreadable stdin) print "unexpected runtime failure" and exit
+  `1`, so a crash is never mistaken for a policy denial.
+- **Payload-driven paths may never reach that crash exit** (PR #1404 review):
+  the `TOOL` probe uses `grep -m 1` (a payload padded with enough
+  `tool_name` matches could otherwise SIGPIPE-kill `grep` into the trap) and
+  `|| true` (under `pipefail` a no-match `grep` fails the pipeline and would
+  fire the trap). A present-but-malformed `tool_name` therefore degrades to
+  an empty `TOOL` and full content inspection — the pre-existing graceful
+  behavior — instead of a fail-open crash.
 - Allowed operations and the explicit `DKS_AGENT_GUARD_OFF=1` override still
   exit `0`.
 - Bats assertions are exact now: `run --separate-stderr`, denials expect
@@ -33,9 +37,12 @@ the AGENTS.md hard rules advisory.
 
 ## Verification (LESSON-041 fail-first)
 
-- `bats tests/agent-guard.bats`: 15/15 green; `shellcheck -S style` clean.
+- `bats tests/agent-guard.bats`: 16/16 green; `shellcheck -S style` clean.
 - Regression proof: `block()` temporarily reverted to `exit 1` → the 8
   exact-code tests failed; restored → suite green again.
+- Review-driven regressions pinned by tests: a malformed `tool_name` hiding a
+  forbidden command must still block (it crashed open before the `|| true`
+  fix), and the runtime-failure path must stay exit 1.
 - CI: the quality gate installs bats and runs `bats tests/`
   (`scripts/lib/language-checks.sh`), so the configured-hook-command test and
   the exact `-eq 2` assertions gate every PR touching the script.
@@ -50,4 +57,5 @@ the AGENTS.md hard rules advisory.
 
 | Wave | Goal | Status | Outcome |
 | --- | --- | --- | --- |
-| 1 | Blocking exit codes + exact Bats contract, fail-first verified | Done | `block()` exits 2, ERR-trapped runtime failures exit 1, header corrected; 15/15 bats green after a demonstrated exit-1 regression |
+| 1 | Blocking exit codes + exact Bats contract, fail-first verified | Done | `block()` exits 2, ERR-trapped runtime failures exit 1, header corrected; 16/16 bats green after a demonstrated exit-1 regression |
+| 2 | PR #1404 review remediation | Done | P2: `TOOL` probe bounded with `grep -m 1` (SIGPIPE crash-bypass) and `|| true` (malformed `tool_name` crashed open under `pipefail` instead of degrading to content inspection); both pinned by new bats tests; declined: exit 2 from the `ERR` trap — issue #1388 requires runtime failures to stay distinct from policy denials, and only genuine infrastructure failures (unreadable stdin) can still reach that exit |

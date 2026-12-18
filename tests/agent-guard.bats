@@ -94,6 +94,16 @@ guard() {
   [[ "$stderr" != *"DENIED"* ]]
 }
 
+@test "malformed tool_name degrades to content inspection instead of crashing open" {
+  # A no-match grep under pipefail must not trip the ERR trap: the payload
+  # below hides a forbidden command behind a malformed tool_name, and the
+  # content rules must still catch it (PR #1404 review thread).
+  guard '{"tool_name":null,"tool_input":{"command":"gh release create v9"}}'
+  [ "$status" -eq 2 ]
+  [[ "$stderr" == *"DENIED"* ]]
+  [[ "$stderr" == *"release"* ]]
+}
+
 @test "allows reading biome.json" {
   guard '{"tool_name":"Read","tool_input":{"file_path":"biome.json"}}'
   [ "$status" -eq 0 ]

@@ -31,7 +31,11 @@ if [[ "$PAYLOAD" == *'"tool_name"'* ]]; then
   # -m 1 bounds the probe at the first match: with plain `head -n 1` a payload
   # padded with enough tool_name matches could SIGPIPE-kill grep, trip the ERR
   # trap and exit 1 (non-blocking) — crashing the guard to bypass it.
-  TOOL="$(printf '%s' "$PAYLOAD" | grep -m 1 -o '"tool_name"[[:space:]]*:[[:space:]]*"[^"]*"' | cut -d'"' -f4)"
+  # || true keeps a present-but-malformed tool_name (a no-match grep fails the
+  # pipeline under pipefail) on the graceful path: TOOL falls back to empty
+  # and every content rule below still runs — a payload can never turn a
+  # parse hiccup into a fail-open crash.
+  TOOL="$(printf '%s' "$PAYLOAD" | grep -m 1 -o '"tool_name"[[:space:]]*:[[:space:]]*"[^"]*"' | cut -d'"' -f4 || true)"
 fi
 
 block() {
