@@ -183,7 +183,10 @@ jobs:
                 }
 
                 // Recheck immediately before writing: the issue may have been
-                // reopened, relabeled or disputed since the listing above.
+                // reopened or its duplicate label removed since the listings
+                // above (state and label only — reactions were checked just
+                // before, and no recheck can close the seconds-wide window
+                // before the write itself).
                 const { data: current } = await github.rest.issues.get({
                   ...context.repo,
                   issue_number: issue.number
@@ -277,7 +280,7 @@ jobs:
               const setA = new Set(a.split(/\s+/));
               const setB = new Set(b.split(/\s+/));
               const intersection = [...setA].filter(w => setB.has(w));
-              const union = [...setA, ...setB];
+              const union = new Set([...setA, ...setB]);
               return union.size === 0 ? 0 : intersection.length / union.size;
             }
 

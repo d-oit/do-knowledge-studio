@@ -43,14 +43,21 @@ mentioned the duplicate issue got closed.
 
 - New `src/lib/__tests__/dedup-issues.test.ts` extracts the shipped inline
   step scripts from the committed YAML and executes them against a mocked
-  GitHub client (no parallel reimplementation to drift): 16 tests covering
+  GitHub client (no parallel reimplementation to drift): 17 tests covering
   close-once-with-zero-PR-writes, page-two and on-notice disputes, fresh
   window after relabel, missing notice, API-error containment, both pre-write
-  rechecks, notice-on-page-two, detect-job fresh/duplicate notice, and the
-  permission/no-`pulls.*` structural invariants.
+  rechecks, notice-on-page-two, detect-job fresh/duplicate notice, the
+  rule-based jaccard fallback, and the permission/no-`pulls.*` structural
+  invariants.
 - Mutation proof 1: `DISPUTE_REACTION` made inert → both dispute tests failed.
 - Mutation proof 2: `pull-requests: write` re-added → both permission
-  invariants failed. Restored → 16/16 green.
+  invariants failed. Restored → 17/17 green.
+- Review-driven regression (PR #1405): a transcription slip in the untouched
+  rule-based step dropped `new Set(...)` around the jaccard union, so
+  `union.size` was `undefined` and jaccard silently returned `NaN`. Pinned by
+  a fail-first test that isolates the jaccard term (word-order-swapped titles
+  where only jaccard crosses the 0.4 bar): it failed against the broken state
+  and passes after restoring `new Set`.
 - `yamllint` (line-length 120) and `actionlint` clean on the workflow.
 
 ## Close criteria
@@ -63,4 +70,5 @@ mentioned the duplicate issue got closed.
 
 | Wave | Goal | Status | Outcome |
 | --- | --- | --- | --- |
-| 1 | Dispute-aware, cycle-aware, PR-safe auto-close + detect-side fresh notice, extract-and-run tested | Done | 16/16 vitest green, mutations proven to fail, yamllint/actionlint clean |
+| 1 | Dispute-aware, cycle-aware, PR-safe auto-close + detect-side fresh notice, extract-and-run tested | Done | 17/17 vitest green, mutations proven to fail, yamllint/actionlint clean |
+| 2 | PR #1405 review remediation | Done | High: restored `new Set` around the jaccard union (transcription slip made `union.size` undefined → NaN → jaccard silently dead), pinned by a fail-first jaccard-isolating test; Medium: recheck comment corrected — it claimed a dispute recheck `issues.get` does not perform (state+label only, per the issue) |

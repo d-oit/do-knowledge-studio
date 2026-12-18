@@ -40,6 +40,7 @@ interface HarnessConfig {
 
 const buildHarness = (config: HarnessConfig) => {
   const calls: Call[] = []
+  const outputs: Record<string, string> = {}
   const endpoint = (ns: string, op: string, handler: Handler): Handler => async (args) => {
     calls.push({ ns, op, args })
     return handler(args)
@@ -78,8 +79,15 @@ const buildHarness = (config: HarnessConfig) => {
     },
   }
   const context = { repo: { owner: 'test-org', repo: 'test-repo' } }
-  const core = { info: () => {}, warning: () => {}, error: () => {} }
-  return { github, context, core, calls }
+  const core = {
+    info: () => {},
+    warning: () => {},
+    error: () => {},
+    setOutput: (name: string, value: string) => {
+      outputs[name] = value
+    },
+  }
+  return { github, context, core, calls, outputs }
 }
 
 const runScript = async (
@@ -114,6 +122,7 @@ describe('dedup-issues workflow', () => {
   let workflow: ReturnType<typeof parse>
   let autoCloseScript: string
   let noticeScript: string
+  let ruleScript: string
 
   beforeAll(() => {
     workflow = loadWorkflow('dedup-issues.yml')
@@ -121,11 +130,14 @@ describe('dedup-issues workflow', () => {
       with: { script: string }
     }
     autoCloseScript = autoCloseStep.with.script
-    const noticeStep = (workflow.jobs['dedup'].steps as Array<{
+    const steps = workflow.jobs['dedup'].steps as Array<{
       name?: string
       with?: { script?: string }
-    }>).find((step) => step.name === 'Label and comment if duplicate')
+    }>
+    const noticeStep = steps.find((step) => step.name === 'Label and comment if duplicate')
     noticeScript = noticeStep?.with?.script ?? ''
+    const ruleStep = steps.find((step) => step.name === 'Rule-based title similarity check')
+    ruleScript = ruleStep?.with?.script ?? ''
   })
 
   describe('auto-close job safety rules', () => {
@@ -323,6 +335,25 @@ describe('dedup-issues workflow', () => {
 
       expect(callsTo(calls, 'issues', 'addLabels')).toHaveLength(1)
       expect(callsTo(calls, 'issues', 'createComment')).toHaveLength(0)
+    })
+  })
+
+  describe('rule-based similarity fallback', () => {
+    it('detects a word-order-swapped duplicate via jaccard similarity', async () => {
+      // Only jaccard crosses the 0.4 bar for this pair (word-order swap:
+      // levenshtein ~0, no shared >3-char keywords) — a regression that
+      // breaks the jaccard term must fail here (PR #1405 review thread).
+      const { github, context, core, outputs } = buildHarness({
+        duplicateIssues: [{ number: 5, title: 'now the ui fix later', body: '', labels: [] }],
+        events: [[]],
+        comments: [[]],
+        issueReactions: [[]],
+        issueGet: { title: 'fix the ui now', body: '', labels: [] },
+      })
+
+      await runScript(ruleScript, github, context, core, { ISSUE_NUMBER: '7' })
+
+      expect(outputs.duplicate_of).toBe('5')
     })
   })
 
