@@ -64,6 +64,10 @@ export default defineConfig({
       // Tests consume dks-core from source so the unit suite never depends on
       // the package's build output; dev/build still compile it via its script.
       'dks-core': path.resolve(import.meta.dirname, './packages/dks-core/src'),
+      // Same for the single Node FsPort implementation the MCP adapter imports
+      // from the CLI package since plan 269 (tests/bundle-loader-contract.test.ts
+      // drives both consumers through it).
+      'dks-cli/fs-port': path.resolve(import.meta.dirname, './packages/dks-cli/src/fs-port.ts'),
     },
   },
 });

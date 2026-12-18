@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "dks-cli": "workspace:*",
     "dks-core": "workspace:*",
     "zod": "^4.6.7"
   },

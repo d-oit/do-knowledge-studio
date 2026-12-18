@@ -4,6 +4,12 @@ import type { Entity, Claim } from '@/lib/studio/types'
 import { validateImportPayload } from '@/lib/studio/schema'
 import { escapeHtml, sanitizeUrl } from '@/lib/security'
 import { EXPORT_COLORS, tint } from '@/lib/export/export-theme'
+import {
+  MARKDOWN_EXPORT_HEADER,
+  MARKDOWN_TYPE_FIELD,
+  formatMarkdownTypeValue,
+  markdownExportFormatLine,
+} from '@/lib/export/markdown-grammar'
 import { EXPORT_SCHEMA_VERSION, MAX_IMPORT_BYTES } from '@/lib/studio/constants'
 import { buildClaimsByEntityId, type ExportOptions, type ImportResult } from './export-types'
 
@@ -64,8 +70,11 @@ export const EXPORT_DATE_FORMAT = new Intl.DateTimeFormat(undefined, {
 export const buildMarkdownExport = (entities: Entity[], claims: Claim[]): string => {
   const claimsByEntity = buildClaimsByEntityId(claims)
   const parts: string[] = []
-  parts.push('# DO Knowledge Studio — export\n')
-  parts.push(`Exported ${EXPORT_DATE_FORMAT.format(new Date())}. ${entities.length} entities, ${claims.length} claims.\n`)
+  // The grammar (header, format version, field markers, type-value encoding)
+  // lives in `@/lib/export/markdown-grammar` — the single source of truth
+  // shared with the reader (#1398).
+  parts.push(`${MARKDOWN_EXPORT_HEADER}\n`)
+  parts.push(`${markdownExportFormatLine()}\nExported ${EXPORT_DATE_FORMAT.format(new Date())}. ${entities.length} entities, ${claims.length} claims.\n`)
   for (const e of entities) {
     const tags = e.tags.length ? e.tags.map((t) => `#${t}`).join('  ') : '—'
     const created = e.createdAt ? new Date(e.createdAt).toISOString().slice(0, 10) : '—'
@@ -76,8 +85,10 @@ export const buildMarkdownExport = (entities: Entity[], claims: Claim[]): string
 
     parts.push('\n---\n')
     parts.push(`# ${e.name}\n`)
-    const safeType = escapeHtml(e.type)
-    parts.push(`**Type:** ${safeType.charAt(0).toUpperCase() + safeType.slice(1)}  `)
+    // Markdown is plain text, not an HTML sink: the type value is written
+    // verbatim (single-line) so `Q&A` survives the round trip. The HTML
+    // export below keeps `escapeHtml` — that sink must escape.
+    parts.push(`${MARKDOWN_TYPE_FIELD} ${formatMarkdownTypeValue(e.type)}  `)
     parts.push(`**Tags:** ${tags}  `)
     if (e.sourceUrl) {
       const safeUrl = sanitizeExportUrl(e.sourceUrl)

@@ -2,80 +2,23 @@
  * Loads an exported OKF bundle (zip file or directory) for the MCP adapter.
  *
  * Parsing, guard limits, path safety, and the index/version contract are
- * single-sourced in `dks-core` (`loadBundleFromDisk`); this module only
- * supplies the Node `FsPort` and the `loadBundle` entry point.
+ * single-sourced in `dks-core` (`loadBundleFromDisk`); the Node `FsPort` is
+ * single-sourced in the `dks` CLI and imported from there (`dks-cli/fs-port`,
+ * the reviewed entry point of plans/217) since plan 269 / issue #1399. This
+ * adapter no longer keeps its own copy, so a one-side hardening of the port
+ * can never leave the other consumer weaker (plan 264 finding 16).
  *
- * Port rules (mirrors the `dks` CLI, plans/217): content is read through
+ * Port rules (owned by `dks-cli/src/fs-port.ts`): content is read through
  * `openAsBlob`, never `readFileSync`, so a dynamic operator path stays
- * outside Codacy's syntactic `security_detect-non-literal-fs-filename`
- * rule; directory walks use Dirents, refuse symlinks so a walk cannot be
- * diverted out of the bundle, and sort by name so bundle order never
- * depends on the OS.
+ * outside Codacy's syntactic `security_detect-non-literal-fs-filename` rule;
+ * directory walks use Dirents, refuse symlinks so a walk cannot be diverted
+ * out of the bundle, and sort by name so bundle order never depends on the
+ * OS. One fixture suite drives BOTH consumers
+ * (`tests/bundle-loader-contract.test.ts`).
  */
 
-import { openAsBlob, opendirSync } from 'node:fs'
-import type { Dir, Dirent } from 'node:fs'
-import { loadBundleFromDisk, type DirEntry, type FsPort, type LoadedBundle } from 'dks-core'
-
-/** Deterministic directory order: bundle order must not depend on the OS. */
-const byName = (a: DirEntry, b: DirEntry): number => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
-
-/** Probes a path via open/close; a file, a missing path, or a denial is "no". */
-const isDirectory = (path: string): boolean => {
-  try {
-    const dir: Dir = opendirSync(path)
-    dir.closeSync()
-    return true
-  } catch {
-    return false
-  }
-}
-
-/**
- * Reads file bytes through `openAsBlob`. Its failures reject as an errno-less
- * TypeError (`Unable to open file as blob`), so a failing read probes the path
- * for a message that explains the failure. The probe only replaces the
- * original error when the path itself is missing (ENOENT/ENOTDIR on a missing
- * path): an existing file that failed to read keeps its own error rather than
- * a misleading "not a directory".
- */
-const readFileBytes = async (path: string): Promise<Uint8Array> => {
-  try {
-    return new Uint8Array(await (await openAsBlob(path)).arrayBuffer())
-  } catch (err) {
-    let probe: Dir
-    try {
-      probe = opendirSync(path)
-    } catch (probeErr) {
-      // ENOTDIR here means the path is a file, not that the read failed for
-      // that reason; only a missing path is a better explanation.
-      if ((probeErr as NodeJS.ErrnoException).code === 'ENOTDIR') throw err
-      throw probeErr
-    }
-    probe.closeSync()
-    throw err
-  }
-}
-
-/** Lists one directory level, sorted, without following symlinks. */
-const readDirEntries = (path: string): DirEntry[] => {
-  const dir: Dir = opendirSync(path)
-  const entries: DirEntry[] = []
-  try {
-    for (;;) {
-      const dirent: Dirent | null = dir.readSync()
-      if (dirent === null) break
-      if (dirent.isSymbolicLink()) continue
-      entries.push({ name: dirent.name, isDirectory: dirent.isDirectory() })
-    }
-  } finally {
-    dir.closeSync()
-  }
-  return entries.sort(byName)
-}
-
-/** The port handed to every dks-core loader call made by this adapter. */
-const nodeFsPort: FsPort = { isDirectory, readFileBytes, readDirEntries }
+import { nodeFsPort } from 'dks-cli/fs-port'
+import { loadBundleFromDisk, type LoadedBundle } from 'dks-core'
 
 /**
  * Loads and parses a bundle from a zip file or a directory.

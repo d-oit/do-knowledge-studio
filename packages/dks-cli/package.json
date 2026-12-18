@@ -7,6 +7,12 @@
   "bin": {
     "dks": "./dist/bin.js"
   },
+  "exports": {
+    "./fs-port": {
+      "types": "./dist/fs-port.d.ts",
+      "import": "./dist/fs-port.js"
+    }
+  },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit -p tsconfig.json",
