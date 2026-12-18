@@ -6,69 +6,48 @@
  * all verified before anything is reported as valid. This core service is
  * dependency-free and uses the standard WebCrypto API available in both
  * browsers and Node 22+.
+ *
+ * The manifest, path, digest, and decryption checks live in
+ * `backup-checks.ts` — the single implementation shared with the studio's
+ * reader (Issue #1394); this module layers payload semantics on top.
  */
 
-/** Marker stored in every backup archive. */
 export {
   BACKUP_FORMAT,
   BACKUP_FORMAT_VERSION,
   MIN_SUPPORTED_SCHEMA_VERSION,
   BACKUP_KDF_ITERATIONS,
 } from './backup-crypto.js'
+export {
+  BACKUP_FILE_PATHS,
+  OPTIONAL_BACKUP_FILE_PATHS,
+  REQUIRED_BACKUP_FILE_PATHS,
+  type BackupErrorCode,
+  type BackupFailure,
+} from './backup-checks.js'
 import {
   BACKUP_FORMAT,
   BACKUP_FORMAT_VERSION,
   MIN_SUPPORTED_SCHEMA_VERSION,
-  decryptArchivePayload,
 } from './backup-crypto.js'
-
-/** Payload file paths inside the archive. */
-export const BACKUP_FILE_PATHS = {
-  entities: 'data/entities.json',
-  claims: 'data/claims.json',
-  canvas: 'data/canvas.json',
-  /** Saved collections (ADR 060); archives written before them omit the file. */
-  searches: 'data/searches.json',
-} as const
-
-/** Payload paths every verifiable archive must carry (the pre-ADR-060 set). */
-export const REQUIRED_BACKUP_FILE_PATHS: readonly string[] = [
-  BACKUP_FILE_PATHS.entities,
-  BACKUP_FILE_PATHS.claims,
-  BACKUP_FILE_PATHS.canvas,
-]
-
-/**
- * Payload paths an archive may omit. Absent optional files restore as an
- * empty list, so archives written before ADR 060 still verify and restore.
- */
-export const OPTIONAL_BACKUP_FILE_PATHS: readonly string[] = [BACKUP_FILE_PATHS.searches]
+import {
+  archiveFailure,
+  decodeAndVerifyCiphertext,
+  decryptArchiveInner,
+  REQUIRED_BACKUP_FILE_PATHS,
+  OPTIONAL_BACKUP_FILE_PATHS,
+  BACKUP_FILE_PATHS,
+  verifyArchiveDigests,
+  verifyEncryptionHeaderShape,
+  verifyManifestShape,
+  verifyPayloadInventory,
+  type BackupFailure,
+} from './backup-checks.js'
 
 /** Tones a stored custom type definition may carry (mirrors the studio schema). */
 const CUSTOM_TYPE_TONES: ReadonlySet<string> = new Set(['saffron', 'sky', 'clay', 'sage'])
 /** Kinds a stored custom type field may carry (mirrors the studio schema). */
 const CUSTOM_FIELD_KINDS: ReadonlySet<string> = new Set(['text', 'number', 'date', 'url'])
-
-/** Structured failure codes (identical names to the studio UI labels). */
-export type BackupErrorCode =
-  | 'unreadable'
-  | 'format'
-  | 'format-version'
-  | 'schema-version'
-  | 'passphrase-required'
-  | 'decrypt-failed'
-  | 'checksum'
-  | 'manifest'
-  | 'payload'
-  | 'counts'
-  | 'references'
-
-/** A backup verification failure. */
-export interface BackupFailure {
-  ok: false
-  code: BackupErrorCode
-  errors: string[]
-}
 
 /** Verified archive summary (payload bodies are not returned). */
 export interface VerifiedBackupSummary {
@@ -91,18 +70,6 @@ export interface VerifiedBackupSummary {
 /** Result of verification: either a summary or a structured failure. */
 export type BackupVerifyResult = VerifiedBackupSummary | BackupFailure
 
-/** Computes the hex SHA-256 of bytes. */
-const sha256Hex = async (bytes: Uint8Array<ArrayBuffer>): Promise<string> => {
-  const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes)
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('')
-}
-
-/** Decodes base64 into bytes; throws on malformed input. */
-const fromBase64 = (text: string): Uint8Array<ArrayBuffer> => {
-  const binary = atob(text)
-  return Uint8Array.from(binary, (ch) => ch.charCodeAt(0))
-}
-
 /** Parses JSON; returns undefined on any parse failure. */
 const parseJson = (text: string): unknown => {
   try {
@@ -112,98 +79,6 @@ const parseJson = (text: string): unknown => {
   }
 }
 
-const failure = (code: BackupErrorCode, errors: string[]): BackupFailure => ({ ok: false, code, errors })
-
-/** Structural checks on the manifest object (no third-party schema lib). */
-const validateManifest = (value: unknown): BackupFailure | { ok: true; manifest: Record<string, unknown> } => {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    return failure('format', ['backup manifest is not an object'])
-  }
-  const m = value as Record<string, unknown>
-  if (m.format !== BACKUP_FORMAT) return failure('format', ['backup manifest format marker is missing'])
-  if (typeof m.formatVersion !== 'number' || !Number.isInteger(m.formatVersion) || m.formatVersion <= 0) {
-    return failure('format', ['backup format version is invalid'])
-  }
-  if (typeof m.schemaVersion !== 'number' || !Number.isInteger(m.schemaVersion) || m.schemaVersion <= 0) {
-    return failure('format', ['backup schema version is invalid'])
-  }
-  if (typeof m.appVersion !== 'string' || m.appVersion === '') {
-    return failure('format', ['backup app version is invalid'])
-  }
-  if (typeof m.exportedAt !== 'string' || m.exportedAt === '') {
-    return failure('format', ['backup exportedAt is invalid'])
-  }
-  if (typeof m.counts !== 'object' || m.counts === null || Array.isArray(m.counts)) {
-    return failure('format', ['backup counts are invalid'])
-  }
-  const counts = new Map(Object.entries(m.counts as Record<string, unknown>))
-  for (const key of ['entities', 'claims', 'graphNodes', 'graphEdges', 'mindMapNodes', 'mindMapEdges', 'links', 'tags']) {
-    const v = counts.get(key)
-    if (typeof v !== 'number' || !Number.isInteger(v) || v < 0) {
-      return failure('format', [`backup count "${key}" is invalid`])
-    }
-  }
-  if (!Array.isArray(m.files) || m.files.length === 0) {
-    return failure('format', ['backup manifest file inventory is missing'])
-  }
-  const hex64 = /^[0-9a-f]{64}$/
-  for (const f of m.files) {
-    if (typeof f !== 'object' || f === null) return failure('format', ['backup file entry is invalid'])
-    const fe = f as Record<string, unknown>
-    if (
-      typeof fe.path !== 'string' || fe.path === '' ||
-      typeof fe.bytes !== 'number' || !Number.isInteger(fe.bytes) || fe.bytes < 0 ||
-      typeof fe.sha256 !== 'string' || !hex64.test(fe.sha256)
-    ) {
-      return failure('format', ['backup file entry is invalid'])
-    }
-  }
-  return { ok: true, manifest: m }
-}
-
-/** Validates the encryption header when present. */
-const validateEncryptionHeader = (value: unknown): BackupFailure | { ok: true; header: Record<string, unknown> } => {
-  if (value === null) return { ok: true, header: {} }
-  if (typeof value !== 'object' || Array.isArray(value)) {
-    return failure('format', ['backup encryption header is invalid'])
-  }
-  const h = value as Record<string, unknown>
-  if (h.algorithm !== 'AES-256-GCM' || h.kdf !== 'PBKDF2-HMAC-SHA256') {
-    return failure('format', ['backup encryption algorithm is unsupported'])
-  }
-  if (typeof h.iterations !== 'number' || !Number.isInteger(h.iterations) || h.iterations < 100_000 || h.iterations > 10_000_000) {
-    return failure('format', ['backup KDF iterations are out of range'])
-  }
-  if (typeof h.salt !== 'string' || h.salt === '' || typeof h.iv !== 'string' || h.iv === '') {
-    return failure('format', ['backup encryption salt/iv are invalid'])
-  }
-  if (typeof h.ciphertextSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(h.ciphertextSha256)) {
-    return failure('format', ['backup ciphertext hash is invalid'])
-  }
-  return { ok: true, header: h }
-}
-
-/** Verifies manifest-declared hashes against the payload files. */
-const verifyFileHashes = async (
-  manifest: Record<string, unknown>,
-  files: Map<string, string>,
-): Promise<BackupFailure | { ok: true }> => {
-  const entries = manifest.files as Array<Record<string, unknown>>
-  for (const entry of entries) {
-    const path = String(entry.path)
-    const content = files.get(path)
-    if (content === undefined) return failure('checksum', [`missing payload file: ${path}`])
-    const bytes = new TextEncoder().encode(content)
-    if (bytes.length !== Number(entry.bytes)) {
-      return failure('checksum', [`payload size mismatch: ${path}`])
-    }
-    if ((await sha256Hex(bytes)) !== String(entry.sha256)) {
-      return failure('checksum', [`payload checksum mismatch: ${path}`])
-    }
-  }
-  return { ok: true }
-}
-
 /**
  * Structural checks on the custom type definitions carried in the canvas
  * payload. Definitions are PWA-authored data (the CLI never restores them),
@@ -211,7 +86,7 @@ const verifyFileHashes = async (
  * malformed entry fails verification while an absent list counts as zero.
  */
 const checkCustomEntityTypes = (value: unknown): BackupFailure | { ok: true; count: number } => {
-  if (!Array.isArray(value)) return failure('payload', ['canvas customEntityTypes is not an array'])
+  if (!Array.isArray(value)) return archiveFailure('payload', ['canvas customEntityTypes is not an array'])
   const ids = new Set<string>()
   for (const def of value) {
     const rec = (def ?? {}) as Record<string, unknown>
@@ -220,12 +95,12 @@ const checkCustomEntityTypes = (value: unknown): BackupFailure | { ok: true; cou
       typeof rec.label !== 'string' || rec.label === '' ||
       typeof rec.tone !== 'string' || !CUSTOM_TYPE_TONES.has(rec.tone)
     ) {
-      return failure('payload', ['canvas customEntityTypes entry is invalid'])
+      return archiveFailure('payload', ['canvas customEntityTypes entry is invalid'])
     }
-    if (ids.has(rec.id)) return failure('references', [`duplicate custom entity type id: ${rec.id}`])
+    if (ids.has(rec.id)) return archiveFailure('references', [`duplicate custom entity type id: ${rec.id}`])
     ids.add(rec.id)
     const fields = rec.fields ?? []
-    if (!Array.isArray(fields)) return failure('payload', ['canvas customEntityTypes entry fields are invalid'])
+    if (!Array.isArray(fields)) return archiveFailure('payload', ['canvas customEntityTypes entry fields are invalid'])
     const fieldIds = new Set<string>()
     for (const field of fields) {
       const frec = (field ?? {}) as Record<string, unknown>
@@ -234,9 +109,9 @@ const checkCustomEntityTypes = (value: unknown): BackupFailure | { ok: true; cou
         typeof frec.label !== 'string' || frec.label === '' ||
         typeof frec.kind !== 'string' || !CUSTOM_FIELD_KINDS.has(frec.kind)
       ) {
-        return failure('payload', ['canvas customEntityTypes entry fields are invalid'])
+        return archiveFailure('payload', ['canvas customEntityTypes entry fields are invalid'])
       }
-      if (fieldIds.has(frec.id)) return failure('references', [`duplicate custom field id: ${frec.id}`])
+      if (fieldIds.has(frec.id)) return archiveFailure('references', [`duplicate custom field id: ${frec.id}`])
       fieldIds.add(frec.id)
     }
   }
@@ -245,51 +120,40 @@ const checkCustomEntityTypes = (value: unknown): BackupFailure | { ok: true; cou
 
 /** Verifies record counts and references against parsed payload files. */
 const validatePayload = (
-  files: Map<string, string>,
+  files: Record<string, string>,
   manifest: Record<string, unknown>,
 ): BackupFailure | { ok: true; entityCount: number; claimCount: number; graphEdgeCount: number; mindMapEdgeCount: number; linkCount: number; tagCount: number; graphViewCount: number; customEntityTypeCount: number } => {
-  const required = new Set(REQUIRED_BACKUP_FILE_PATHS)
-  const allowed = new Set([...REQUIRED_BACKUP_FILE_PATHS, ...OPTIONAL_BACKUP_FILE_PATHS])
-  const actual = new Set(files.keys())
-  const missing = [...required].filter((p) => !actual.has(p))
-  if (missing.length > 0) {
-    return failure('manifest', [`backup payload file inventory is incomplete: missing ${missing.join(', ')}`])
-  }
-  const unexpected = [...actual].filter((p) => !allowed.has(p))
-  if (unexpected.length > 0) {
-    return failure('manifest', [`unexpected payload file(s): ${unexpected.join(', ')}`])
-  }
-  const entitiesFile = parseJson(files.get(BACKUP_FILE_PATHS.entities) ?? '') as { entities?: unknown } | undefined
-  const claimsFile = parseJson(files.get(BACKUP_FILE_PATHS.claims) ?? '') as { claims?: unknown } | undefined
-  const canvasFile = parseJson(files.get(BACKUP_FILE_PATHS.canvas) ?? '') as Record<string, unknown> | undefined
+  const entitiesFile = parseJson(files[BACKUP_FILE_PATHS.entities] ?? '') as { entities?: unknown } | undefined
+  const claimsFile = parseJson(files[BACKUP_FILE_PATHS.claims] ?? '') as { claims?: unknown } | undefined
+  const canvasFile = parseJson(files[BACKUP_FILE_PATHS.canvas] ?? '') as Record<string, unknown> | undefined
   // parseJson maps both parse failures and a literal `null` body to
   // undefined/null — either way the file is not usable JSON.
   if (entitiesFile == null || claimsFile == null || canvasFile == null) {
-    return failure('payload', ['payload file is not valid JSON'])
+    return archiveFailure('payload', ['payload file is not valid JSON'])
   }
   // Saved collections (ADR 060) are user data: an archive written before they
   // existed omits the file, but a present file must at least carry a
   // `savedSearches` array — a malformed or tampered payload fails
   // verification instead of blessing the archive.
-  if (files.get(BACKUP_FILE_PATHS.searches) !== undefined) {
-    const searchesFile = parseJson(files.get(BACKUP_FILE_PATHS.searches) ?? '') as
+  if (files[BACKUP_FILE_PATHS.searches] !== undefined) {
+    const searchesFile = parseJson(files[BACKUP_FILE_PATHS.searches] ?? '') as
       | { savedSearches?: unknown }
       | null
       | undefined
     if (!searchesFile || !Array.isArray(searchesFile.savedSearches)) {
-      return failure('payload', ['searches payload file is not valid JSON'])
+      return archiveFailure('payload', ['searches payload file is not valid JSON'])
     }
   }
   const entities = entitiesFile.entities
   const claims = claimsFile.claims
   if (!Array.isArray(entities) || !Array.isArray(claims)) {
-    return failure('payload', ['entities/claims payload arrays are invalid'])
+    return archiveFailure('payload', ['entities/claims payload arrays are invalid'])
   }
   const entityIds = new Set<string>()
   for (const entity of entities) {
     const id = (entity as Record<string, unknown> | null)?.id
-    if (typeof id !== 'string' || id === '') return failure('payload', ['entity record is missing an id'])
-    if (entityIds.has(id)) return failure('references', [`duplicate entity id: ${id}`])
+    if (typeof id !== 'string' || id === '') return archiveFailure('payload', ['entity record is missing an id'])
+    if (entityIds.has(id)) return archiveFailure('references', [`duplicate entity id: ${id}`])
     entityIds.add(id)
   }
   const claimIds = new Set<string>()
@@ -298,26 +162,26 @@ const validatePayload = (
     const id = record?.id
     const entityId = record?.entityId
     if (typeof id !== 'string' || typeof entityId !== 'string') {
-      return failure('payload', ['claim record is missing an id or entityId'])
+      return archiveFailure('payload', ['claim record is missing an id or entityId'])
     }
     if (claimIds.has(id) || entityIds.has(id)) {
-      return failure('references', [`duplicate record id: ${id}`])
+      return archiveFailure('references', [`duplicate record id: ${id}`])
     }
     claimIds.add(id)
     if (!entityIds.has(entityId)) {
-      return failure('references', [`claim ${id} references a missing entity: ${entityId}`])
+      return archiveFailure('references', [`claim ${id} references a missing entity: ${entityId}`])
     }
   }
 
   const checkEdges = (value: unknown, label: string): BackupFailure | { ok: true; count: number } => {
     if (value === undefined || value === null) return { ok: true, count: 0 }
-    if (!Array.isArray(value)) return failure('references', [`${label} is not an array`])
+    if (!Array.isArray(value)) return archiveFailure('references', [`${label} is not an array`])
     for (const edge of value) {
       const rec = edge as Record<string, unknown> | null
       const source = rec?.source ?? rec?.sourceId
       const target = rec?.target ?? rec?.targetId
       if ((typeof source !== 'string' || !entityIds.has(source)) || (typeof target !== 'string' || !entityIds.has(target))) {
-        return failure('references', [`${label} edge references a missing entity`])
+        return archiveFailure('references', [`${label} edge references a missing entity`])
       }
     }
     return { ok: true, count: value.length }
@@ -337,7 +201,7 @@ const validatePayload = (
   const l = checkEdges(links, 'links')
   if (!l.ok) return l
   if (!Array.isArray(tags) || !Array.isArray(graphViews)) {
-    return failure('payload', ['canvas tags/graphViews are not arrays'])
+    return archiveFailure('payload', ['canvas tags/graphViews are not arrays'])
   }
   const typesCheck = checkCustomEntityTypes(canvasFile.customEntityTypes ?? [])
   if (!typesCheck.ok) return typesCheck
@@ -354,7 +218,7 @@ const validatePayload = (
     tags: tags.length,
   }
   if (JSON.stringify(counts) !== JSON.stringify(manifestCounts)) {
-    return failure('counts', ['manifest record counts do not match the payload'])
+    return archiveFailure('counts', ['manifest record counts do not match the payload'])
   }
   return { ok: true,
     entityCount: entities.length,
@@ -377,86 +241,71 @@ const validatePayload = (
  */
 export const verifyBackupArchive = async (raw: string, passphrase?: string): Promise<BackupVerifyResult> => {
   const envelopeValue = parseJson(raw)
-  if (envelopeValue === undefined) return failure('unreadable', ['backup file is not valid JSON'])
+  if (envelopeValue === undefined) return archiveFailure('unreadable', ['backup file is not valid JSON'])
   if (typeof envelopeValue !== 'object' || envelopeValue === null || Array.isArray(envelopeValue)) {
-    return failure('format', ['backup envelope is not an object'])
+    return archiveFailure('format', ['backup envelope is not an object'])
   }
   const envelope = envelopeValue as Record<string, unknown>
   if (envelope.format !== BACKUP_FORMAT) {
-    return failure('format', ['not a do-knowledge-studio backup archive'])
+    return archiveFailure('format', ['not a do-knowledge-studio backup archive'])
   }
   if (typeof envelope.formatVersion !== 'number' || !Number.isInteger(envelope.formatVersion) || envelope.formatVersion <= 0) {
-    return failure('format', ['backup format version is invalid'])
+    return archiveFailure('format', ['backup format version is invalid'])
   }
   if (envelope.formatVersion > BACKUP_FORMAT_VERSION) {
-    return failure('format-version', [
+    return archiveFailure('format-version', [
       `unsupported backup format version ${envelope.formatVersion}; this build supports ${BACKUP_FORMAT_VERSION}`,
     ])
   }
 
-  const headerCheck = validateEncryptionHeader(envelope.encryption)
+  const headerCheck = verifyEncryptionHeaderShape(envelope.encryption)
   if (!headerCheck.ok) return headerCheck
-  const encrypted = envelope.encryption !== null
 
   let manifest: Record<string, unknown>
-  // Payload files are keyed lookups from untrusted manifest paths; a Map keeps
-  // lookups own-property-only (no prototype-chain reads like `__proto__`).
-  let files: Map<string, string>
-  if (encrypted) {
+  let files: Record<string, string>
+  if (headerCheck.encrypted) {
     if (typeof envelope.ciphertext !== 'string' || envelope.ciphertext === '') {
-      return failure('format', ['encrypted backup is missing its ciphertext'])
+      return archiveFailure('format', ['encrypted backup is missing its ciphertext'])
     }
     if (!passphrase) {
-      return failure('passphrase-required', ['this backup is encrypted; pass a passphrase to verify it'])
+      return archiveFailure('passphrase-required', ['this backup is encrypted; pass a passphrase to verify it'])
     }
-    let ciphertext: Uint8Array<ArrayBuffer>
-    try {
-      ciphertext = fromBase64(envelope.ciphertext)
-    } catch {
-      return failure('unreadable', ['backup ciphertext is not valid base64'])
-    }
-    if ((await sha256Hex(ciphertext)) !== String(headerCheck.header.ciphertextSha256)) {
-      return failure('checksum', ['backup ciphertext checksum mismatch'])
-    }
-    let plaintext: string
-    try {
-      plaintext = await decryptArchivePayload(ciphertext, headerCheck.header, passphrase)
-    } catch {
-      return failure('decrypt-failed', [
-        'backup could not be decrypted; the passphrase is wrong or the archive was tampered with',
-      ])
-    }
-    const inner = parseJson(plaintext) as { manifest?: unknown; files?: unknown } | undefined
-    if (inner == null || inner.manifest === undefined || inner.files === undefined) {
-      return failure('format', ['decrypted backup payload is malformed'])
-    }
-    if (typeof inner.files !== 'object' || inner.files === null || Array.isArray(inner.files)) {
-      return failure('payload', ['decrypted payload files are malformed'])
-    }
-    const innerManifest = validateManifest(inner.manifest)
-    if (!innerManifest.ok) return innerManifest
-    manifest = innerManifest.manifest
-    files = new Map(Object.entries(inner.files as Record<string, string>))
-  } else {
-    if (envelope.manifest === undefined || envelope.files === undefined) {
-      return failure('format', ['unencrypted backup is missing its manifest or files'])
-    }
-    if (typeof envelope.files !== 'object' || envelope.files === null || Array.isArray(envelope.files)) {
-      return failure('payload', ['payload files are malformed'])
-    }
-    const manifestCheck = validateManifest(envelope.manifest)
+    const verified = await decodeAndVerifyCiphertext(envelope.ciphertext, headerCheck.header.ciphertextSha256)
+    if (!verified.ok) return verified
+    const inner = await decryptArchiveInner(verified.ciphertext, headerCheck.header, passphrase)
+    if (!inner.ok) return inner
+    const manifestCheck = verifyManifestShape(inner.manifest)
     if (!manifestCheck.ok) return manifestCheck
     manifest = manifestCheck.manifest
-    files = new Map(Object.entries(envelope.files as Record<string, string>))
+    files = inner.files
+  } else {
+    if (envelope.manifest === undefined || envelope.files === undefined) {
+      return archiveFailure('format', ['unencrypted backup is missing its manifest or files'])
+    }
+    if (typeof envelope.files !== 'object' || envelope.files === null || Array.isArray(envelope.files)) {
+      return archiveFailure('payload', ['payload files are malformed'])
+    }
+    const manifestCheck = verifyManifestShape(envelope.manifest)
+    if (!manifestCheck.ok) return manifestCheck
+    manifest = manifestCheck.manifest
+    // Object.entries yields own enumerable keys only, so a crafted
+    // `__proto__` member cannot enter the file map.
+    files = {}
+    for (const [path, content] of Object.entries(envelope.files as Record<string, string>)) {
+      files[path] = content
+    }
   }
 
   if (Number(manifest.schemaVersion) > Number.MAX_SAFE_INTEGER || Number(manifest.schemaVersion) < MIN_SUPPORTED_SCHEMA_VERSION) {
-    return failure('schema-version', [
+    return archiveFailure('schema-version', [
       `backup schema version ${String(manifest.schemaVersion)} is not supported by this build`,
     ])
   }
 
-  const hashes = await verifyFileHashes(manifest, files)
+  const inventory = verifyPayloadInventory(files, REQUIRED_BACKUP_FILE_PATHS, OPTIONAL_BACKUP_FILE_PATHS)
+  if (!inventory.ok) return inventory
+  const manifestEntries = manifest.files as ReadonlyArray<{ path: unknown; bytes: unknown; sha256: unknown }>
+  const hashes = await verifyArchiveDigests(manifestEntries, files)
   if (!hashes.ok) return hashes
   const payload = validatePayload(files, manifest)
   if (!payload.ok) return payload
@@ -467,7 +316,7 @@ export const verifyBackupArchive = async (raw: string, passphrase?: string): Pro
     schemaVersion: Number(manifest.schemaVersion),
     appVersion: String(manifest.appVersion),
     exportedAt: String(manifest.exportedAt),
-    encrypted,
+    encrypted: headerCheck.encrypted,
     entityCount: payload.entityCount,
     claimCount: payload.claimCount,
     graphEdgeCount: payload.graphEdgeCount,

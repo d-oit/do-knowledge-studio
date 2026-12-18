@@ -1,7 +1,12 @@
 /**
  * Backup archive constants, types, and structural schemas (Issue #1040).
+ *
+ * The format, KDF, and payload-path constants are the canonical ones from
+ * `dks-core` (Issue #1394): one source of truth for the AAD binding and the
+ * path checks, so a studio-side bump can no longer drift from the readers.
  */
 import { z } from 'zod'
+import { BACKUP_FORMAT } from 'dks-core'
 import type { Entity, Claim } from '@/lib/studio/types'
 import type { CustomTypeDef } from '@/lib/studio/custom-types'
 import type { SavedGraphView } from '@/lib/studio/graph-views'
@@ -13,42 +18,22 @@ import type {
   ValidatedTag,
 } from '@/lib/studio/schema'
 
-/** Marker stored in every backup archive. */
-export const BACKUP_FORMAT = 'do-knowledge-studio-backup' as const
-/** Current archive format version. */
-export const BACKUP_FORMAT_VERSION = 1
-/** Oldest payload schema this build can restore without guessing. */
-export const MIN_SUPPORTED_SCHEMA_VERSION = 1
-/** PBKDF2-HMAC-SHA256 iterations for passphrase encryption. */
-export const BACKUP_KDF_ITERATIONS = 310_000
+export {
+  BACKUP_FILE_PATHS,
+  BACKUP_FORMAT,
+  BACKUP_FORMAT_VERSION,
+  BACKUP_KDF_ITERATIONS,
+  MIN_SUPPORTED_SCHEMA_VERSION,
+  OPTIONAL_BACKUP_FILE_PATHS,
+  REQUIRED_BACKUP_FILE_PATHS,
+} from 'dks-core'
+
 /** PBKDF2 salt length in bytes. */
 export const KDF_SALT_BYTES = 16
 /** AES-GCM IV length in bytes. */
 export const AES_IV_BYTES = 12
 /** AES-GCM tag length in bits. */
 export const AES_TAG_BITS = 128
-
-/** Payload file paths inside the archive. */
-export const BACKUP_FILE_PATHS = {
-  entities: 'data/entities.json',
-  claims: 'data/claims.json',
-  canvas: 'data/canvas.json',
-  /** Saved collections (ADR 060); archives written before them omit the file. */
-  searches: 'data/searches.json',
-} as const
-
-/** Payload paths every verifiable archive must carry (the pre-ADR-060 set). */
-export const REQUIRED_BACKUP_FILE_PATHS: readonly string[] = [
-  BACKUP_FILE_PATHS.entities,
-  BACKUP_FILE_PATHS.claims,
-  BACKUP_FILE_PATHS.canvas,
-]
-
-/**
- * Payload paths an archive may omit. Absent optional files restore as an
- * empty list, so archives written before ADR 060 still verify and restore.
- */
-export const OPTIONAL_BACKUP_FILE_PATHS: readonly string[] = [BACKUP_FILE_PATHS.searches]
 
 export interface BackupEncryptionHeader {
   algorithm: 'AES-256-GCM'
