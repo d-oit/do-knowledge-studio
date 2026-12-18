@@ -90,15 +90,17 @@ export const parseArchiveJson = (text: string): unknown => {
 }
 
 /**
- * Structural checks on the encryption header when present. `null` (or an
- * absent field) means the archive is not encrypted. Constraints match the
- * studio's `EncryptionHeaderSchema` exactly: pinned algorithm and KDF, a
- * bounded iteration count, non-empty salt/iv, and a hex-64 ciphertext hash.
+ * Structural checks on the encryption header. `null` means the archive is
+ * not encrypted; an absent field is invalid (the studio's envelope schema
+ * requires the field). Constraints match the studio's
+ * `EncryptionHeaderSchema` exactly: pinned algorithm and KDF, a bounded
+ * iteration count, non-empty salt/iv, and a hex-64 ciphertext hash.
  */
 export const verifyEncryptionHeaderShape = (
   value: unknown,
 ): { ok: true; encrypted: boolean; header: VerifiedEncryptionHeader } | BackupFailure => {
-  if (value === null || value === undefined) return { ok: true, encrypted: false, header: {} as VerifiedEncryptionHeader }
+  if (value === undefined) return archiveFailure('format', ['backup encryption header is missing'])
+  if (value === null) return { ok: true, encrypted: false, header: {} as VerifiedEncryptionHeader }
   if (typeof value !== 'object' || Array.isArray(value)) {
     return archiveFailure('format', ['backup encryption header is invalid'])
   }

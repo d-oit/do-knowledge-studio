@@ -16,10 +16,11 @@ lockstep with the studio's `archive-format.ts`").
   mirrored in the studio's `EncryptionHeaderSchema`), base64 + ciphertext
   digest verification before any key derivation, the PBKDF2/AES-256-GCM
   decrypt + inner manifest/files shape flow, manifest structural shape, path
-  inventory (required/optional/unknown), and per-file digests. Every
-  untrusted-path read goes through `readOwnRecord`, so a manifest entry named
-  `toString` or `constructor` can never reach the prototype chain (the
-  studio reader previously indexed `files[entry.path]` directly).
+  inventory (required/optional/unknown), and per-file digests. Payload files
+  live in a `Map` (commit 3f544c6), so own-property-safe lookups keep a
+  manifest entry named `toString`, `constructor`, or `__proto__` from
+  reaching the prototype chain (the studio reader previously indexed
+  `files[entry.path]` directly).
 - **dks-core `backup.ts`** (480 → ~330 lines) consumes the shared checks and
   re-exports the moved constants/types — the package's public surface is
   unchanged; it also re-exports `REQUIRED`/`OPTIONAL_BACKUP_FILE_PATHS` from
@@ -40,17 +41,22 @@ lockstep with the studio's `archive-format.ts`").
 ## Verification (LESSON-041 fail-first)
 
 - New `src/lib/backup/archive-parity.test.ts`: both readers run against the
-  same fixtures — plain / encrypted × with / without saved collections (21
+  same fixtures — plain / encrypted × with / without saved collections (25
   tests) — accepting all four and rejecting, with **identical codes on both
-  readers**: KDF iterations below the floor, unsupported algorithm, non-hex
-  ciphertext digest, ciphertext-digest mismatch, wrong passphrase, tampered
-  payload file, missing required path, unknown path. Payload-level tampering
+  readers**: missing `encryption` field, KDF iterations below the floor,
+  unsupported algorithm, non-hex ciphertext digest, ciphertext-digest
+  mismatch, wrong passphrase, tampered payload file, missing required path,
+  unknown path. Payload-level tampering
   is proven on plain archives (an encrypted envelope carries its files inside
   the ciphertext, so envelope-level edits there are no-ops by construction).
 - Fail-first 1: the old prototype-indexing digest read re-injected into the
   studio reader → `treats a prototype-named manifest path as a missing file`
   failed ("payload checksum mismatch: toString" instead of "missing payload
   file: toString"); restored → green.
+- Fail-first 3 (PR #1409 review): `verifyEncryptionHeaderShape` treating
+  `undefined` as unencrypted → the four "rejects an envelope missing the
+  encryption field" parity tests failed (core returned `ok: true` on plain,
+  `payload` on encrypted; studio returned `format`); restored → green.
 - Fail-first 2: core's iteration floor relaxed to 1_000 → the two
   "rejects KDF iterations below the floor" parity tests failed (readers
   disagreed: `format` vs `decrypt-failed`); restored → green.
@@ -67,4 +73,4 @@ lockstep with the studio's `archive-format.ts`").
 
 | Wave | Goal | Status | Outcome |
 | --- | --- | --- | --- |
-| 1 | Shared check module + both readers delegating, parity-proven | Done | 21 parity + 20 studio + 125 core + 200 CLI + 22 MCP tests green; two fail-first proofs recorded |
+| 1 | Shared check module + both readers delegating, parity-proven | Done | 25 parity + 20 studio + 125 core + 200 CLI + 22 MCP tests green; three fail-first proofs recorded |

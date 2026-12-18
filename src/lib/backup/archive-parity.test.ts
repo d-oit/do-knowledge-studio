@@ -92,6 +92,13 @@ const digestOtherText = await sha256Text('not the ciphertext')
 
 const mutations: Mutation[] = [
   {
+    name: 'rejects an envelope missing the encryption field',
+    apply: (envelope) => {
+      delete envelope.encryption
+    },
+    expectedCode: 'format',
+  },
+  {
     name: 'rejects KDF iterations below the floor',
     apply: (envelope) => {
       ;(envelope.encryption as Record<string, unknown>).iterations = 99_999
