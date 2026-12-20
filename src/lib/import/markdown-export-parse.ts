@@ -195,9 +195,13 @@ const parseSection = (section: string, warnings: string[], formatVersion: number
       descriptionParts.push(line.slice(2))
     } else if (line.startsWith(MARKDOWN_SOURCE_FIELD)) {
       // The URL is page data from an untrusted file: re-sanitize on import
-      // rather than trusting that the exporter vetted it.
+      // rather than trusting that the exporter vetted it. Only an absolute
+      // URL is kept: sanitizeUrl also allows relative paths, but the
+      // persisted EntitySchema requires a URL, and a stored invalid value
+      // would make the next hydration refuse the whole library.
       const raw = line.slice(MARKDOWN_SOURCE_FIELD.length).trim()
-      sourceUrl = raw === '' ? '' : sanitizeUrl(raw)
+      const safe = raw === '' ? '' : sanitizeUrl(raw)
+      sourceUrl = safe !== '' && URL.canParse(safe) ? safe : ''
     } else if (line === '' || line === MARKDOWN_NO_BODY_PLACEHOLDER) {
       // Export padding and placeholders carry no content.
     } else if (isMetadataLine(line)) {

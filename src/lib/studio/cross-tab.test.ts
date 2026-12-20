@@ -14,6 +14,7 @@ import { STUDIO_STORAGE_KEY } from './hydration'
 import { AT_REST_MIGRATION_KEY } from './at-rest-session'
 import type { Entity, Claim } from './types'
 import { buildSavedGraphView } from './graph-views'
+import { getEntityTypeDefs } from './entity-types'
 
 const ENTITY_A: Entity = {
   id: 'ent-a',
@@ -345,6 +346,24 @@ describe('cross-tab store coordination', () => {
     expect(applied).toBe(true)
     expect(useStudioStore.getState().savedSearches).toEqual([remoteSearch])
     expect(useStudioStore.getState().graphViews).toHaveLength(1)
+  })
+
+  it('registers custom types received from another tab (plan 264 review)', () => {
+    // The store is not the only consumer of the list: badges, the picker and
+    // filter options read the runtime registry, which must follow a remote
+    // update or this tab offers a deleted type (or misses a new one) until
+    // reload.
+    const remoteType = { id: 'source', label: 'Source', tone: 'sky' as const, fields: [] }
+
+    const applied = applyRemoteEnvelope({ entities: [], claims: [], customEntityTypes: [remoteType] }, 'tab-a-origin')
+
+    expect(applied).toBe(true)
+    expect(useStudioStore.getState().customEntityTypes).toEqual([remoteType])
+    expect(getEntityTypeDefs().map((def) => def.id)).toContain('source')
+
+    // A later remote deletion deregisters it again.
+    applyRemoteEnvelope({ entities: [], claims: [], customEntityTypes: [] }, 'tab-a-origin')
+    expect(getEntityTypeDefs().map((def) => def.id)).not.toContain('source')
   })
 
   it('keeps tab-local view state when lists arrive with a corpus update', () => {

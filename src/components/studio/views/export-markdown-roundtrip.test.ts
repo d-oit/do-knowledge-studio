@@ -128,6 +128,23 @@ describe('Markdown export round-trip', () => {
     expect(result.entities[0]?.type).toBe('a&b<c>"d\'e')
   })
 
+  it('drops a relative source URL that the persisted schema would reject (plan 264 review)', () => {
+    // sanitizeUrl allows root-relative paths, but EntitySchema requires an
+    // absolute URL: keeping one would make the next hydration refuse the
+    // whole library.
+    const result = reimport([{ ...seedEntities()[0], name: 'Relative', sourceUrl: 'https://ok.example/x' }])
+    expect(result.entities[0]?.sourceUrl).toBe('https://ok.example/x')
+
+    const exported = buildMarkdownExport(
+      [{ ...seedEntities()[0], name: 'Rel', sourceUrl: 'https://ok.example/y' }],
+      [],
+    ).replace('**Source:** https://ok.example/y', '**Source:** /dashboard')
+    const parsed = parseMarkdownExport(exported)
+    expect(parsed.success).toBe(true)
+    if (!parsed.success) return
+    expect(parsed.entities[0]?.sourceUrl).toBeUndefined()
+  })
+
   it('preserves the source URL across the round-trip', () => {
     const result = reimport([
       { ...seedEntities()[0], name: 'Sourced', sourceUrl: 'https://example.com/boreal?q=1&r=2' },
