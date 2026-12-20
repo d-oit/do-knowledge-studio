@@ -147,7 +147,10 @@ const loadTransformersRuntime = (
       pipelineCache.delete(key)
       if (error instanceof DOMException && error.name === ABORT_ERROR_NAME) throw error
       const reason = error instanceof Error ? error.message : String(error)
-      throw new AppError(ErrorCode.AI_PROVIDER_ERROR, translate('ai.local.error.loadFailed', model, reason))
+      throw new AppError(ErrorCode.AI_PROVIDER_ERROR, translate('ai.local.error.loadFailed', model, reason), {
+        cause: error,
+        safeMessage: true,
+      })
     })
   pipelineCache.set(key, pending)
   return pending
@@ -229,7 +232,7 @@ const runGeneration = async (
     const full = extractGeneratedContent(output)
     if (streamed) return streamed
     if (full) return full
-    throw new AppError(ErrorCode.AI_PROVIDER_ERROR, translate('ai.local.error.empty'))
+    throw new AppError(ErrorCode.AI_PROVIDER_ERROR, translate('ai.local.error.empty'), { safeMessage: true })
   } finally {
     signal?.removeEventListener('abort', onAbort)
   }
@@ -253,7 +256,11 @@ class LocalAdapter implements ProviderAdapter {
   async send(request: ChatRequest): Promise<ChatResult> {
     const { model, dtype, device } = resolveLocalTarget(request)
     // Observe cancellation before and during the lazy runtime load so an
-    // aborted request never starts (or waits out) a model download.
+    // aborted request never starts (or waits out) a model download. The
+    // pre-check is not redundant with the race: the load call is evaluated
+    // before the race sees the signal, so without it a pre-aborted request
+    // would still kick off the import and pipeline on a cold cache.
+    throwIfAborted(request.signal)
     const runtime = await raceWithAbort(
       loadTransformersRuntime(model, device, dtype),
       request.signal,
@@ -271,6 +278,7 @@ class LocalAdapter implements ProviderAdapter {
     onChunk: (chunk: string) => void,
   ): Promise<ChatResult> {
     const { model, dtype, device } = resolveLocalTarget(request)
+    throwIfAborted(request.signal)
     const runtime = await raceWithAbort(
       loadTransformersRuntime(model, device, dtype),
       request.signal,

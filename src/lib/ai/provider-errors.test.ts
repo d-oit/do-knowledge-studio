@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import {
   fetchProviderWithRetry,
+  parseProviderResponse,
   parseRetryAfter,
   computeRetryDelayMs,
   isRetryableStatus,
@@ -8,6 +9,7 @@ import {
   PROVIDER_RETRY_AFTER_MAX_MS,
 } from './provider-errors'
 import { ErrorCode } from '@/lib/errors'
+import { abortError } from '@/lib/abort'
 
 /** Minimal Response stand-in for a provider failure. */
 const makeErrorResponse = (status: number, headers?: Record<string, string>): Response => {
@@ -52,6 +54,48 @@ describe('provider-errors helpers', () => {
     vi.spyOn(Math, 'random').mockReturnValue(0)
     expect(computeRetryDelayMs(0)).toBeGreaterThan(0)
     expect(computeRetryDelayMs(0)).toBeLessThanOrEqual(computeRetryDelayMs(1))
+  })
+})
+
+describe('parseProviderResponse', () => {
+  /** Minimal schema validating `{ content: string }`. */
+  const schema = {
+    safeParse: (body: unknown) => {
+      if (typeof body === 'object' && body !== null && 'content' in body && typeof body.content === 'string') {
+        return { success: true as const, data: { content: body.content } }
+      }
+      return { success: false as const, error: new Error('shape mismatch') }
+    },
+  }
+
+  it('keeps the AbortError identity when the body read is aborted (plan 264 #9)', async () => {
+    const response = {
+      json: () => Promise.reject(abortError('generation stopped')),
+    } as unknown as Response
+
+    await expect(parseProviderResponse('TestProvider', schema, response)).rejects.toMatchObject({
+      name: 'AbortError',
+    })
+  })
+
+  it('still wraps a non-JSON 200 body as a provider error', async () => {
+    const response = {
+      json: () => Promise.reject(new SyntaxError('Unexpected token < in JSON')),
+    } as unknown as Response
+
+    await expect(parseProviderResponse('TestProvider', schema, response)).rejects.toMatchObject({
+      code: ErrorCode.AI_PROVIDER_ERROR,
+      message: expect.stringContaining('malformed response body'),
+    })
+  })
+
+  it('wraps a schema mismatch as a provider error', async () => {
+    const response = { json: () => Promise.resolve({ content: 42 }) } as unknown as Response
+
+    await expect(parseProviderResponse('TestProvider', schema, response)).rejects.toMatchObject({
+      code: ErrorCode.AI_PROVIDER_ERROR,
+      message: expect.stringContaining('unexpected response shape'),
+    })
   })
 })
 

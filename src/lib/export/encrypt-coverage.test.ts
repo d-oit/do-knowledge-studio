@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { encryptData, decryptData, buildEncryptedReaderHtml } from './encrypt'
+import { encryptData, decryptData, buildEncryptedReaderHtml, PBKDF2_ITERATIONS } from './encrypt'
 
 describe('Encrypt module coverage', () => {
   it('encrypts and decrypts data round-trip', async () => {
@@ -36,6 +36,14 @@ describe('Encrypt module coverage', () => {
     expect(html).toContain('<!doctype html>')
     expect(html).toContain('Encrypted reader')
     expect(html).toContain('AES-256-GCM')
+  })
+
+  it('states the real PBKDF2 iteration count in the reader copy (plan 264 #27)', () => {
+    const html = buildEncryptedReaderHtml('{"v":1}')
+    // The visible copy must be derived from the constant, not a hand-typed
+    // "600k" that silently lies if the count changes.
+    expect(html).not.toContain('(600k iterations)')
+    expect(html).toContain(`${PBKDF2_ITERATIONS.toLocaleString('en-US')} iterations`)
   })
 
   it('buildEncryptedReaderHtml includes CSP header', () => {

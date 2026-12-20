@@ -1,12 +1,12 @@
 import { describe, it, expect } from 'vitest'
+import * as hydrationModule from './hydration'
 import {
   sanitizeHydration,
   migratePersistedState,
   partializePersistedState,
-  mergeHydratedState,
   hydrateWithOutcome,
-  HydrationRejectedError,
 } from './hydration'
+import { mergeHydratedState, HydrationRejectedError } from '@/test/hydration-helpers'
 import { createSavedSearch, EMPTY_SAVED_SEARCH_FILTER } from './saved-searches'
 import type { Entity, Claim } from './types'
 import type { ValidatedGraph, ValidatedLink, ValidatedMindMap } from './schema'
@@ -312,6 +312,17 @@ describe('saved collections in hydration (ADR 060)', () => {
       savedSearches: [saved],
     } as ReturnType<typeof createValidPersistedSlice>)
     expect(partial.savedSearches).toEqual([saved])
+  })
+})
+
+describe('production hydration surface', () => {
+  it('exposes the nonthrowing outcome contract, not the throwing wrapper (plan 264 #26)', () => {
+    // The store's persist `merge` cannot use a throwing wrapper: a throw skips
+    // the branch that sets `hasHydrated`. The throwing pair exists only for
+    // tests, so it must not ship in the production module.
+    expect('hydrateWithOutcome' in hydrationModule).toBe(true)
+    expect('mergeHydratedState' in hydrationModule).toBe(false)
+    expect('HydrationRejectedError' in hydrationModule).toBe(false)
   })
 })
 

@@ -1,7 +1,7 @@
 import { EXPORT_COLORS } from './export-theme'
 
-/** PBKDF2 iteration count for key derivation. */
-const PBKDF2_ITERATIONS = 600000
+/** PBKDF2 iteration count for key derivation; exported for the reader copy. */
+export const PBKDF2_ITERATIONS = 600000
 /** Salt length in bytes for PBKDF2. */
 const SALT_LENGTH = 16
 /** Initialization vector length in bytes for AES-GCM. */
@@ -163,7 +163,7 @@ export const buildEncryptedReaderHtml = (cipherPayload: string): string => {
   <button id="decrypt">Decrypt &amp; view</button>
   <p class="err" id="err"></p>
   <pre id="out"></pre>
-  <p class="info">Encrypted with AES-256-GCM + PBKDF2 (600k iterations).</p>
+  <p class="info">Encrypted with AES-256-GCM + PBKDF2 (${PBKDF2_ITERATIONS.toLocaleString('en-US')} iterations).</p>
   <script>
     var PAYLOAD = ${safeSerializedPayload};
     async function decrypt(password) {

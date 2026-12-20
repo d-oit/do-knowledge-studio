@@ -82,11 +82,14 @@ describe('Search Worker Handler', () => {
 
   it('handles SEARCH request and returns matching results', () => {
     const postReply = vi.fn()
+    // The corpus travels once (SET_CORPUS); the query is query-only.
+    handleWorkerMessage(
+      { id: 'corpus-0', type: 'SET_CORPUS', entities: testEntities, claims: testClaims },
+      postReply,
+    )
     const req: SearchWorkerRequest = {
       id: 'req-1',
       type: 'SEARCH',
-      entities: testEntities,
-      claims: testClaims,
       query: 'segmentation',
       limit: 5,
     }
@@ -102,6 +105,31 @@ describe('Search Worker Handler', () => {
         ]),
       }),
     )
+  })
+
+  it('applies a SET_CORPUS request and reuses it for later SEARCH requests', () => {
+    const corpus = { id: 'corpus-1', type: 'SET_CORPUS' as const, entities: testEntities, claims: testClaims }
+    const corpusReply = vi.fn()
+    handleWorkerMessage(corpus, corpusReply)
+    expect(corpusReply).toHaveBeenCalledWith({ id: 'corpus-1', type: 'CORPUS_SET' })
+
+    // A query-only SEARCH has no corpus of its own: it must search the one
+    // the worker was given, not an empty fallback.
+    const postReply = vi.fn()
+    handleWorkerMessage({ id: 'req-q', type: 'SEARCH', query: 'segmentation', limit: 5 }, postReply)
+    expect(postReply).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'req-q',
+        type: 'SUCCESS',
+        results: expect.arrayContaining([expect.objectContaining({ id: 'c1', type: 'claim' })]),
+      }),
+    )
+  })
+
+  it('searches an empty corpus before any SET_CORPUS arrives', () => {
+    const postReply = vi.fn()
+    handleWorkerMessage({ id: 'req-empty', type: 'SEARCH', query: 'anything' }, postReply)
+    expect(postReply).toHaveBeenCalledWith({ id: 'req-empty', type: 'SUCCESS', results: [] })
   })
 
   it('handles RESET request cleanly', () => {
@@ -172,6 +200,39 @@ describe('SearchWorkerClient', () => {
     expect(mockWorker.terminate).toHaveBeenCalled()
   })
 
+  it('posts the corpus once per changed input and sends query-only searches', async () => {
+    const posted: Array<{ id: string; type: string }> = []
+    const mockWorker = {
+      postMessage: vi.fn((req: { id: string; type: string }) => {
+        posted.push({ id: req.id, type: req.type })
+      }),
+      terminate: vi.fn(),
+    } as unknown as Worker
+
+    const client = new SearchWorkerClient(mockWorker)
+    // Aborted right after post so each query settles without a reply.
+    const controller = new AbortController()
+    const first = client.searchAsync(testEntities, testClaims, 'triz', 5, controller.signal)
+    controller.abort()
+    await expect(first).rejects.toMatchObject({ name: 'AbortError' })
+
+    const second = new AbortController()
+    const again = client.searchAsync(testEntities, testClaims, 'triz', 5, second.signal)
+    second.abort()
+    await expect(again).rejects.toMatchObject({ name: 'AbortError' })
+
+    // Same corpus references: one SET_CORPUS, two SEARCH requests.
+    expect(posted.map((m) => m.type)).toEqual(['SET_CORPUS', 'SEARCH', 'SEARCH'])
+
+    const third = new AbortController()
+    const replaced = client.searchAsync([...testEntities], testClaims, 'triz', 5, third.signal)
+    third.abort()
+    await expect(replaced).rejects.toMatchObject({ name: 'AbortError' })
+    // A changed corpus reference re-posts before the query.
+    expect(posted.map((m) => m.type)).toEqual(['SET_CORPUS', 'SEARCH', 'SEARCH', 'SET_CORPUS', 'SEARCH'])
+    client.terminate()
+  })
+
   it('rejects when given an already-aborted signal (no worker path)', async () => {
     const client = new SearchWorkerClient()
     const controller = new AbortController()
@@ -202,7 +263,10 @@ describe('SearchWorkerClient', () => {
     // Wait a tick to ensure the abort settled cleanly; postMessage should not
     // be requeued after the request was already removed.
     await Promise.resolve()
-    expect(mockWorker.postMessage).toHaveBeenCalledTimes(1)
+    // One SET_CORPUS seeding the corpus plus the single SEARCH: the aborted
+    // query is never requeued.
+    expect(mockWorker.postMessage).toHaveBeenCalledTimes(2)
+    expect(mockWorker.postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'SEARCH' }))
     client.terminate()
   })
 

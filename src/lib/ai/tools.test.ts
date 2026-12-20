@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest'
-import { STUDIO_AI_TOOLS, executeStudioTool, TOOL_SEARCH_LIMIT_MAX } from './tools'
+import {
+  STUDIO_AI_TOOLS,
+  executeStudioTool,
+  TOOL_SEARCH_LIMIT_DEFAULT,
+  TOOL_SEARCH_LIMIT_MAX,
+} from './tools'
 import { buildSystemPrompt, buildMessages } from './context'
 import type { Entity, Claim } from '@/lib/studio/types'
 
@@ -60,6 +65,16 @@ describe('AI Tools Module', () => {
     const data = res.data as { name: string }[]
     expect(data.length).toBeGreaterThan(0)
     expect(data[0].name).toContain('Altshuller')
+  })
+
+  it('advertises the real default and cap in the limit schema copy (plan 264 #12)', () => {
+    const searchTool = STUDIO_AI_TOOLS.find((tool) => tool.function.name === 'search_library')
+    const limit = searchTool?.function.parameters.properties.limit
+    expect(limit).toBeDefined()
+    // The copy is generated from the constants the executor enforces, so it
+    // cannot drift into advertising a stale default or an unbounded range.
+    expect(limit?.description).toContain(`default: ${TOOL_SEARCH_LIMIT_DEFAULT}`)
+    expect(limit?.description).toContain(`at most ${TOOL_SEARCH_LIMIT_MAX}`)
   })
 
   it('treats a NaN limit argument as the default, not zero results (plan 264 finding 12)', () => {

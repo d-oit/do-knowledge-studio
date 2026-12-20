@@ -157,6 +157,10 @@ export const parseProviderResponse = async <T>(
   try {
     body = await response.json()
   } catch (error) {
+    // A cancel during the body read is not malformed content: keep the
+    // AbortError identity so the harness stays silent on it (plan 264 #9),
+    // exactly as the fetch path does.
+    if (isAbortError(error)) throw error
     throw new AppError(ErrorCode.AI_PROVIDER_ERROR, `${label} returned a malformed response body`, {
       cause: error,
     })

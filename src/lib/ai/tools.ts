@@ -29,6 +29,15 @@ export interface AiToolDefinition {
   }
 }
 
+/** Default result cap for tool searches, enforced by `coerceSearchLimit`. */
+export const TOOL_SEARCH_LIMIT_DEFAULT = 5
+/** Hard clamp so a malformed model argument cannot request an unbounded result set. */
+export const TOOL_SEARCH_LIMIT_MAX = 50
+
+/** Advertised limit copy, generated so the schema cannot drift from the executor. */
+const SEARCH_LIMIT_DESCRIPTION =
+  `Maximum number of results to return (default: ${TOOL_SEARCH_LIMIT_DEFAULT}, at most ${TOOL_SEARCH_LIMIT_MAX}).`
+
 /** Standard tool set exposed to AI providers supporting function calling. */
 export const STUDIO_AI_TOOLS: AiToolDefinition[] = [
   {
@@ -45,7 +54,7 @@ export const STUDIO_AI_TOOLS: AiToolDefinition[] = [
           },
           limit: {
             type: 'number',
-            description: 'Maximum number of results to return (default: 5).',
+            description: SEARCH_LIMIT_DESCRIPTION,
           },
         },
         required: ['query'],
@@ -109,11 +118,6 @@ export const STUDIO_AI_TOOLS: AiToolDefinition[] = [
     },
   },
 ]
-
-/** Default result cap for tool searches; mirrors the schema's advertised default. */
-export const TOOL_SEARCH_LIMIT_DEFAULT = 5
-/** Hard clamp so a malformed model argument cannot request an unbounded result set. */
-export const TOOL_SEARCH_LIMIT_MAX = 50
 
 /** Coerces a model-supplied `limit` argument: finite numbers only, clamped. */
 const coerceSearchLimit = (raw: unknown): number => {

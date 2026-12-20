@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { setImmediate } from 'node:timers/promises'
 import {
   localAdapter,
   DEFAULT_LOCAL_MODELS,
@@ -87,6 +88,13 @@ const baseRequest = (overrides: Record<string, unknown> = {}) => ({
   messages: [{ role: 'user' as const, content: 'hello' }],
   ...overrides,
 })
+
+/** An already-fired abort signal. */
+const abortedSignal = (): AbortSignal => {
+  const controller = new AbortController()
+  controller.abort()
+  return controller.signal
+}
 
 const waitFor = async (predicate: () => boolean, attempts = 50): Promise<void> => {
   for (let i = 0; i < attempts; i += 1) {
@@ -197,6 +205,25 @@ describe('LocalAdapter send', () => {
     expect(pipelineMock).not.toHaveBeenCalled()
   })
 
+  // The test above checks only the synchronous state right after rejection.
+  // The lazy load is kicked off before the abort race is consulted, so on a
+  // cold cache the import and pipeline start a tick later anyway (plan 264
+  // #13). These wait for that tick.
+  it.each([
+    ['send', () => localAdapter.send(baseRequest({ signal: abortedSignal() }))],
+    ['sendStream', () => localAdapter.sendStream(baseRequest({ signal: abortedSignal() }), vi.fn())],
+  ])('%s never starts a cold runtime load for a pre-aborted request', async (_name, run) => {
+    resolveWith(makeGenerator())
+
+    await expect(run()).rejects.toMatchObject({ name: 'AbortError' })
+    // Let the dynamic import and the pipeline call it would make settle.
+    // `setImmediate` yields to the check phase without any wall-clock delay.
+    await setImmediate()
+    await setImmediate()
+
+    expect(pipelineMock).not.toHaveBeenCalled()
+  })
+
   it('interrupts generation and rejects with AbortError when aborted mid-stream', async () => {
     let release: () => void = () => undefined
     const gate = new Promise<void>((resolve) => { release = resolve })
@@ -228,6 +255,16 @@ describe('LocalAdapter send', () => {
     await expect(localAdapter.send(baseRequest())).rejects.toThrow(
       'The local model returned an empty response.',
     )
+  })
+
+  it('marks its localized errors as safe for the UI to display (plan 264 #10)', async () => {
+    resolveWith(makeGenerator({ reply: '' }))
+
+    // The harness prefers a marked message over generic copy; unmarked
+    // provider text is never shown, so the mark is the adapter's contract.
+    await expect(localAdapter.send(baseRequest())).rejects.toMatchObject({
+      messageIsUserFacing: true,
+    })
   })
 })
 

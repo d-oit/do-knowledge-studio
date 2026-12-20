@@ -65,6 +65,11 @@ export const SEARCH_WORKER_TIMEOUT_MS = 3000
 export class SearchWorkerClient {
   private worker: Worker | null = null
   private pendingRequests = new Map<string, PendingRequest>()
+  /**
+   * Corpus last posted to the worker, by reference. The worker keeps its own
+   * copy, so an unchanged corpus is never re-cloned per query (plan 264 #7).
+   */
+  private postedCorpus: { entities: Entity[]; claims: Claim[] } | null = null
 
   constructor(customWorker?: Worker) {
     if (customWorker) {
@@ -161,8 +166,6 @@ export class SearchWorkerClient {
     const request: SearchWorkerRequest = {
       id,
       type: 'SEARCH',
-      entities,
-      claims,
       query,
       limit,
     }
@@ -180,6 +183,7 @@ export class SearchWorkerClient {
         return
       }
       try {
+        this.postCorpusIfChanged(entities, claims)
         this.worker?.postMessage(request)
       } catch (err) {
         this.settle(id, err instanceof Error ? err : new Error('Failed to post message to worker'))
@@ -211,12 +215,28 @@ export class SearchWorkerClient {
     return vectorStoreSemanticSearch(entities, claims, query, limit, signal, filter)
   }
 
+  /** Sends the corpus to the worker only when its references changed. */
+  private postCorpusIfChanged(entities: Entity[], claims: Claim[]): void {
+    const posted = this.postedCorpus
+    if (posted?.entities === entities && posted.claims === claims) return
+    const message: SearchWorkerRequest = {
+      id: generateTransactionId(),
+      type: 'SET_CORPUS',
+      entities,
+      claims,
+    }
+    this.worker?.postMessage(message)
+    this.postedCorpus = { entities, claims }
+  }
+
   /** Terminate the underlying Web Worker and reject pending requests. */
   terminate(): void {
     if (this.worker) {
       this.worker.terminate()
       this.worker = null
     }
+    // A recreated worker starts with an empty corpus and must be re-seeded.
+    this.postedCorpus = null
     for (const id of Array.from(this.pendingRequests.keys())) {
       this.settle(id, new Error('Search worker was terminated'))
     }

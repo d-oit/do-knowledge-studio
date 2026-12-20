@@ -13,6 +13,7 @@ import {
   readCanonicalEnvelope,
   retryCanonicalPersist,
   resetCanonicalStorageForTests,
+  whenCanonicalWriteSettles,
 } from './canonical-storage'
 
 /** Minimal valid persisted envelope used by the migration tests. */
@@ -224,6 +225,123 @@ describe('canonical IndexedDB storage', () => {
     expect(await retryCanonicalPersist()).toEqual({ ok: true, verified: true, error: null })
     expect(await readCanonicalEnvelope()).toEqual(second)
     expect(getCanonicalStorageStatus().mode).toBe('indexeddb')
+  })
+
+  it('serializes overlapping writes FIFO and settles on the newest result', async () => {
+    const first = envelope()
+    const second = envelope({ entities: [] })
+
+    // Start both without awaiting the first: the second must queue behind it
+    // rather than interleave (plan 264 finding 18).
+    const firstRun = persistCanonicalEnvelope(first)
+    const secondRun = persistCanonicalEnvelope(second)
+    const [firstResult, secondResult] = await Promise.all([firstRun, secondRun])
+
+    expect(firstResult).toEqual({ ok: true, verified: true, error: null })
+    expect(secondResult).toEqual({ ok: true, verified: true, error: null })
+    // The tail settles with the newest write: read-back is the second envelope.
+    expect(await readCanonicalEnvelope()).toEqual(second)
+    expect(await whenCanonicalWriteSettles()).toEqual(secondResult)
+  })
+
+  /**
+   * Holds the next canonical write inside the at-rest write lock so a test can
+   * queue later writes behind a genuinely in-flight one.
+   */
+  const holdNextWriteLock = () => {
+    const started = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    const previous = Object.getOwnPropertyDescriptor(navigator, 'locks')
+    let holding = true
+    Object.defineProperty(navigator, 'locks', {
+      configurable: true,
+      value: {
+        request: (_name: string, _options: unknown, callback: () => Promise<unknown>) => {
+          if (!holding) return callback()
+          holding = false
+          started.resolve()
+          return release.promise.then(callback)
+        },
+      },
+    })
+    return {
+      started: started.promise,
+      release: () => { release.resolve() },
+      restore: () => {
+        release.resolve()
+        if (previous) Object.defineProperty(navigator, 'locks', previous)
+        else Reflect.deleteProperty(navigator, 'locks')
+      },
+    }
+  }
+
+  it('resolves a queued retry against the newest write, not the one it saw at click time', async () => {
+    const stale = envelope()
+    const newest = envelope({ entities: [] })
+    const hold = holdNextWriteLock()
+    try {
+      const staleRun = persistCanonicalEnvelope(stale)
+      await hold.started
+      // The retry banner is still up from an earlier failure. B is queued but
+      // has not started, so `latestEnvelope` is still A when Retry is clicked.
+      const newestRun = persistCanonicalEnvelope(newest)
+      const retryRun = retryCanonicalPersist()
+
+      hold.release()
+      const [staleResult, newestResult, retryResult] = await Promise.all([
+        staleRun,
+        newestRun,
+        retryRun,
+      ])
+      expect(staleResult.ok).toBe(true)
+      expect(newestResult.ok).toBe(true)
+      expect(retryResult.ok).toBe(true)
+
+      // B is the final record: the retry must not re-land the older A after it.
+      expect(await readCanonicalEnvelope()).toEqual(newest)
+    } finally {
+      hold.restore()
+    }
+  })
+
+  it('reports a queued failure to a waiter started before it, without a retry', async () => {
+    const stale = envelope()
+    const failing = envelope({ entities: [] })
+    const hold = holdNextWriteLock()
+    const originalPut = IDBObjectStore.prototype.put
+    const put = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
+      this: IDBObjectStore,
+      ...args: Parameters<IDBObjectStore['put']>
+    ) {
+      // Fail only the second envelope's record: the first write and the
+      // metadata puts that follow it keep their real behavior.
+      if (JSON.stringify(args[0]) === JSON.stringify(failing)) {
+        throw new Error('QuotaExceededError')
+      }
+      return originalPut.apply(this, args)
+    })
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    try {
+      const staleRun = persistCanonicalEnvelope(stale)
+      await hold.started
+      // The waiter observes the queue before B exists.
+      const waiter = whenCanonicalWriteSettles()
+      const failedRun = persistCanonicalEnvelope(failing)
+
+      hold.release()
+      await staleRun
+      const waiterResult = await waiter
+      const failedResult = await failedRun
+
+      expect(failedResult.ok).toBe(false)
+      expect(waiterResult).toEqual(failedResult)
+      // The failed write never landed: A remains the last good record.
+      expect(await readCanonicalEnvelope()).toEqual(stale)
+    } finally {
+      hold.restore()
+      put.mockRestore()
+      errorLog.mockRestore()
+    }
   })
 
   it('treats a missing legacy adapter as unavailable, not as a legacy fallback', async () => {

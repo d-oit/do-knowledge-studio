@@ -84,26 +84,13 @@ interface HistoryFields {
 }
 
 /** Any state shape the hydration functions can operate on. */
-type HydratableState = PersistedSlice & HistoryFields
+export type HydratableState = PersistedSlice & HistoryFields
 
 /** Verdict returned when inspecting an incoming persistence payload. */
 export interface SanitizeVerdict {
   ok: boolean
   data: Partial<PersistedSlice>
   reason?: string
-}
-
-/**
- * Raised when a persisted payload must not enter the store. Throwing aborts
- * the persist middleware's hydration chain *before* its post-migration
- * `setItem`, so rejected envelopes stay on disk untouched and recoverable
- * instead of being overwritten by seed state.
- */
-export class HydrationRejectedError extends Error {
-  constructor(reason: string) {
-    super(`Persisted state rejected: ${reason}`)
-    this.name = 'HydrationRejectedError'
-  }
 }
 
 /**
@@ -208,23 +195,6 @@ const normalizeCanvasNulls = (data: Partial<PersistedSlice>): Partial<PersistedS
   if (next.links === null) next.links = undefined
   if (next.tags === null) next.tags = undefined
   return next
-}
-
-/**
- * Throwing wrapper around {@link hydrateWithOutcome}, kept for callers that
- * expect an exception (and for the tests that pin the rejection contract).
- *
- * Do NOT wire this into the persist `merge` callback: a throw there lands in
- * zustand's terminal catch, which skips the branch that sets `hasHydrated` and
- * leaves the store un-hydrated for the life of the page. The store uses
- * `hydrateWithOutcome` plus `onRehydrateStorage` instead.
- */
-export const mergeHydratedState = <S extends HydratableState>(persisted: unknown, current: S): S => {
-  const outcome = hydrateWithOutcome(persisted, current)
-  if (!outcome.ok) {
-    throw new HydrationRejectedError(outcome.reason)
-  }
-  return outcome.state
 }
 
 /**
