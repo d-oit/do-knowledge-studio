@@ -57,6 +57,24 @@ vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
 }))
 
+const labelSentinels = vi.hoisted(() => ({ active: false }))
+vi.mock('@/lib/i18n/messages/mindmap', async (importOriginal) => {
+  // Sentinel overrides prove the view reads the catalog: an inline English
+  // literal would not satisfy these names (plan 264 #21). Only the one test
+  // that sets `active` sees them; every other test keeps real English.
+  const actual = await importOriginal<typeof import('@/lib/i18n/messages/mindmap')>()
+  const overrides: Record<string, string> = {
+    'mindmap.tree.ariaLabel': 'CATALOG TREE LABEL',
+    'mindmap.node.collapse': 'CATALOG COLLAPSE',
+    'mindmap.node.expand': 'CATALOG EXPAND',
+  }
+  return {
+    ...actual,
+    translate: (key: string, ...args: string[]) =>
+      (labelSentinels.active ? overrides[key] : undefined) ?? actual.translate(key as never, ...args),
+  }
+})
+
 const mockSelectEntity = vi.fn()
 const mockSetView = vi.fn()
 const mockCommitEntities = vi.fn()
@@ -121,6 +139,18 @@ describe('MindMapView', () => {
   it('renders mind map container', () => {
     render(<MindMapView />)
     expect(screen.getByRole('tree', { name: 'Knowledge mind map' })).toBeDefined()
+  })
+
+  it('takes the tree name and disclosure labels from the catalog (plan 264 #21)', () => {
+    labelSentinels.active = true
+    try {
+      render(<MindMapView />)
+      expect(screen.getByRole('tree', { name: 'CATALOG TREE LABEL' })).toBeDefined()
+      // The root is expanded, so its disclosure button shows the collapse label.
+      expect(screen.getAllByLabelText('CATALOG COLLAPSE').length).toBeGreaterThan(0)
+    } finally {
+      labelSentinels.active = false
+    }
   })
 
   it('renders toolbar with controls', () => {

@@ -67,6 +67,27 @@ vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
 }))
 
+const labelSentinels = vi.hoisted(() => ({ active: false }))
+vi.mock('@/lib/i18n/messages/graph', async (importOriginal) => {
+  // Sentinel overrides prove the canvas names come from the catalog rather
+  // than inline English (plan 264 #21). Only the one test that sets `active`
+  // sees them; every other test keeps real English.
+  const actual = await importOriginal<typeof import('@/lib/i18n/messages/graph')>()
+  const overrides: Record<string, string | ((...args: string[]) => string)> = {
+    'graph.canvas.ariaLabel': 'CATALOG CANVAS LABEL',
+    'graph.canvas.imageLabel': (...args: string[]) => `CATALOG GRAPH ${args.join('/')}`,
+  }
+  return {
+    ...actual,
+    translate: (key: string, ...args: string[]) => {
+      const override = labelSentinels.active ? overrides[key] : undefined
+      if (typeof override === 'function') return override(...args)
+      if (override !== undefined) return override
+      return actual.translate(key as never, ...args)
+    },
+  }
+})
+
 const mocks = vi.hoisted(() => ({
   selectEntity: vi.fn(),
   undo: vi.fn(),
@@ -152,6 +173,19 @@ describe('GraphView', () => {
     currentEntities = mockEntities
     currentSelectedEntityId = null
     currentClaims = []
+  })
+
+  it('takes the canvas accessible names from the catalog (plan 264 #21)', () => {
+    labelSentinels.active = true
+    try {
+      render(<GraphView />)
+      // The focusable canvas and the rendered image both name themselves from
+      // the message catalog, with live counts passed as arguments.
+      expect(screen.getByRole('application', { name: 'CATALOG CANVAS LABEL' })).toBeDefined()
+      expect(screen.getByRole('img', { name: /^CATALOG GRAPH \d+\/\d+$/ })).toBeDefined()
+    } finally {
+      labelSentinels.active = false
+    }
   })
 
   it('renders graph container with SVG', () => {

@@ -10,6 +10,12 @@ import { makeT } from '@/lib/i18n/t'
 const messages = {
   /** Accessible name of the mind map toolbar. */
   'mindmap.toolbar.ariaLabel': 'Mind map controls',
+  /** Accessible name of the mind map tree. */
+  'mindmap.tree.ariaLabel': 'Knowledge mind map',
+  /** Disclosure button label while a branch is open. */
+  'mindmap.node.collapse': 'Collapse',
+  /** Disclosure button label while a branch is closed. */
+  'mindmap.node.expand': 'Expand',
   /** Accessible label of the root-entity picker in the toolbar. */
   'mindmap.toolbar.rootLabel': 'Root entity',
   /** Visible label of the depth slider in the toolbar. */

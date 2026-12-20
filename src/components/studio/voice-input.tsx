@@ -1,6 +1,6 @@
 'use client'
 
-import { Mic, Loader2, Sparkles } from 'lucide-react'
+import { Mic, Sparkles } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useSpeechRecognition } from '@/lib/use-speech-recognition'
 import { useEffect, useState, useCallback } from 'react'
@@ -100,18 +100,14 @@ export const VoiceInput = ({
         className={cn(
           'flex min-h-touch min-w-touch items-center justify-center rounded-md transition-colors focus-ring',
           isListening
-            ? 'bg-red-500 text-white animate-pulse'
+            ? 'bg-destructive text-white animate-pulse'
             : 'text-ink-faint hover:bg-border hover:text-ink',
           disabled && 'opacity-40',
         )}
         aria-label={isListening ? translate('voice.stopRecording') : translate('voice.startInput')}
         aria-pressed={isListening}
       >
-        {isListening ? (
-          <Loader2 className="h-4 w-4 animate-spin" />
-        ) : (
-          <Mic className="h-4 w-4" />
-        )}
+        <Mic className="h-4 w-4" />
       </button>
       <InterimTranscript text={isListening ? interimTranscript : ''} />
       {!isListening && <IntentPreview intent={showIntentPreview ? lastIntent : null} />}

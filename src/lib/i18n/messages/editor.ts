@@ -16,8 +16,14 @@ const messages = {
   /** Live-region text while at-rest encryption excludes draft persistence. */
   'editor.status.sessionOnly':
     'Session only — drafts are not persisted while the workspace is encrypted',
+  /** Short chip label for the session-only state; the full sentence above
+   * stays in the live region (sr-only span) and the chip's title tooltip. */
+  'editor.status.sessionOnlyShort': 'Session only',
   /** Live-region text when a draft write failed (quota or validation). */
   'editor.status.draftError': 'Could not save draft',
+  /** Visual-only confirmation beat after a library commit; screen readers
+   * already hear the announcer, so this span is aria-hidden. */
+  'editor.status.savedToLibrary': 'Saved to library',
   /** Word count suffix. */
   'editor.status.words': 'words',
   /** Character count suffix. */
@@ -33,6 +39,10 @@ const messages = {
   'editor.action.commit': 'Commit changes',
   /** Save button for a new entity. */
   'editor.action.saveNew': 'Save to library',
+  /** Retry button shown next to a failed draft write. */
+  'editor.action.retry': 'Retry',
+  /** Accessible label of the retry action (visible label is just "Retry"). */
+  'editor.action.retryAria': 'Retry draft save',
 } as const
 
 /** Typed `translate` helper bound to the editor message scope. */

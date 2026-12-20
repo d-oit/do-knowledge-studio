@@ -2,12 +2,9 @@
 
 import { getHistoryAvailability } from '@/lib/studio/slices/history-slice'
 import { useStudioStore } from '@/lib/studio/store'
-import { getEntityTypeMeta } from '@/lib/studio/entity-types'
 import {
   BrainCircuit,
   Plus,
-  ChevronRight,
-  ChevronDown,
   Sliders,
 } from 'lucide-react'
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react'
@@ -16,7 +13,6 @@ import { Divider, ViewEmptyState, ViewHeader, VIEW_CONTAINER_CLASS } from '../ui
 import { todayStamp } from './export-types'
 import { exportElementAsPng } from './mindmap-export'
 import { useReducedMotion } from '@/lib/studio/use-reduced-motion'
-import { motion, AnimatePresence } from 'framer-motion'
 import { buildEntityIndex } from '@/lib/studio/graph-index'
 import { getMindMapDensity } from './mindmap-density'
 import { MindMapToolbarActions } from './mindmap-toolbar-actions'
@@ -25,20 +21,10 @@ import { translate as navT } from '@/lib/i18n/messages/nav'
 import { translate as announceT } from '@/lib/i18n/messages/announce'
 import { useAnnouncer } from '@/lib/a11y/announcer'
 import { logger } from '@/lib/logging/logger'
+import { MindMapNode, type TreeNode } from './mindmap-node'
 
 /** Subsystem tag for mind-map PNG export logs. */
 const log = logger.child({ area: 'export' })
-
-interface TreeNode {
-  entity: { id: string; name: string; type: string }
-  children: TreeNode[]
-  expanded: boolean
-}
-
-/** Returns inline CSS for indenting a mind map tree node by level. */
-const getNodeIndentStyle = (level: number, indentPx: number): React.CSSProperties => {
-  return { paddingLeft: `${level * indentPx}px` }
-}
 
 /** Interactive mind map view with expandable tree, keyboard navigation, and PNG export. */
 export const MindMapView = () => {
@@ -183,14 +169,72 @@ export const MindMapView = () => {
 
   const [expandedNodes, setExpandedNodes] = useState<Set<string>>(new Set())
 
-  const toggleNode = (id: string) => {
+  const toggleNode = useCallback((id: string) => {
     setExpandedNodes((prev) => {
       const next = new Set(prev)
       if (next.has(id)) next.delete(id)
       else next.add(id)
       return next
     })
-  }
+  }, [])
+
+  // Callbacks passed to the memoized rows are stable: an unstable identity
+  // would defeat the memo comparator on every render (plan 264 #23).
+  const handleFocusNode = useCallback((id: string) => { setFocusedNodeId(id) }, [])
+  const handleOpenNode = useCallback(
+    (id: string) => {
+      selectEntity(id)
+      setView('editor')
+    },
+    [selectEntity, setView],
+  )
+  const handleRowKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLElement>, node: TreeNode, isExpanded: boolean) => {
+      const hasChildren = node.children.length > 0
+      // Modified Enter belongs to the canvas-level shortcuts (Ctrl/Cmd+Enter
+      // adds a child): without this guard the treeitem navigated to the
+      // editor on the same keypress (plan 264, finding 6). The event still
+      // bubbles to the canvas handler. Shift is deliberately NOT swallowed:
+      // Shift+Arrow*/Home/End keep moving focus here, and the canvas contract
+      // never claims a Shift-modified key.
+      if (e.ctrlKey || e.metaKey || e.altKey) return
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault()
+        selectEntity(node.entity.id)
+        setView('editor')
+      }
+      if (e.key === 'ArrowRight' && hasChildren && !isExpanded) {
+        e.preventDefault()
+        toggleNode(node.entity.id)
+      }
+      if (e.key === 'ArrowLeft' && hasChildren && isExpanded) {
+        e.preventDefault()
+        toggleNode(node.entity.id)
+      }
+      const items = treeItemsRef.current
+      if (e.key === 'ArrowDown') {
+        e.preventDefault()
+        if (!items) return
+        const idx = Array.from(items).findIndex((el) => el.getAttribute('data-entity-id') === node.entity.id)
+        if (idx >= 0 && idx < items.length - 1) items[idx + 1]?.focus()
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault()
+        if (!items) return
+        const idx = Array.from(items).findIndex((el) => el.getAttribute('data-entity-id') === node.entity.id)
+        if (idx > 0) items[idx - 1]?.focus()
+      }
+      if (e.key === 'Home') {
+        e.preventDefault()
+        if (items && items.length > 0) items[0]?.focus()
+      }
+      if (e.key === 'End') {
+        e.preventDefault()
+        if (items && items.length > 0) items[items.length - 1]?.focus()
+      }
+    },
+    [selectEntity, setView, toggleNode],
+  )
 
   const syncTree = useCallback(() => {
     setExpandedNodes(new Set())
@@ -223,170 +267,6 @@ export const MindMapView = () => {
   const tabStopId =
     focusedNodeId && visibleIds.has(focusedNodeId) ? focusedNodeId : (tree?.entity.id ?? null)
 
-  const renderNode = (
-    node: TreeNode,
-    level: number = 0,
-    position = 1,
-    siblingCount = 1,
-  ): React.ReactNode => {
-    const meta = getEntityTypeMeta(node.entity.type)
-    const isExpanded = expandedNodes.has(node.entity.id) || level === 0
-    const hasChildren = node.children.length > 0
-
-    return (
-      <div key={node.entity.id} className="relative">
-        <motion.div
-          initial={reducedMotion ? false : { opacity: 0, x: -8 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={reducedMotion ? { duration: 0 } : { duration: 0.2, delay: level * 0.05 }}
-          className="flex items-center"
-          style={getNodeIndentStyle(level, density.indentPx)}
-        >
-          <div
-            role="treeitem"
-            data-entity-id={node.entity.id}
-            // APG: selection is distinct from focus. `tabIndex` is roving: the
-            // focused node while it is rendered, else the root, so the tree is
-            // always a single tab stop; `aria-selected` follows the STORE
-            // selection, which can also change from the right panel or search.
-            tabIndex={tabStopId === node.entity.id ? 0 : -1}
-            aria-selected={selectedEntityId === node.entity.id}
-            // Collapsed subtrees are not rendered, so treeitem containers alone
-            // cannot convey nesting reliably; without aria-level a screen reader
-            // announces each node at the same depth and the hierarchy is lost.
-            // P2-7.
-            aria-level={level + 1}
-            aria-posinset={position}
-            aria-setsize={siblingCount}
-            aria-expanded={hasChildren ? isExpanded : undefined}
-            onFocus={() => { setFocusedNodeId(node.entity.id) }}
-            onClick={() => {
-              selectEntity(node.entity.id)
-              setView('editor')
-            }}
-            onKeyDown={(e) => {
-              // Modified Enter belongs to the canvas-level shortcuts
-              // (Ctrl/Cmd+Enter adds a child): without this guard the treeitem
-              // navigated to the editor on the same keypress (plan 264,
-              // finding 6). The event still bubbles to the canvas handler.
-              // Shift is deliberately NOT swallowed: Shift+Arrow*/Home/End
-              // keep moving focus here, and the canvas contract never claims
-              // a Shift-modified key.
-              if (e.ctrlKey || e.metaKey || e.altKey) return
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault()
-                selectEntity(node.entity.id)
-                setView('editor')
-              }
-              if (e.key === 'ArrowRight' && hasChildren && !isExpanded) {
-                e.preventDefault()
-                toggleNode(node.entity.id)
-              }
-              if (e.key === 'ArrowLeft' && hasChildren && isExpanded) {
-                e.preventDefault()
-                toggleNode(node.entity.id)
-              }
-              if (e.key === 'ArrowDown') {
-                e.preventDefault()
-                const items = treeItemsRef.current
-                if (!items) return
-                const idx = Array.from(items).findIndex((el) => el.getAttribute('data-entity-id') === node.entity.id)
-                if (idx >= 0 && idx < items.length - 1) {
-                  items[idx + 1].focus()
-                }
-              }
-              if (e.key === 'ArrowUp') {
-                e.preventDefault()
-                const items = treeItemsRef.current
-                if (!items) return
-                const idx = Array.from(items).findIndex((el) => el.getAttribute('data-entity-id') === node.entity.id)
-                if (idx > 0) {
-                  items[idx - 1].focus()
-                }
-              }
-              if (e.key === 'Home') {
-                e.preventDefault()
-                const items = treeItemsRef.current
-                if (items && items.length > 0) items[0].focus()
-              }
-              if (e.key === 'End') {
-                e.preventDefault()
-                const items = treeItemsRef.current
-                if (items && items.length > 0) items[items.length - 1].focus()
-              }
-            }}
-            className={cn(
-              'group flex flex-1 cursor-pointer items-center gap-2 rounded-md border bg-card pr-3 transition-all hover:border-saffron/40 hover:shadow-sm',
-              density.nodePaddingY,
-              level === 0
-                ? cn('border-saffron/40', density.rootPaddingX)
-                : cn('border-border', density.nodePaddingX),
-            )}
-          >
-            {hasChildren ? (
-              <button
-                onClick={(e) => { e.stopPropagation(); toggleNode(node.entity.id) }}
-                className="mr-1 min-h-touch min-w-touch rounded p-0.5 text-ink-faint transition-colors hover:text-ink focus-ring"
-                aria-label={isExpanded ? 'Collapse' : 'Expand'}
-                tabIndex={-1}
-              >
-                {isExpanded ? (
-                  <ChevronDown className="h-3.5 w-3.5" />
-                ) : (
-                  <ChevronRight className="h-3.5 w-3.5" />
-                )}
-              </button>
-            ) : (
-              <span className="mr-1 inline-block min-h-touch min-w-touch" aria-hidden="true" />
-            )}
-
-            <span className={cn('h-2 w-2 rounded-full', meta.dot)} />
-            <span className={cn(
-              'truncate font-medium',
-              level === 0
-                ? cn('font-serif text-ink', density.rootLabelSize)
-                : cn('text-ink-soft', density.nestedLabelSize),
-            )}>{node.entity.name}</span>
-            <span
-              className={cn(
-                'rounded bg-muted px-1.5 py-0 text-badge uppercase tracking-wide text-ink-faint',
-                density.badgeScale,
-              )}
-            >
-              {meta.label}
-            </span>
-          </div>
-        </motion.div>
-
-        {/* Connector line */}
-        {level === 0 && hasChildren && isExpanded && (
-          <div className={cn('mt-1 w-px bg-border', density.connectorInset, density.connectorHeight)} />
-        )}
-
-        <AnimatePresence>
-          {isExpanded && hasChildren && (
-            <motion.div
-              initial={reducedMotion ? false : { opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto' }}
-              exit={reducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
-              transition={reducedMotion ? { duration: 0 } : { duration: 0.2 }}
-              // APG: a parent's children belong to an element with role=group.
-              // "Owned element" is defined as any DOM DESCENDANT, so this
-              // sibling placement is conformant; the wrapper div would have to
-              // become the treeitem's child to read as a literal nesting, and
-              // that would break the connector/sticky layout for no a11y gain.
-              role="group"
-              className={cn('border-l border-border', density.connectorInset, density.railPadding, density.siblingGap)}
-            >
-              {node.children.map((child, i) =>
-                renderNode(child, level + 1, i + 1, node.children.length),
-              )}
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
-    )
-  }
 
   return (
     <div className={cn('flex h-full flex-col', VIEW_CONTAINER_CLASS)}>
@@ -457,8 +337,22 @@ export const MindMapView = () => {
       {/* Canvas */}
       <div ref={canvasRef} tabIndex={-1} className="flex-1 canvas-grid overflow-auto p-6">
         {tree ? (
-          <div role="tree" aria-label="Knowledge mind map" className="mx-auto max-w-3xl">
-            {renderNode(tree)}
+          <div role="tree" aria-label={t('mindmap.tree.ariaLabel')} className="mx-auto max-w-3xl">
+            <MindMapNode
+              node={tree}
+              level={0}
+              position={1}
+              siblingCount={1}
+              density={density}
+              reducedMotion={reducedMotion}
+              expandedIds={expandedNodes}
+              selectedEntityId={selectedEntityId ?? null}
+              tabStopId={tabStopId}
+              onFocusNode={handleFocusNode}
+              onOpenNode={handleOpenNode}
+              onToggleNode={toggleNode}
+              onRowKeyDown={handleRowKeyDown}
+            />
           </div>
         ) : (
           <div className="flex h-full items-center justify-center">

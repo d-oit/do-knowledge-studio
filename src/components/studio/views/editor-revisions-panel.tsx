@@ -23,18 +23,21 @@ const REASON_LABEL = {
   restore: 'revisions.reason.restore',
 } as const
 
-/** One line of the body diff, styled by direction. */
+/** One line of the body diff, styled by direction. Token tints only: the
+ *  +/- markers carry the semantic in text, never color alone. */
 const RevisionDiffLine = ({ kind, text }: { kind: 'same' | 'added' | 'removed'; text: string }) => {
   const tone =
     kind === 'added'
-      ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200'
+      ? 'bg-sage/10 text-ink'
       : kind === 'removed'
-        ? 'bg-red-50 text-red-800 dark:bg-red-950/40 dark:text-red-200'
+        ? 'bg-destructive/10 text-ink'
         : 'text-ink-mute'
+  const markerTone =
+    kind === 'added' ? 'text-sage-deep' : kind === 'removed' ? 'text-destructive' : 'text-ink-faint'
   const marker = kind === 'added' ? '+' : kind === 'removed' ? '−' : ' '
   return (
     <div className={`whitespace-pre-wrap break-words px-2 py-0.5 ${tone}`}>
-      <span aria-hidden="true" className="mr-2 select-none font-mono text-ink-faint">
+      <span aria-hidden="true" className={`mr-2 select-none font-mono ${markerTone}`}>
         {marker}
       </span>
       {text}
@@ -94,7 +97,7 @@ export const EntityRevisionsPanel = ({
     <section className="mt-8 rounded-lg border border-border bg-surface p-4" aria-labelledby="revisions-heading">
       <div className="flex items-baseline justify-between gap-3">
         <h2 id="revisions-heading" className="flex items-center gap-2 font-serif text-heading-sm text-ink">
-          <History className="h-4 w-4 text-saffron" aria-hidden="true" />
+          <History className="h-4 w-4 text-ink-mute" aria-hidden="true" />
           {translate('revisions.title')}
         </h2>
         {status === 'ready' && (
@@ -112,7 +115,7 @@ export const EntityRevisionsPanel = ({
       )}
 
       {status === 'error' && (
-        <p role="alert" className="mt-3 flex items-center gap-1.5 text-label text-amber-700 dark:text-amber-300">
+        <p role="alert" className="mt-3 flex items-center gap-1.5 text-label text-warning">
           <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
           {translate('revisions.error')}
         </p>
@@ -172,9 +175,9 @@ export const EntityRevisionsPanel = ({
                         <div key={change.field}>
                           <dt className="inline font-medium text-ink-mute">{change.field}: </dt>
                           <dd className="inline text-ink">
-                            <span className="text-red-700 dark:text-red-300">{change.before || '—'}</span>
+                            <span className="text-destructive">{change.before || '—'}</span>
                             {' → '}
-                            <span className="text-emerald-700 dark:text-emerald-300">{change.after || '—'}</span>
+                            <span className="text-sage-deep">{change.after || '—'}</span>
                           </dd>
                         </div>
                       ))}

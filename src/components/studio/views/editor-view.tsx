@@ -94,7 +94,7 @@ export const EditorView = () => {
   // Caret position driving the mention trigger (updated on change/click/keys).
   const [caret, setCaret] = useState(0)
 
-  const { draftStatus, forgetDraft } = useEditorDraft({
+  const { draftStatus, forgetDraft, retryDraftFlush } = useEditorDraft({
     editing,
     name,
     content,
@@ -118,7 +118,7 @@ export const EditorView = () => {
   // A create adopts its committed id: the editor binds to the new entity
   // instead of navigating away, so a second save updates rather than
   // duplicates (#1335).
-  const { handleSave, renameOffer, confirmRenameOffer, declineRenameOffer } = useEditorCommit({
+  const { handleSave, commitCount, renameOffer, confirmRenameOffer, declineRenameOffer } = useEditorCommit({
     editing,
     entities,
     name,
@@ -323,7 +323,7 @@ export const EditorView = () => {
               onKeyDown={handleMentionKeyDown}
               onBlur={blurMention}
               placeholder="Start writing. Use markdown for headings, lists, and emphasis…"
-              className={`min-h-[420px] w-full resize-none bg-transparent font-serif text-base leading-[1.75] text-ink placeholder:text-ink-faint/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-saffron/40 focus-visible:ring-inset ${editMode === 'split' ? 'rounded-lg border border-border p-4' : ''}`}
+              className={`min-h-[420px] w-full resize-none bg-transparent font-serif text-base leading-[1.75] text-ink placeholder:text-ink-faint focus:outline-none focus-visible:ring-2 focus-visible:ring-saffron/40 focus-visible:ring-inset ${editMode === 'split' ? 'rounded-lg border border-border p-4' : ''}`}
               style={SERIF_FONT_STYLE}
               aria-label="Editor content"
               role="combobox"
@@ -384,7 +384,9 @@ export const EditorView = () => {
         editing={editing}
         onDiscard={() => { setShowDiscardConfirm(true) }}
         onSave={handleSave}
+        onRetry={retryDraftFlush}
         nameValid={name.trim().length > 0}
+        saveSignal={commitCount}
       />
 
       <ConfirmDialog

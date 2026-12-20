@@ -1,3 +1,4 @@
+import { isAbortError, raceWithAbort, throwIfAborted } from '@/lib/abort'
 import type { ChatRequest, ChatResult, ProviderAdapter, ProviderId } from './types'
 import { toProviderMessages } from './provider-messages'
 import { translate } from '@/lib/i18n/messages/ai'
@@ -38,9 +39,6 @@ const LOCAL_FALLBACK_DTYPE = 'q8' as const
 
 /** Cap on generated tokens per reply — keeps browser inference bounded. */
 const LOCAL_MAX_NEW_TOKENS = 256
-
-/** DOMException name used for signal-driven cancellation. */
-const ABORT_ERROR_NAME = 'AbortError'
 
 /** A selectable in-browser model with a human-readable name. */
 export interface LocalModelOption {
@@ -145,7 +143,7 @@ const loadTransformersRuntime = (
     .catch((error: unknown) => {
       // Drop the failed entry so a later send retries the load.
       pipelineCache.delete(key)
-      if (error instanceof DOMException && error.name === ABORT_ERROR_NAME) throw error
+      if (isAbortError(error)) throw error
       const reason = error instanceof Error ? error.message : String(error)
       throw new AppError(ErrorCode.AI_PROVIDER_ERROR, translate('ai.local.error.loadFailed', model, reason), {
         cause: error,
@@ -156,33 +154,9 @@ const loadTransformersRuntime = (
   return pending
 }
 
-const throwIfAborted = (signal?: AbortSignal): void => {
-  if (signal?.aborted) {
-    throw new DOMException('The operation was aborted.', ABORT_ERROR_NAME)
-  }
-}
-
-/**
- * Resolves with the awaitable's result unless `signal` fires first, in which
- * case it rejects with AbortError and cleans up its listener. Used to keep a
- * long model download/load responsive to cancellation: the request settles
- * immediately on abort while the load continues warming the pipeline cache.
- */
-const raceWithAbort = async <T>(awaitable: Promise<T>, signal?: AbortSignal): Promise<T> => {
-  throwIfAborted(signal)
-  if (!signal) return awaitable
-  const { promise, resolve, reject } = Promise.withResolvers<T>()
-  const onAbort = (): void => {
-    reject(new DOMException('The operation was aborted.', ABORT_ERROR_NAME))
-  }
-  signal.addEventListener('abort', onAbort, { once: true })
-  awaitable.then(resolve, reject)
-  try {
-    return await promise
-  } finally {
-    signal.removeEventListener('abort', onAbort)
-  }
-}
+// The shared `raceWithAbort`/`throwIfAborted` keep a long model download/load
+// responsive to cancellation: the request settles immediately on abort while
+// the load continues warming the pipeline cache.
 
 /** Extracts the assistant reply from a chat-mode generation output. */
 const extractGeneratedContent = (output: TextGenerationChatOutput): string => {

@@ -11,18 +11,19 @@ import { translate as announceT } from '@/lib/i18n/messages/announce'
 import { useAnnouncer } from '@/lib/a11y/announcer'
 import { useClaimFocusReveal } from './use-claim-focus-reveal'
 
-/** Colored badge indicating a claim&apos;s verification status. */
+/** Colored badge indicating a claim&apos;s verification status. Token colors
+ *  only: sage for verified, warning for disputed — never raw Tailwind hues. */
 export function VerificationBadge({ status }: { status: VerificationStatus }) {
   if (status === 'verified')
     return (
-      <span className="flex items-center gap-1 text-caption font-medium text-emerald-700 dark:text-emerald-400">
+      <span className="flex items-center gap-1 text-caption font-medium text-sage">
         <CheckCircle2 className="h-3 w-3" />
         {translate('claims.verified')}
       </span>
     )
   if (status === 'disputed')
     return (
-      <span className="flex items-center gap-1 text-caption font-medium text-amber-700 dark:text-amber-400">
+      <span className="flex items-center gap-1 text-caption font-medium text-warning">
         <AlertTriangle className="h-3 w-3" />
         {translate('claims.disputed')}
       </span>
@@ -47,7 +48,10 @@ const DEFAULT_CONFIDENCE = 0.5
 const draftKey = (statement: string, source: string | undefined): string =>
   JSON.stringify([statement, source ?? ''])
 
-/** A single claim row with verification, confidence, and edit/delete actions. */
+/** A single claim row with verification, confidence, and edit/delete actions.
+ *  A hairline-separated list row on the panel's sunken surface — not a nested
+ *  card (DESIGN.md bans cards inside cards). The saffron outline is reserved
+ *  for the focus-revealed row (#1343): the accent marks current selection. */
 const ClaimRow = ({
   claim,
   revealed,
@@ -64,11 +68,10 @@ const ClaimRow = ({
     key={claim.id}
     data-claim-id={claim.id}
     tabIndex={-1}
-    className="rounded-md border border-border bg-background p-3 shadow-soft"
+    className="border-b border-border py-3 first:pt-0 last:border-b-0 last:pb-0"
     style={{
-      borderLeft: '3px solid var(--saffron)',
       outline: revealed ? '2px solid var(--saffron)' : undefined,
-      outlineOffset: revealed ? '2px' : undefined,
+      outlineOffset: revealed ? '4px' : undefined,
     }}
   >
     <p className="font-serif text-body italic leading-relaxed text-ink">
@@ -82,7 +85,7 @@ const ClaimRow = ({
         </span>
         <div className="h-1.5 w-20 overflow-hidden rounded-full bg-muted">
           <div
-            className="h-full rounded-full bg-saffron"
+            className="h-full rounded-full bg-ink-mute"
             style={{ width: `${Math.round(claim.confidence * 100)}%` }}
           />
         </div>
@@ -117,7 +120,7 @@ const ClaimRow = ({
       <button
         type="button"
         onClick={() => { onDelete(claim.id) }}
-        className="flex min-h-touch items-center gap-1 rounded-md px-2 py-1 text-label font-medium text-ink-faint transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40 focus-ring"
+        className="flex min-h-touch items-center gap-1 rounded-md px-2 py-1 text-label font-medium text-ink-faint transition-colors hover:bg-destructive/10 hover:text-destructive focus-ring"
         aria-label={translate('claims.deleteLabel')}
       >
         <Trash2 className="h-3 w-3" />
@@ -291,7 +294,7 @@ export const ClaimsPanel = ({
       )}
       <div className="mb-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <ShieldCheck className="h-4 w-4 text-saffron" />
+          <ShieldCheck className="h-4 w-4 text-ink-mute" />
           <h3 className="font-serif text-body-lg font-semibold text-ink">{translate('claims.title')}</h3>
           <span className="rounded-full bg-muted px-2 py-0 text-caption font-semibold text-ink-mute">
             {translate('claims.count', String(claims.length))}
@@ -304,7 +307,7 @@ export const ClaimsPanel = ({
               onClick={openExtractDialog}
               className="flex min-h-touch items-center gap-1 rounded-md border border-border px-2.5 py-1 text-label font-medium text-ink-mute transition-colors hover:bg-muted hover:text-ink focus-ring"
             >
-              <Wand2 className="h-3.5 w-3.5 text-saffron" />
+              <Wand2 className="h-3.5 w-3.5 text-ink-mute" />
               {translate('claims.extract')}
             </button>
           )}
@@ -327,7 +330,7 @@ export const ClaimsPanel = ({
         </p>
       )}
 
-      <ul className="space-y-3" ref={claimListRef}>
+      <ul className="flex flex-col" ref={claimListRef}>
         {claims.map((c) => (
           <ClaimRow
             key={c.id}
@@ -340,7 +343,7 @@ export const ClaimsPanel = ({
       </ul>
 
       {showForm && (
-        <div className="mt-3 rounded-md border border-saffron/40 bg-background p-3">
+        <div className="mt-3 border-t border-border pt-3">
           <label htmlFor="claim-statement" className="mb-1 block text-label font-semibold uppercase tracking-wide text-ink-faint">
             {editingId ? translate('claims.editStatementLabel') : translate('claims.statementLabel')}
           </label>
@@ -446,11 +449,11 @@ export const ClaimsPanel = ({
             </button>
           </div>
 
-          <ul className="max-h-64 space-y-2 overflow-y-auto">
+          <ul className="max-h-64 divide-y divide-border overflow-y-auto">
             {(extractDrafts ?? []).map((draft) => (
               <li
                 key={draftKey(draft.statement, draft.source)}
-                className="rounded-md border border-border bg-background p-3"
+                className="py-2.5 first:pt-0 last:pb-0"
               >
                 <p className="font-serif text-body-sm italic leading-relaxed text-ink">
                   &ldquo;{draft.statement}&rdquo;

@@ -10,6 +10,12 @@ import { makeT } from '@/lib/i18n/t'
 const messages = {
   /** Hero header subtitle of the graph view. */
   'graph.subtitle': 'See how your entities connect, and reshape the layout around them.',
+  /** Accessible name and keyboard help for the focusable graph canvas. */
+  'graph.canvas.ariaLabel':
+    'Graph canvas — use arrow keys to pan, +/- to zoom, Home to reset, Delete to remove selected entity',
+  /** Accessible name of the rendered graph image, with live counts. */
+  'graph.canvas.imageLabel': (entities: string, connections: string) =>
+    `Knowledge graph with ${entities} entities and ${connections} connections`,
   /** Empty state headline when the library holds no entities to draw. */
   'graph.empty.title': 'Nothing to graph yet',
   /** Empty state body explaining how nodes appear on the canvas. */

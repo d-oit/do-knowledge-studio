@@ -410,7 +410,7 @@ export const GraphView = () => {
         ref={canvasRef}
         tabIndex={0}
         role="application"
-        aria-label="Graph canvas — use arrow keys to pan, +/- to zoom, Home to reset, Delete to remove selected entity"
+        aria-label={graphT('graph.canvas.ariaLabel')}
         onKeyDown={handleGraphKeyDown}
       >
         <svg
@@ -419,7 +419,7 @@ export const GraphView = () => {
           className="h-full w-full touch-none select-none cursor-grab active:cursor-grabbing"
           preserveAspectRatio="xMidYMid meet"
           role="img"
-          aria-label={`Knowledge graph with ${visibleNodes.length} entities and ${visibleEdges.length} connections`}
+          aria-label={graphT('graph.canvas.imageLabel', String(visibleNodes.length), String(visibleEdges.length))}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}

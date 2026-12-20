@@ -102,6 +102,9 @@ const friendlyErrorMessage = (error: unknown): string => {
     // The taxonomy has no distinct auth code, so refine the generic provider
     // error by the adapter's structured status prefix (never the raw body).
     if (/error 401|error 403/i.test(error.message)) return translate('ai.chat.error.unauthorized')
+    // Only a message marked as localized UI copy may be shown: raw provider
+    // text (HTTP bodies, upstream errors) never reaches the transcript.
+    if (error.messageIsUserFacing && error.message) return error.message
     return translate('ai.chat.error.unexpected')
   }
   const raw = error instanceof Error ? error.message : ''
@@ -142,6 +145,14 @@ export const useAiHarnessChat = ({
   const [completedTurns, setCompletedTurns] = useState(0)
   const [failedTurns, setFailedTurns] = useState(0)
   const abortRef = useRef<AbortController | null>(null)
+  // Latest transcript for `handleSend`, so a streamed chunk does not change
+  // the callback's identity and re-render every child that receives it. The
+  // ref is updated after commit (never during render); a send always runs
+  // after the previous commit's effects.
+  const messagesRef = useRef(messages)
+  useEffect(() => {
+    messagesRef.current = messages
+  }, [messages])
   const { canRequest } = useRateLimiter()
 
   useEffect(() => {
@@ -209,8 +220,11 @@ export const useAiHarnessChat = ({
         }
       }
 
+      // The turn may have been stopped or superseded while research or
+      // retrieval was running; nothing below may touch the transcript then.
+      if (controller.signal.aborted) return
       const apiMessages = await buildMessagesAsync(
-        messages.filter((m) => m.role !== 'system'),
+        messagesRef.current.filter((m) => m.role !== 'system'),
         text,
         entities,
         claims,
@@ -227,6 +241,10 @@ export const useAiHarnessChat = ({
       let assistantBubbleStarted = false
 
       const upsertAssistantBubble = (content: string) => {
+        // A stopped or superseded turn keeps its partial text and ignores
+        // every later delta: the provider forwards chunks until generation
+        // settles, which can be well after the abort.
+        if (controller.signal.aborted || abortRef.current !== controller) return
         if (assistantBubbleStarted) {
           setMessages((m) => withTrailingAssistantMessage(m, content))
           return
@@ -252,6 +270,7 @@ export const useAiHarnessChat = ({
         },
       )
 
+      if (controller.signal.aborted || abortRef.current !== controller) return
       // A provider can answer without emitting any delta: the in-browser local
       // adapter returns the whole reply on the result when its streamer stayed
       // silent (a non-streamed fallback generation). Rendering only from
@@ -269,6 +288,10 @@ export const useAiHarnessChat = ({
         setCompletedTurns((turns) => turns + 1)
       }
     } catch (err) {
+      // A superseded turn reports nothing: the newer turn owns the transcript,
+      // the loading state, and its own timeout. (`stop` and the timeout leave
+      // `abortRef` pointing at this controller, so they keep their handling.)
+      if (abortRef.current !== controller) return
       if (requestTimeout.didTimeOut()) {
         setMessages((m) => [
           ...m,
@@ -301,7 +324,12 @@ export const useAiHarnessChat = ({
       setFailedTurns((turns) => turns + 1)
     } finally {
       requestTimeout.clear()
-      setIsLoading(false)
+      // Only the current turn may end loading: a superseded turn settling late
+      // must not re-enable the composer mid-stream of the newer one.
+      if (abortRef.current === controller) {
+        abortRef.current = null
+        setIsLoading(false)
+      }
     }
   }, [
     input,
@@ -318,7 +346,6 @@ export const useAiHarnessChat = ({
     localDevice,
     entities,
     claims,
-    messages,
   ])
 
   const stop = useCallback(() => {

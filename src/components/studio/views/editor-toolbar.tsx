@@ -52,7 +52,7 @@ export function EditorToolbar({
     onFormat?.(command)
   }
   return (
-    <div className="sticky top-0 z-10 -mx-6 mb-3 border-y border-border bg-background/90 px-6 py-2 backdrop-blur-sm lg:-mx-10 lg:px-10">
+    <div className="sticky top-0 z-10 -mx-6 mb-3 border-y border-border bg-background px-6 py-2 lg:-mx-10 lg:px-10">
       <div className="flex flex-wrap items-center gap-0.5" role="toolbar" aria-label="Formatting">
         <ToolbarButton icon={Bold} label="Bold" onClick={() => { handleFormat('bold') }} />
         <ToolbarButton icon={Italic} label="Italic" onClick={() => { handleFormat('italic') }} />

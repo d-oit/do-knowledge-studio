@@ -11,6 +11,7 @@
  * retains the lexical fallback contract.
  */
 
+import { abortError } from '@/lib/abort'
 import type { Entity, Claim } from '@/lib/studio/types'
 import { logger } from '@/lib/logging/logger'
 import { search, type SearchResult } from './retrieval'
@@ -47,8 +48,8 @@ interface PendingRequest {
   timer?: ReturnType<typeof setTimeout>
 }
 
-/** The abort error thrown to callers of {@link SearchWorkerClient.searchAsync}. */
-const abortError = (): Error => new DOMException('Search aborted', 'AbortError')
+/** Copy carried by search-abort errors (message text is diagnostic). */
+const SEARCH_ABORTED_MESSAGE = 'Search aborted'
 
 /** The error thrown when the worker fails to respond within the timeout. */
 const timeoutError = (): Error => new DOMException('Search worker timed out', 'TimeoutError')
@@ -115,7 +116,7 @@ export class SearchWorkerClient {
   ): (() => void) | undefined {
     if (!signal) return undefined
     const handler = () => {
-      onAbort(abortError())
+      onAbort(abortError(SEARCH_ABORTED_MESSAGE))
       signal.removeEventListener('abort', handler)
     }
     signal.addEventListener('abort', handler)
@@ -159,7 +160,7 @@ export class SearchWorkerClient {
     signal?: AbortSignal,
   ): Promise<SearchResult[]> {
     if (!this.worker) {
-      return signal?.aborted ? Promise.reject(abortError()) : Promise.resolve(search(entities, claims, query, limit))
+      return signal?.aborted ? Promise.reject(abortError(SEARCH_ABORTED_MESSAGE)) : Promise.resolve(search(entities, claims, query, limit))
     }
 
     const id = generateTransactionId()
@@ -171,7 +172,7 @@ export class SearchWorkerClient {
     }
 
     return new Promise<SearchResult[]>((resolve, reject) => {
-      const cleanup = SearchWorkerClient.wireAbort(signal, () => this.settle(id, abortError()))
+      const cleanup = SearchWorkerClient.wireAbort(signal, () => this.settle(id, abortError(SEARCH_ABORTED_MESSAGE)))
       // Bound the request so a silent/broken worker can't leave callers (e.g.
       // the chat) waiting forever; the caller falls back to sync search.
       const timer = setTimeout(() => {
@@ -179,7 +180,7 @@ export class SearchWorkerClient {
       }, SEARCH_WORKER_TIMEOUT_MS)
       this.pendingRequests.set(id, { resolve, reject, cleanup, timer })
       if (signal?.aborted) {
-        this.settle(id, abortError())
+        this.settle(id, abortError(SEARCH_ABORTED_MESSAGE))
         return
       }
       try {
@@ -211,7 +212,7 @@ export class SearchWorkerClient {
     signal?: AbortSignal,
     filter?: SemanticDocFilter,
   ): Promise<SemanticSearchOutcome> {
-    if (signal?.aborted) return Promise.reject(abortError())
+    if (signal?.aborted) return Promise.reject(abortError(SEARCH_ABORTED_MESSAGE))
     return vectorStoreSemanticSearch(entities, claims, query, limit, signal, filter)
   }
 

@@ -64,6 +64,10 @@ export const useEditorCommit = ({
   announce,
 }: EditorCommitParams) => {
   const [renameOffer, setRenameOffer] = useState<RenameOffer | null>(null)
+  // Advances once per successful library commit; the status bar's saved beat
+  // keys off it so an undo back to the stored state is never announced as a
+  // save (plan 264 #15).
+  const [commitCount, setCommitCount] = useState(0)
   // Synchronous guard for repeated saves of a new note: until React re-renders
   // with the adopted entity, a second save would otherwise mint a fresh id and
   // duplicate the note (#1335).
@@ -115,6 +119,7 @@ export const useEditorCommit = ({
       // editor binds to the committed id instead of navigating away (#1335).
       adoptCommittedEntity(entityId)
     }
+    setCommitCount((count) => count + 1)
     announce(announceT(isCreate ? 'announce.entityCreated' : 'announce.entitySaved', entity.name))
   }, [name, type, description, content, sourceUrl, tags, aliases, properties, editing, entities, setContent, commitEntities, adoptCommittedEntity, forgetDraft, announce])
 
@@ -153,5 +158,13 @@ export const useEditorCommit = ({
     commitSave(false)
   }, [commitSave])
 
-  return { commitSave, handleSave, renameOffer, setRenameOffer, confirmRenameOffer, declineRenameOffer }
+  return {
+    commitSave,
+    handleSave,
+    commitCount,
+    renameOffer,
+    setRenameOffer,
+    confirmRenameOffer,
+    declineRenameOffer,
+  }
 }
