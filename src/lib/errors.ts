@@ -61,19 +61,33 @@ const USER_MESSAGES: Record<ErrorCode, string> = {
   [ErrorCode.UNKNOWN]: 'An unexpected error occurred.',
 }
 
+/** Extra construction options for {@link AppError}. */
+export interface AppErrorOptions extends ErrorOptions {
+  /**
+   * Marks `message` as localized, user-facing copy that a UI may display
+   * verbatim. Only set it when the message is our own translated text, never
+   * for text that may embed a provider's raw response.
+   */
+  safeMessage?: boolean
+}
+
 /** Application error class with machine-readable code and user-friendly message. */
 export class AppError extends Error {
   readonly code: ErrorCode
   readonly userMessage: string
+  /** Whether `message` is localized copy safe to show instead of `userMessage`. */
+  readonly messageIsUserFacing: boolean
 
   constructor(
     code: ErrorCode,
     message?: string,
-    options?: ErrorOptions,
+    options?: AppErrorOptions,
   ) {
-    super(message ?? USER_MESSAGES[code], options)
+    const { safeMessage = false, ...cause } = options ?? {}
+    super(message ?? USER_MESSAGES[code], cause)
     this.name = 'AppError'
     this.code = code
     this.userMessage = USER_MESSAGES[code]
+    this.messageIsUserFacing = safeMessage
   }
 }

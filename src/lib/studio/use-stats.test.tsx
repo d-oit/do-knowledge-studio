@@ -1,6 +1,6 @@
 import { renderHook, act } from '@testing-library/react'
 import { describe, it, expect, beforeEach } from 'vitest'
-import { useStats, useStudioStore } from './store'
+import { useStats, useStudioStore, RECENT_ENTITIES_LIMIT } from './store'
 import { makeClaim, makeEntity } from './test-helpers'
 
 const MOCK_ENTITY = makeEntity({
@@ -62,6 +62,18 @@ describe('useStats selector stability', () => {
     const secondResult = result.current
 
     expect(firstResult).not.toBe(secondResult)
+  })
+
+  it('caps the recent list at the shared constant (plan 264 #27)', () => {
+    act(() => {
+      useStudioStore.setState({
+        entities: Array.from({ length: RECENT_ENTITIES_LIMIT + 3 }, (_, i) =>
+          makeEntity({ id: `e-recent-${i}`, name: `Recent ${i}`, updatedAt: `2026-01-0${(i % 9) + 1}T00:00:00.000Z` }),
+        ),
+      })
+    })
+    const { result } = renderHook(() => useStats())
+    expect(result.current.recent).toHaveLength(RECENT_ENTITIES_LIMIT)
   })
 
   it('returns a new stats object instance when claims change', () => {

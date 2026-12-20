@@ -100,6 +100,58 @@ describe('Markdown export round-trip', () => {
     })
   })
 
+  const reimport = (entities: Entity[], claims: Claim[] = []) => {
+    const result = parseMarkdownExport(buildMarkdownExport(entities, claims))
+    if (!result.success) throw new Error(result.error)
+    return result
+  }
+
+  it('round-trips every stored entity type, built-in and custom (plan 264 #17)', () => {
+    const types = ['note', 'concept', 'person', 'project', 'Q&A', 'custom-protocol'] as const
+    const entities = types.map((type, index) => ({
+      ...seedEntities()[0],
+      id: `e-${index}`,
+      name: `Type ${index}`,
+      type,
+      content: '',
+      links: [],
+    }))
+
+    const result = reimport(entities)
+
+    expect(result.entities.map((e) => e.type)).toEqual([...types])
+  })
+
+  it('round-trips type characters that Markdown escaping rewrites', () => {
+    const entity = { ...seedEntities()[0], name: 'Ampersand', type: 'a&b<c>"d\'e', content: '' }
+    const result = reimport([entity])
+    expect(result.entities[0]?.type).toBe('a&b<c>"d\'e')
+  })
+
+  it('preserves the source URL across the round-trip', () => {
+    const result = reimport([
+      { ...seedEntities()[0], name: 'Sourced', sourceUrl: 'https://example.com/boreal?q=1&r=2' },
+    ])
+    expect(result.entities[0]?.sourceUrl).toBe('https://example.com/boreal?q=1&r=2')
+  })
+
+  it('keeps description and body content in their own fields', () => {
+    const result = reimport([
+      {
+        ...seedEntities()[0],
+        name: 'Layered',
+        description: 'First line\nSecond line',
+        content: 'Paragraph one\n\n> a quoted body line\n\nParagraph two',
+      },
+    ])
+    const entity = result.entities[0]
+    expect(entity?.description).toBe('First line\nSecond line')
+    expect(entity?.content).toContain('Paragraph one')
+    expect(entity?.content).toContain('> a quoted body line')
+    expect(entity?.content).toContain('Paragraph two')
+    expect(entity?.content).toContain('\n\n')
+  })
+
   it('rejects non-export Markdown and exports without sections', () => {
     expect(parseMarkdownExport('# Just a note\n').success).toBe(false)
     expect(parseMarkdownExport('# DO Knowledge Studio — export\nno sections here\n').success).toBe(false)

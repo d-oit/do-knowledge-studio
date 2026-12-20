@@ -1,20 +1,18 @@
+import { throwIfAborted } from '@/lib/abort'
 import type { Entity, Claim } from '@/lib/studio/types'
 import type { ChatMessage } from './types'
 import { search } from '@/lib/search/retrieval'
 import { searchAsync, searchSemantic } from '@/lib/search/search-worker-client'
 import { buildEntityIndex } from '@/lib/studio/graph-index'
 import type { ResearchResult } from './research'
-import { buildResearchContext } from './research'
+import { buildResearchContext, wrapUntrusted } from './research'
 
 /** Base system prompt instructing the assistant to use local library context. */
 const SYSTEM_PROMPT_BASE =
   'You are assisting with a local knowledge base. Use the provided entities to inform your answers when applicable. Be concise and cite entity names when relevant.'
 
-/** Throws an AbortError when the supplied signal has already fired. */
-const throwIfAborted = (signal?: AbortSignal): void => {
-  if (signal?.aborted) throw new DOMException('Build aborted', 'AbortError')
-}
-
+/** Copy carried by context-build abort errors (message text is diagnostic). */
+const BUILD_ABORTED_MESSAGE = 'Build aborted'
 /**
  * Which retriever builds the local context.
  *
@@ -53,7 +51,9 @@ const formatLocalContextFromResults = (
     return `- ${r.name}${tagStr}${desc}`
   })
 
-  return `\n\nRelevant entities from your library:\n${contextParts.join('\n')}`
+  // Names, tags, and snippets are user/library data: keep them in the same
+  // delimited block as fetched content so they are never read as instructions.
+  return wrapUntrusted('Relevant entities from your library:', contextParts.join('\n'))
 }
 
 /** Formats matching local entities into prompt context parts (synchronous BM25). */
@@ -142,7 +142,7 @@ export const buildSystemPromptAsync = async (
 
   // Honor the abort contract even when local augmentation is skipped, so an
   // already-aborted request rejects instead of resolving successfully.
-  throwIfAborted(signal)
+  throwIfAborted(signal, BUILD_ABORTED_MESSAGE)
 
   if (augmentWithLocal && entities.length > 0) {
     prompt += await formatLocalContextAsync(
@@ -154,7 +154,7 @@ export const buildSystemPromptAsync = async (
       signal,
       options?.retrieval ?? 'lexical',
     )
-    throwIfAborted(signal)
+    throwIfAborted(signal, BUILD_ABORTED_MESSAGE)
   }
 
   prompt += formatResearchSection(researchResults)

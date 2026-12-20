@@ -263,6 +263,32 @@ export const useEditorDraft = ({
     }
   }, [resumeDraft, adoptResumeDraft])
 
+  /**
+   * One guarded draft write, shared by the debounce arm and the Retry action.
+   * Writes only what diverges from the baseline; when nothing does, it clears
+   * a stale status instead of leaving an error chip whose Retry would no-op
+   * (plan 264 #15).
+   */
+  const flushDraft = useCallback((): void => {
+    const draftId = draftIdRef.current
+    const current = latestRef.current
+    const baseline = savedBaselineRef.current
+    if (!draftId || !current || !baseline) return
+    if (valuesEqual(current.values, baseline)) {
+      setDraftStatus(null)
+      return
+    }
+    const result = saveDraft(buildDraft(draftId, current.editing, current.values))
+    if (result.status === 'written') {
+      savedBaselineRef.current = current.values
+      setDraftStatus('saved')
+    } else if (result.status === 'skipped-encrypted') {
+      setDraftStatus('session-only')
+    } else {
+      setDraftStatus('error')
+    }
+  }, [])
+
   // Debounced draft persistence: arms on field/entity changes, writes only
   // what diverges from the baseline.
   useEffect(() => {
@@ -275,23 +301,9 @@ export const useEditorDraft = ({
       savedBaselineRef.current = latest?.values ?? null
     }
     if (!draftIdRef.current) return
-    const timer = setTimeout(() => {
-      const current = latestRef.current
-      const baseline = savedBaselineRef.current
-      if (!draftIdRef.current || !baseline || !current) return
-      if (valuesEqual(current.values, baseline)) return
-      const result = saveDraft(buildDraft(draftIdRef.current, current.editing, current.values))
-      if (result.status === 'written') {
-        savedBaselineRef.current = current.values
-        setDraftStatus('saved')
-      } else if (result.status === 'skipped-encrypted') {
-        setDraftStatus('session-only')
-      } else {
-        setDraftStatus('error')
-      }
-    }, DRAFT_DEBOUNCE_MS)
+    const timer = setTimeout(flushDraft, DRAFT_DEBOUNCE_MS)
     return () => { clearTimeout(timer) }
-  }, [name, content, description, type, sourceUrl, tags, aliases, properties, editing])
+  }, [flushDraft, name, content, description, type, sourceUrl, tags, aliases, properties, editing])
 
   // Flush draft on unmount. Registered once; reads refs, so field changes
   // never tear it down and re-run it.
@@ -328,5 +340,13 @@ export const useEditorDraft = ({
     return forgottenId
   }, [])
 
-  return { draftStatus, forgetDraft }
+  /**
+   * Immediate retry of a failed draft write (status-bar "Retry" action):
+   * same guarded write the debounce arm performs, minus the wait. A no-op
+   * when nothing diverges from the baseline — it never fabricates a saved
+   * state for unchanged values.
+   */
+  const retryDraftFlush = flushDraft
+
+  return { draftStatus, forgetDraft, retryDraftFlush }
 }

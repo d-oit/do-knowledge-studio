@@ -302,6 +302,67 @@ describe('useEditorDraft', () => {
     expect(localStorage.getItem('draft:ent-1')).toBeNull()
   })
 
+  it('retries a failed draft write into a real saved state', () => {
+    vi.mocked(saveDraft).mockReturnValueOnce({ status: 'error' })
+    const { result, rerender } = renderHook((p) => useEditorDraft(p), {
+      initialProps: baseProps({ editing: EDITING_ENTITY }),
+    })
+
+    rerender(baseProps({ editing: EDITING_ENTITY, name: 'edited' }))
+    act(() => { vi.advanceTimersByTime(500) })
+    expect(result.current.draftStatus).toBe('error')
+
+    // No further override: the retry call runs the real (succeeding) saveDraft.
+    act(() => { result.current.retryDraftFlush() })
+    expect(result.current.draftStatus).toBe('saved')
+    expect(localStorage.getItem('draft:draft-ent-1')).not.toBeNull()
+  })
+
+  it('retry is a no-op while nothing diverges from the baseline', () => {
+    const { result } = renderHook((p) => useEditorDraft(p), {
+      initialProps: baseProps({
+        editing: EDITING_ENTITY,
+        name: EDITING_ENTITY.name,
+        content: EDITING_ENTITY.content,
+        description: EDITING_ENTITY.description,
+        tags: EDITING_ENTITY.tags,
+      }),
+    })
+    const writesBefore = vi.mocked(saveDraft).mock.calls.length
+    act(() => { result.current.retryDraftFlush() })
+    expect(vi.mocked(saveDraft).mock.calls.length).toBe(writesBefore)
+    expect(result.current.draftStatus).toBeNull()
+  })
+
+  it('clears a stale error when the edit returns to the baseline (plan 264 #15)', () => {
+    const saveDraftMock = vi.mocked(saveDraft)
+    const realImplementation = saveDraftMock.getMockImplementation()
+    // Every write fails until restored, so the baseline cannot move and the
+    // error is the state under test.
+    saveDraftMock.mockReturnValue({ status: 'error' })
+    const storedProps = baseProps({
+      editing: EDITING_ENTITY,
+      name: EDITING_ENTITY.name,
+      content: EDITING_ENTITY.content,
+      description: EDITING_ENTITY.description,
+      tags: EDITING_ENTITY.tags,
+    })
+    const { result, rerender } = renderHook((p) => useEditorDraft(p), {
+      initialProps: storedProps,
+    })
+
+    rerender({ ...storedProps, name: 'edited' })
+    act(() => { vi.advanceTimersByTime(500) })
+    expect(result.current.draftStatus).toBe('error')
+    if (realImplementation) saveDraftMock.mockImplementation(realImplementation)
+
+    // Back to the stored values: nothing diverges, so there is nothing to
+    // retry and the error chip must not linger.
+    rerender(storedProps)
+    act(() => { vi.advanceTimersByTime(500) })
+    expect(result.current.draftStatus).toBeNull()
+  })
+
   it('adopts a resume selection: every field applied, autosave stays pristine', () => {
     const { rerender } = renderHook((p) => useEditorDraft(p), {
       initialProps: baseProps({ resumeDraft: RESUME_DRAFT }),

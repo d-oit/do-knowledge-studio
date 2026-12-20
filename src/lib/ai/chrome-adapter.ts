@@ -1,3 +1,4 @@
+import { isAbortError } from '@/lib/abort'
 import type { ChatRequest, ChatResult, ProviderAdapter, ProviderId } from './types'
 import { toProviderMessages } from './provider-messages'
 import { AppError, ErrorCode } from '@/lib/errors'
@@ -80,7 +81,7 @@ const CHROME_AI_LABEL = 'Chrome built-in AI'
 
 /** Maps a Prompt API failure to the harness error taxonomy. */
 const toChromeAIError = (error: unknown): AppError => {
-  if (error instanceof DOMException && error.name === 'AbortError') throw error
+  if (isAbortError(error)) throw error
   if (error instanceof AppError) return error
   const detail = error instanceof Error ? error.message : String(error)
   return new AppError(ErrorCode.AI_PROVIDER_UNREACHABLE, `${CHROME_AI_LABEL} error: ${detail}`, {

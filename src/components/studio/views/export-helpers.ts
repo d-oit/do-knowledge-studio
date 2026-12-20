@@ -96,10 +96,15 @@ export const buildMarkdownExport = (entities: Entity[], claims: Claim[]): string
     }
     parts.push(`**Created:** ${created}  `)
     parts.push(`**Updated:** ${updated}\n`)
-    if (e.description) parts.push(`> ${e.description}\n`)
+    // One "> " line per description line: a raw newline inside a single
+    // quote line would turn the rest of the description into body content.
+    if (e.description) {
+      parts.push(`${e.description.split('\n').map((line) => `> ${line}`).join('\n')}\n`)
+    }
     // Mention tokens export as [[Name]] wikilinks (#1055): portable across
     // Obsidian/Logseq/Roam, and re-importable via the wikilink resolver.
     const exportableContent = e.content ? renderTokensAsWikilinks(e.content, entities) : '_(no body content)_'
+    // The blank line is the metadata/body boundary the importer relies on.
     parts.push(`\n${exportableContent}\n`)
     parts.push(`\n**Links:**\n${links}\n`)
 

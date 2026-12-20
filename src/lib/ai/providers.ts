@@ -166,85 +166,132 @@ const resolveOpenRouterTarget = (model: string | OpenRouterTarget): OpenRouterTa
   }
 }
 
+/** A provider HTTP request: endpoint plus fetch init. */
+export interface ProviderRequest {
+  url: string
+  init: RequestInit
+}
+
+/** Resolves an OpenRouter model slug and builds the shared request parts. */
+const buildOpenRouterRequest = (request: ChatRequest, stream: boolean): ProviderRequest => {
+  const { model, apiKey, messages } = request
+  if (!apiKey) throw new AppError(ErrorCode.AI_PROVIDER_ERROR, 'OpenRouter API key is required')
+
+  const target = resolveOpenRouterTarget(model)
+  const body: Record<string, unknown> = {
+    model: target.slug,
+    messages: toProviderMessages(messages),
+  }
+  if (stream) body.stream = true
+  if (target.default_params) {
+    Object.assign(body, target.default_params)
+  }
+
+  return {
+    url: OPENROUTER_ENDPOINT,
+    init: {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+        'HTTP-Referer': typeof window !== 'undefined' ? window.location.origin : '',
+        'X-Title': APP_TITLE,
+      },
+      body: JSON.stringify(body),
+    },
+  }
+}
+
+/** Resolves the Ollama model slug and allowlist-validated base URL. */
+const resolveOllamaTarget = (request: ChatRequest): { modelSlug: string; validatedUrl: string } => {
+  const { model, ollamaBaseUrl = DEFAULT_OLLAMA_BASE_URL } = request
+  return {
+    modelSlug: typeof model === 'string' ? model : model.slug,
+    validatedUrl: validateOllamaUrl(ollamaBaseUrl),
+  }
+}
+
+/** Builds the shared Ollama request parts. */
+const buildOllamaRequest = (request: ChatRequest, stream: boolean): ProviderRequest => {
+  const { messages, ollamaCpuOnly = false } = request
+  const { modelSlug, validatedUrl } = resolveOllamaTarget(request)
+
+  const body: Record<string, unknown> = {
+    model: modelSlug,
+    messages: toProviderMessages(messages),
+    stream,
+  }
+  if (ollamaCpuOnly) {
+    body.options = { num_gpu: 0 }
+  }
+
+  return {
+    // URL is allowlist-validated above; `redirect: 'error'` stops a permitted
+    // host from bouncing the request to a public origin.
+    url: `${validatedUrl}/api/chat`, // nosemgrep: rules.lgpl.javascript.ssrf.rule-node-ssrf
+    init: {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      redirect: 'error',
+    },
+  }
+}
+
+/**
+ * Builds the HTTP request for a provider, shared by `send` and `sendStream` so
+ * the two variants cannot drift (streaming differs only in the stream flag and
+ * in how the response is consumed). Only OpenRouter and Ollama speak HTTP
+ * here; the local and Chrome adapters implement their own transports.
+ */
+export const buildProviderRequest = (request: ChatRequest, stream: boolean): ProviderRequest => {
+  switch (request.provider) {
+    case 'openrouter':
+      return buildOpenRouterRequest(request, stream)
+    case 'ollama':
+      return buildOllamaRequest(request, stream)
+    default:
+      throw new AppError(
+        ErrorCode.AI_PROVIDER_ERROR,
+        `${request.provider} does not use the HTTP request builder`,
+      )
+  }
+}
+
 class OpenRouterAdapter implements ProviderAdapter {
   readonly id: ProviderId = 'openrouter'
   readonly requiresKey = true
 
   async send(request: ChatRequest): Promise<ChatResult> {
-    const { model, apiKey, messages, signal } = request
-    if (!apiKey) throw new AppError(ErrorCode.AI_PROVIDER_ERROR, 'OpenRouter API key is required')
-
-    const target = resolveOpenRouterTarget(model)
-    const modelSlug = target.slug
-
-    const body: Record<string, unknown> = {
-      model: modelSlug,
-      messages: toProviderMessages(messages),
-    }
-    if (target.default_params) {
-      Object.assign(body, target.default_params)
-    }
-
+    const { url, init } = buildProviderRequest(request, false)
     const res = await fetchProviderWithRetry({
       label: OPENROUTER_LABEL,
-      url: OPENROUTER_ENDPOINT,
-      init: {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${apiKey}`,
-          'HTTP-Referer': typeof window !== 'undefined' ? window.location.origin : '',
-          'X-Title': APP_TITLE,
-        },
-        body: JSON.stringify(body),
-      },
-      signal,
+      url,
+      init,
+      signal: request.signal,
     })
 
     const data = await parseProviderResponse('OpenRouter', OpenRouterResponseSchema, res)
     const content = data.choices?.[0]?.message?.content
     if (!content) throw new AppError(ErrorCode.AI_PROVIDER_ERROR, 'OpenRouter returned an empty response')
-    return { content, provider: 'openrouter', model: modelSlug }
+    return { content, provider: 'openrouter', model: resolveOpenRouterTarget(request.model).slug }
   }
 
   async sendStream(
     request: ChatRequest,
     onChunk: (chunk: string) => void,
   ): Promise<ChatResult> {
-    const { model, apiKey, messages, signal } = request
-    if (!apiKey) throw new AppError(ErrorCode.AI_PROVIDER_ERROR, 'OpenRouter API key is required')
-
-    const target = resolveOpenRouterTarget(model)
-    const modelSlug = target.slug
-
-    const body: Record<string, unknown> = {
-      model: modelSlug,
-      messages: toProviderMessages(messages),
-      stream: true,
-    }
-    if (target.default_params) {
-      Object.assign(body, target.default_params)
-    }
-
+    const { url, init } = buildProviderRequest(request, true)
     const res = await fetchProviderWithRetry({
       label: OPENROUTER_LABEL,
-      url: OPENROUTER_ENDPOINT,
-      init: {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${apiKey}`,
-          'HTTP-Referer': typeof window !== 'undefined' ? window.location.origin : '',
-          'X-Title': APP_TITLE,
-        },
-        body: JSON.stringify(body),
-      },
-      signal,
+      url,
+      init,
+      signal: request.signal,
     })
 
     const content = await consumeSSE(res, onChunk)
     if (!content) throw new AppError(ErrorCode.AI_PROVIDER_ERROR, 'OpenRouter returned an empty response')
-    return { content, provider: 'openrouter', model: modelSlug }
+    return { content, provider: 'openrouter', model: resolveOpenRouterTarget(request.model).slug }
   }
 }
 
@@ -253,89 +300,35 @@ class OllamaAdapter implements ProviderAdapter {
   readonly requiresKey = false
 
   async send(request: ChatRequest): Promise<ChatResult> {
-    const {
-      model,
-      messages,
-      signal,
-      ollamaCpuOnly = false,
-      ollamaBaseUrl = DEFAULT_OLLAMA_BASE_URL,
-    } = request
-
-    const modelSlug = typeof model === 'string' ? model : model.slug
-    const validatedUrl = validateOllamaUrl(ollamaBaseUrl)
-
-    const body: Record<string, unknown> = {
-      model: modelSlug,
-      messages: toProviderMessages(messages),
-      stream: false,
-    }
-
-    if (ollamaCpuOnly) {
-      body.options = { num_gpu: 0 }
-    }
-
-    // URL is allowlist-validated above; `redirect: 'error'` stops a permitted
-    // host from bouncing the request to a public origin.
+    const { url, init } = buildProviderRequest(request, false)
     const res = await fetchProviderWithRetry({
       label: OLLAMA_LABEL,
-      url: `${validatedUrl}/api/chat`, // nosemgrep: rules.lgpl.javascript.ssrf.rule-node-ssrf
-      init: {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-        redirect: 'error',
-      },
-      signal,
+      url,
+      init,
+      signal: request.signal,
     })
 
     const data = await parseProviderResponse('Ollama', OllamaResponseSchema, res)
     const content = data.message?.content
     if (!content) throw new AppError(ErrorCode.AI_PROVIDER_ERROR, 'Ollama returned an empty response')
-    return { content, provider: 'ollama', model: modelSlug }
+    return { content, provider: 'ollama', model: resolveOllamaTarget(request).modelSlug }
   }
 
   async sendStream(
     request: ChatRequest,
     onChunk: (chunk: string) => void,
   ): Promise<ChatResult> {
-    const {
-      model,
-      messages,
-      signal,
-      ollamaCpuOnly = false,
-      ollamaBaseUrl = DEFAULT_OLLAMA_BASE_URL,
-    } = request
-
-    const modelSlug = typeof model === 'string' ? model : model.slug
-    const validatedUrl = validateOllamaUrl(ollamaBaseUrl)
-
-    const body: Record<string, unknown> = {
-      model: modelSlug,
-      messages: toProviderMessages(messages),
-      stream: true,
-    }
-
-    if (ollamaCpuOnly) {
-      body.options = { num_gpu: 0 }
-    }
-
-    // URL is allowlist-validated above; `redirect: 'error'` stops a permitted
-    // host from bouncing the request to a public origin.
+    const { url, init } = buildProviderRequest(request, true)
     const res = await fetchProviderWithRetry({
       label: OLLAMA_LABEL,
-      url: `${validatedUrl}/api/chat`, // nosemgrep: rules.lgpl.javascript.ssrf.rule-node-ssrf
-      init: {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-        redirect: 'error',
-      },
-      signal,
+      url,
+      init,
+      signal: request.signal,
     })
 
     const content = await consumeNDJSON(res, onChunk)
     if (!content) throw new AppError(ErrorCode.AI_PROVIDER_ERROR, 'Ollama returned an empty response')
-    return { content, provider: 'ollama', model: modelSlug }
+    return { content, provider: 'ollama', model: resolveOllamaTarget(request).modelSlug }
   }
 }
 

@@ -2,13 +2,14 @@
  * Canonical-envelope write path and read-back utilities (Issues #1326, #1327).
  *
  * Extracted from `canonical-storage.ts` (which keeps the adapter's reads and
- * routing) so both stay within the file-size budget. This module owns:
+ * routing) so both stay within the file-size budget, and split again from the
+ * session routing state (`canonical-storage-write-routing.ts`, plan 264 #19).
+ * This module owns:
  *
  * - the serialized write queue with per-write results (`{ ok, verified,
  *   error }`), reported only after transaction completion AND a verified
  *   read-back;
- * - session write routing state (legacy preference, retry envelope, warning
- *   latch) and the raw-envelope cache the quarantine path reads;
+ * - the write itself (legacy vs IndexedDB routing, eligibility guards);
  * - stateless record utilities shared with the migration code.
  *
  * A FAILED canonical write is deliberately not sticky (#1326): latching the
@@ -37,47 +38,31 @@ import { parseLegacyEnvelope, removeLegacyAfterVerifiedWrite } from './canonical
 import { isAtRestEnvelope } from './at-rest-crypto'
 import { hasAtRestSessionKey, isAtRestEncryptionEnabled, isAtRestUnlockInFlight } from './at-rest-session'
 import { getCanonicalStorageStatus, setStatus } from './canonical-storage-status'
+import {
+  cacheRawEnvelope,
+  clearWriteWarningLatches,
+  getRetryEnvelope,
+  isLegacyPreferred,
+  markLockedWriteWarned,
+  markUnlockWriteWarned,
+  resetWriteRoutingForTests,
+  setRetryEnvelope,
+  wasLockedWriteWarned,
+  wasUnlockWriteWarned,
+} from './canonical-storage-write-routing'
 import { logger } from '@/lib/logging/logger'
+
+export {
+  cacheRawEnvelope,
+  getCanonicalRawEnvelope,
+  hasCanonicalStoredEnvelope,
+  isLegacyPreferred,
+  resetLockedWriteWarning,
+  setLegacyPreferred,
+} from './canonical-storage-write-routing'
 
 /** Subsystem tag for canonical-storage write-path logs. */
 const log = logger.child({ area: 'store' })
-
-/**
- * Sticky legacy routing for a session where IndexedDB is unavailable or a
- * migration failed. A version-mismatch read is NOT sticky: zustand's migration
- * path runs next and its successful write must move the envelope to IDB.
- */
-let preferLegacy = false
-/** The newest envelope this session attempted to persist, for retry (#1326). */
-let latestEnvelope: StorageValue<unknown> | null = null
-/**
- * Log the locked-workspace write refusal once per lock, not once per keystroke.
- * Reset when a write succeeds, which can only happen with a key installed.
- */
-let lockedWriteWarned = false
-/**
- * Log the unlock-window write refusal once per unlock, not once per keystroke.
- * Kept separate from `lockedWriteWarned` so a refused unlock-window write does
- * not silence the next genuine locked-workspace warning.
- */
-let unlockWriteWarned = false
-
-let cachedRaw: string | null = null
-let hasCachedEnvelope = false
-
-/** Whether this session is stuck routing writes to the legacy key. */
-export const isLegacyPreferred = (): boolean => preferLegacy
-
-/** Sticks (or clears) the session's legacy routing; startup fallbacks only. */
-export const setLegacyPreferred = (preferred: boolean): void => {
-  preferLegacy = preferred
-}
-
-/** Clears the locked-write warning latch so the next lock warns once again. */
-export const resetLockedWriteWarning = (): void => {
-  lockedWriteWarned = false
-  unlockWriteWarned = false
-}
 
 /** Read the legacy Zustand envelope verbatim. */
 export const readLegacyRaw = (): string | null => {
@@ -98,24 +83,6 @@ const legacyStorage = (): StateStorage | null => {
   }
 }
 
-/**
- * Cache raw bytes for the synchronous quarantine path.
- *
- * A refused record has no value but DOES have bytes worth preserving — the
- * refusal path reads them back to quarantine them. Dropping `raw` whenever the
- * value is null would silently lose the only copy this page could offer.
- */
-export const cacheRawEnvelope = (value: StorageValue<unknown> | null, raw: string | null): void => {
-  hasCachedEnvelope = value !== null
-  cachedRaw = raw ?? (value === null ? null : JSON.stringify(value))
-}
-
-/** Last-read canonical envelope bytes, for quarantine without a second read. */
-export const getCanonicalRawEnvelope = (): string | null => cachedRaw
-
-/** Whether hydration read a canonical or legacy envelope for this page. */
-export const hasCanonicalStoredEnvelope = (): boolean => hasCachedEnvelope
-
 /** Outcome of one canonical persistence attempt (#1327). */
 export interface CanonicalWriteResult {
   /** Whether the envelope reached storage at all. */
@@ -131,6 +98,13 @@ const UNWRITTEN_RESULT: CanonicalWriteResult = {
   ok: false,
   verified: false,
   error: 'no studio write has settled yet',
+}
+
+/** Result reported when a deferred write resolves to no envelope at its turn. */
+const NOTHING_SAVED_RESULT: CanonicalWriteResult = {
+  ok: false,
+  verified: false,
+  error: 'nothing has been saved in this session yet',
 }
 
 const writeThroughIndexedDb = async (
@@ -149,8 +123,7 @@ const writeThroughIndexedDb = async (
     writeMetadata(value)
     removeLegacyAfterVerifiedWrite()
     cacheRawEnvelope(value, isAtRestEnvelope(record) ? JSON.stringify(record) : legacyRaw)
-    lockedWriteWarned = false
-    unlockWriteWarned = false
+    clearWriteWarningLatches()
     setStatus('indexeddb')
     return { ok: true, verified: true, error: null }
   } catch (error) {
@@ -203,13 +176,13 @@ const launchCanonicalWrite = (value: StorageValue<unknown>): WriteLaunch => {
 
   const encrypted = isAtRestEncryptionEnabled()
   if (encrypted && !hasAtRestSessionKey()) {
-    if (!lockedWriteWarned) {
+    if (!wasLockedWriteWarned()) {
       log.warn(
         'Studio is not saving: the encrypted workspace is locked, so this ' +
           'session holds no key. Unlock it to save changes; the encrypted ' +
           'library on disk is untouched.',
       )
-      lockedWriteWarned = true
+      markLockedWriteWarned()
     }
     setStatus('locked', 'the encrypted workspace is locked')
     return {
@@ -221,12 +194,12 @@ const launchCanonicalWrite = (value: StorageValue<unknown>): WriteLaunch => {
   // An unlock has installed its key but has not rehydrated the corpus yet;
   // the live store still holds the locked (empty) workspace, and persisting
   // it now would encrypt that emptiness over the real encrypted library.
-  // A refused write must not become `latestEnvelope`: the retry entry point
+  // A refused write must not become the retry target: the retry entry point
   // would otherwise re-offer that stale emptiness after the unlock settles.
   if (encrypted && isAtRestUnlockInFlight()) {
-    if (!unlockWriteWarned) {
+    if (!wasUnlockWriteWarned()) {
       log.warn('Studio is not saving: the encrypted library is still being reloaded after unlock')
-      unlockWriteWarned = true
+      markUnlockWriteWarned()
     }
     setStatus('locked', 'the encrypted library is still being reloaded')
     return {
@@ -239,12 +212,12 @@ const launchCanonicalWrite = (value: StorageValue<unknown>): WriteLaunch => {
     }
   }
 
-  latestEnvelope = value
+  setRetryEnvelope(value)
 
   const legacy = encrypted ? null : legacyStorage()
   const legacyRaw = JSON.stringify(value)
 
-  if (typeof indexedDB !== 'undefined' && !preferLegacy) {
+  if (typeof indexedDB !== 'undefined' && !isLegacyPreferred()) {
     return { settled: false, promise: writeThroughIndexedDb(value, legacyRaw) }
   }
 
@@ -282,14 +255,6 @@ const launchCanonicalWrite = (value: StorageValue<unknown>): WriteLaunch => {
   }
 }
 
-/** Awaits one launched write to its result; never rejects. */
-const performCanonicalWrite = async (
-  value: StorageValue<unknown>,
-): Promise<CanonicalWriteResult> => {
-  const launch = launchCanonicalWrite(value)
-  return launch.settled ? launch.result : launch.promise
-}
-
 /** Serializes canonical writes; the tail always settles with the latest result. */
 let writeQueue: Promise<CanonicalWriteResult> = Promise.resolve(UNWRITTEN_RESULT)
 
@@ -299,13 +264,18 @@ let inFlightWrites = 0
 /**
  * Queues one canonical write and returns its result promise.
  *
+ * `resolveValue` is evaluated at the write's serialized turn, after every
+ * earlier queued write has run its eligibility guards: a retry therefore
+ * targets whatever the newest accepted envelope is when it executes, never
+ * what it was at click time.
+ *
  * With nothing in flight a synchronous-capable write runs inside the calling
  * task; otherwise it chains behind the queue so writes never interleave. The
  * queue tail always settles with a result, so neither the caller nor later
  * writes observe an unhandled rejection.
  */
-export const enqueueCanonicalWrite = (
-  value: StorageValue<unknown>,
+const enqueueCanonicalWriteJob = (
+  resolveValue: () => StorageValue<unknown> | null,
 ): Promise<CanonicalWriteResult> => {
   const settle = (run: Promise<CanonicalWriteResult>): Promise<CanonicalWriteResult> => {
     writeQueue = run.then(
@@ -325,7 +295,16 @@ export const enqueueCanonicalWrite = (
     return run
   }
 
+  const perform = async (): Promise<CanonicalWriteResult> => {
+    const queued = resolveValue()
+    if (queued === null) return NOTHING_SAVED_RESULT
+    const launch = launchCanonicalWrite(queued)
+    return launch.settled ? launch.result : launch.promise
+  }
+
   if (inFlightWrites === 0) {
+    const value = resolveValue()
+    if (value === null) return Promise.resolve(NOTHING_SAVED_RESULT)
     const launch = launchCanonicalWrite(value)
     if (launch.settled) {
       writeQueue = Promise.resolve(launch.result)
@@ -335,8 +314,13 @@ export const enqueueCanonicalWrite = (
     return settle(launch.promise)
   }
   inFlightWrites += 1
-  return settle(writeQueue.then(() => performCanonicalWrite(value)))
+  return settle(writeQueue.then(perform))
 }
+
+/** Queues one canonical write of a known envelope. */
+export const enqueueCanonicalWrite = (
+  value: StorageValue<unknown>,
+): Promise<CanonicalWriteResult> => enqueueCanonicalWriteJob(() => value)
 
 /**
  * Persists an envelope through the same verified write path as `setItem` and
@@ -368,20 +352,16 @@ export const whenCanonicalWriteSettles = async (): Promise<CanonicalWriteResult>
  * Re-attempts the newest in-memory envelope through the normal write path
  * (#1326).
  *
+ * The target is read when the retry runs, not when it is queued: a write
+ * enqueued just before the click has not launched yet, and caching the older
+ * envelope here would land it after the newer one (plan 264 #18).
+ *
  * Encrypted workspaces retry through `encodeCanonicalRecord`, so a locked
  * session reports `locked` and no plaintext is ever written; the at-rest guard
  * already refuses plaintext records outright.
  */
-export const retryCanonicalPersist = (): Promise<CanonicalWriteResult> => {
-  if (latestEnvelope === null) {
-    return Promise.resolve({
-      ok: false,
-      verified: false,
-      error: 'nothing has been saved in this session yet',
-    })
-  }
-  return enqueueCanonicalWrite(latestEnvelope)
-}
+export const retryCanonicalPersist = (): Promise<CanonicalWriteResult> =>
+  enqueueCanonicalWriteJob(getRetryEnvelope)
 
 /**
  * Reads back the envelope the last write landed in, wherever it landed.
@@ -453,12 +433,7 @@ export const deleteCanonicalRecord = async (): Promise<void> => {
 
 /** Clears the write path's session state (adapter test reset). */
 export const resetCanonicalWriteRoutingForTests = (): void => {
-  preferLegacy = false
-  latestEnvelope = null
-  lockedWriteWarned = false
-  unlockWriteWarned = false
+  resetWriteRoutingForTests()
   inFlightWrites = 0
   writeQueue = Promise.resolve(UNWRITTEN_RESULT)
-  cachedRaw = null
-  hasCachedEnvelope = false
 }

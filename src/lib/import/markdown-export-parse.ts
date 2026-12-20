@@ -14,6 +14,7 @@ import {
   parseMarkdownTypeValue,
   readMarkdownExportFormatVersion,
 } from '@/lib/export/markdown-grammar'
+import { sanitizeUrl } from '@/lib/security'
 import {
   buildVaultLinkIndex,
   convertVaultLinks,
@@ -80,6 +81,8 @@ interface ExportSection {
   content: string
   createdAt: string
   updatedAt: string
+  /** Sanitized `**Source:**` URL; empty when absent or unsafe. */
+  sourceUrl: string
   links: { targetId: string; relation: string }[]
   claims: ExportClaim[]
 }
@@ -125,6 +128,7 @@ const parseSection = (section: string, warnings: string[], formatVersion: number
   let tags: string[] = []
   let createdAt = ''
   let updatedAt = ''
+  let sourceUrl = ''
   const descriptionParts: string[] = []
   const contentLines: string[] = []
   const links: ExportSection['links'] = []
@@ -141,8 +145,29 @@ const parseSection = (section: string, warnings: string[], formatVersion: number
     claimsAt === -1 ? lines.length : claimsAt,
   )
 
+  // Metadata ends at the blank line between it and the body, so body lines
+  // (including "> quote" paragraphs) are never read as description.
+  let inMetadata = true
+  let metadataSeen = false
   for (let index = 1; index < metaEnd; index += 1) {
     const line = lines[index] ?? ''
+    if (inMetadata && line === '') {
+      // The title is followed by a blank before any field, and the writer
+      // separates the field block from an optional description. Metadata
+      // ends only at a blank that comes after a field and before no
+      // description line.
+      const next = lines.slice(index + 1, metaEnd).find((l) => l !== '')
+      if (metadataSeen && !next?.startsWith('> ')) inMetadata = false
+      continue
+    }
+    if (inMetadata) metadataSeen = true
+    if (!inMetadata) {
+      // Body: never reinterpreted as metadata (a "> " quote paragraph or a
+      // line that happens to start with a field marker stays content).
+      // The no-body placeholder is still decoration, not content.
+      if (line !== MARKDOWN_NO_BODY_PLACEHOLDER) contentLines.push(line)
+      continue
+    }
     if (line.startsWith(MARKDOWN_TYPE_FIELD)) {
       const raw = line.slice(MARKDOWN_TYPE_FIELD.length)
       const parsed = parseMarkdownTypeValue(raw, formatVersion)
@@ -168,8 +193,13 @@ const parseSection = (section: string, warnings: string[], formatVersion: number
       if (!Number.isNaN(parsed.getTime())) updatedAt = parsed.toISOString()
     } else if (line.startsWith('> ')) {
       descriptionParts.push(line.slice(2))
-    } else if (line === '' || line === MARKDOWN_NO_BODY_PLACEHOLDER || line.startsWith(MARKDOWN_SOURCE_FIELD)) {
-      // Export padding, placeholders, and decoration carry no content.
+    } else if (line.startsWith(MARKDOWN_SOURCE_FIELD)) {
+      // The URL is page data from an untrusted file: re-sanitize on import
+      // rather than trusting that the exporter vetted it.
+      const raw = line.slice(MARKDOWN_SOURCE_FIELD.length).trim()
+      sourceUrl = raw === '' ? '' : sanitizeUrl(raw)
+    } else if (line === '' || line === MARKDOWN_NO_BODY_PLACEHOLDER) {
+      // Export padding and placeholders carry no content.
     } else if (isMetadataLine(line)) {
       // Covered above; kept for exhaustiveness.
     } else {
@@ -203,6 +233,7 @@ const parseSection = (section: string, warnings: string[], formatVersion: number
     content: contentLines.join('\n').trim(),
     createdAt,
     updatedAt,
+    sourceUrl,
     links,
     claims,
   }
@@ -297,6 +328,7 @@ export const parseMarkdownExport = (text: string): MarkdownImportResult => {
       tags: draft.tags,
       createdAt: draft.createdAt,
       updatedAt: draft.updatedAt,
+      ...(section.sourceUrl ? { sourceUrl: section.sourceUrl } : {}),
       links,
     }
   })

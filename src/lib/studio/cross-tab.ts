@@ -27,6 +27,9 @@ import { STUDIO_STORAGE_KEY, sanitizeHydration, partializePersistedState } from 
 import { recordDeletions, getDeletions, resetDeletions } from './cross-tab-tombstones'
 import { jsonChanged, mergeCorpus, removedIds, type CorpusMerge } from './cross-tab-merge'
 import type { ValidatedGraph, ValidatedMindMap, ValidatedLink, ValidatedTag } from './schema'
+import type { SavedGraphView } from './graph-views'
+import type { SavedSearch } from './saved-searches'
+import type { CustomTypeDef } from './custom-types'
 import { pruneDanglingCanvasRefs } from './canvas-refs'
 import { snapshotCorpus } from './history-snapshot'
 import { isSyncBlocked } from './hydration-guard'
@@ -111,6 +114,44 @@ const canvasChanged = (previous: StoreSnapshot, next: StoreSnapshot): boolean =>
   previous.links !== next.links ||
   previous.tags !== next.tags
 
+/**
+ * Persisted list slices that are shared state, not per-tab view state:
+ * propagated when they change, applied when a peer sends them.
+ * `chat` and `proposals` are deliberately absent: chat is this tab's
+ * conversation, and the review inbox holds tab-local pending decisions that a
+ * peer's empty list must not wipe.
+ */
+const SHARED_LIST_KEYS = ['savedSearches', 'graphViews', 'customEntityTypes'] as const
+
+/**
+ * Copies each shared list that differs from local into the patch.
+ * Assignments are per key so each list keeps its own element type; the
+ * remote slice is untrusted, but `applyRemoteMessage` only reaches here
+ * after `sanitizeHydration` validated it against the persisted schema.
+ */
+const setSharedListsIfChanged = (
+  patch: Partial<StoreSnapshot>,
+  current: StoreSnapshot,
+  remote: RemoteCanvasFields & {
+    savedSearches?: SavedSearch[]
+    graphViews?: SavedGraphView[]
+    customEntityTypes?: CustomTypeDef[]
+  },
+): void => {
+  const savedSearches = remote.savedSearches
+  if (savedSearches !== undefined && jsonChanged(current.savedSearches, savedSearches)) {
+    patch.savedSearches = savedSearches
+  }
+  const graphViews = remote.graphViews
+  if (graphViews !== undefined && jsonChanged(current.graphViews, graphViews)) {
+    patch.graphViews = graphViews
+  }
+  const customEntityTypes = remote.customEntityTypes
+  if (customEntityTypes !== undefined && jsonChanged(current.customEntityTypes, customEntityTypes)) {
+    patch.customEntityTypes = customEntityTypes
+  }
+}
+
 const setGraphIfChanged = (
   patch: Partial<StoreSnapshot>,
   local: ValidatedGraph | undefined,
@@ -159,6 +200,9 @@ const buildStatePatch = (
 ): Partial<StoreSnapshot> => {
   const patch: Partial<StoreSnapshot> = {}
   const corpusChanged = merge.entitiesChanged || merge.claimsChanged
+  // Shared list slices ride along with every accepted envelope; tab-local
+  // slices are never touched here.
+  setSharedListsIfChanged(patch, current, remote)
   if (merge.entitiesChanged) {
     patch.entities = merge.entities
   }
@@ -228,7 +272,11 @@ const applyRemoteMessage = (
     deletedEntities,
     deletedClaims,
   )
-  const changed = merge.entitiesChanged || merge.claimsChanged || canvasFieldsChanged(current, verdict.data)
+  const changed =
+    merge.entitiesChanged ||
+    merge.claimsChanged ||
+    canvasFieldsChanged(current, verdict.data) ||
+    SHARED_LIST_KEYS.some((key) => jsonChanged(current[key], verdict.data[key]))
   if (!changed) {
     return false
   }
@@ -412,7 +460,8 @@ export const initCrossTabSync = (): (() => void) => {
     if (
       state.entities === previous.entities &&
       state.claims === previous.claims &&
-      !canvasChanged(previous, state)
+      !canvasChanged(previous, state) &&
+      !SHARED_LIST_KEYS.some((key) => previous[key] !== state[key])
     ) {
       return
     }

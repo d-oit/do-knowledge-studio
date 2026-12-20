@@ -17,9 +17,13 @@ import { search, resetSearchCache, type SearchResult } from './retrieval'
 export type SearchWorkerRequest =
   | {
       id: string
-      type: 'SEARCH'
+      type: 'SET_CORPUS'
       entities: Entity[]
       claims: Claim[]
+    }
+  | {
+      id: string
+      type: 'SEARCH'
       query: string
       limit?: number
     }
@@ -36,6 +40,10 @@ export type SearchWorkerResponse =
     }
   | {
       id: string
+      type: 'CORPUS_SET'
+    }
+  | {
+      id: string
       type: 'RESET_SUCCESS'
     }
   | {
@@ -45,22 +53,41 @@ export type SearchWorkerResponse =
     }
 
 /**
- * Synchronous handler for SEARCH/RESET requests; errors are reported as
- * explicit ERROR replies so the worker never silently drops a request.
+ * Corpus the client last handed this worker. Kept by reference: the
+ * retrieval index is reference-cached, so re-sending the same arrays costs
+ * nothing while a changed corpus rebuilds only what changed.
+ */
+let workerCorpus: { entities: Entity[]; claims: Claim[] } = { entities: [], claims: [] }
+
+/**
+ * Synchronous handler for SET_CORPUS/SEARCH/RESET requests; errors are
+ * reported as explicit ERROR replies so the worker never silently drops a
+ * request.
+ *
+ * The corpus travels once per change instead of with every query: shipping it
+ * on each SEARCH made the structured clone (and the cache-defeating copy) the
+ * dominant cost of a keystroke.
  */
 export const handleWorkerMessage = (
   data: SearchWorkerRequest,
   postReply: (msg: SearchWorkerResponse) => void,
 ): void => {
   try {
+    if (data.type === 'SET_CORPUS') {
+      workerCorpus = { entities: data.entities, claims: data.claims }
+      postReply({ id: data.id, type: 'CORPUS_SET' })
+      return
+    }
+
     if (data.type === 'RESET') {
+      workerCorpus = { entities: [], claims: [] }
       resetSearchCache()
       postReply({ id: data.id, type: 'RESET_SUCCESS' })
       return
     }
 
     if (data.type === 'SEARCH') {
-      const results = search(data.entities, data.claims, data.query, data.limit)
+      const results = search(workerCorpus.entities, workerCorpus.claims, data.query, data.limit)
       postReply({ id: data.id, type: 'SUCCESS', results })
       return
     }

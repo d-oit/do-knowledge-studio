@@ -341,6 +341,9 @@ export const useFilteredEntities = (searchSortField?: LibrarySortField): Entity[
   }, [entities, claims, deferredQuery, typeFilter, sortBy, sortDir, searchSortField])
 }
 
+/** How many recently updated entities the home dashboard surfaces. */
+export const RECENT_ENTITIES_LIMIT = 5
+
 /** Computes library statistics: entity counts by type, claim totals, and recent items. */
 export const useStats = () => {
   const entities = useStudioStore((s) => s.entities)
@@ -355,7 +358,9 @@ export const useStats = () => {
       {} as Record<string, number>,
     )
     const verified = claims.filter((c) => c.verification === 'verified').length
-    const recent = [...entities].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 5)
+    const recent = [...entities]
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      .slice(0, RECENT_ENTITIES_LIMIT)
     return {
       total: entities.length,
       claims: claims.length,

@@ -11,6 +11,7 @@
  * retains the lexical fallback contract.
  */
 
+import { abortError } from '@/lib/abort'
 import type { Entity, Claim } from '@/lib/studio/types'
 import { logger } from '@/lib/logging/logger'
 import { search, type SearchResult } from './retrieval'
@@ -47,8 +48,8 @@ interface PendingRequest {
   timer?: ReturnType<typeof setTimeout>
 }
 
-/** The abort error thrown to callers of {@link SearchWorkerClient.searchAsync}. */
-const abortError = (): Error => new DOMException('Search aborted', 'AbortError')
+/** Copy carried by search-abort errors (message text is diagnostic). */
+const SEARCH_ABORTED_MESSAGE = 'Search aborted'
 
 /** The error thrown when the worker fails to respond within the timeout. */
 const timeoutError = (): Error => new DOMException('Search worker timed out', 'TimeoutError')
@@ -65,6 +66,11 @@ export const SEARCH_WORKER_TIMEOUT_MS = 3000
 export class SearchWorkerClient {
   private worker: Worker | null = null
   private pendingRequests = new Map<string, PendingRequest>()
+  /**
+   * Corpus last posted to the worker, by reference. The worker keeps its own
+   * copy, so an unchanged corpus is never re-cloned per query (plan 264 #7).
+   */
+  private postedCorpus: { entities: Entity[]; claims: Claim[] } | null = null
 
   constructor(customWorker?: Worker) {
     if (customWorker) {
@@ -110,7 +116,7 @@ export class SearchWorkerClient {
   ): (() => void) | undefined {
     if (!signal) return undefined
     const handler = () => {
-      onAbort(abortError())
+      onAbort(abortError(SEARCH_ABORTED_MESSAGE))
       signal.removeEventListener('abort', handler)
     }
     signal.addEventListener('abort', handler)
@@ -154,21 +160,19 @@ export class SearchWorkerClient {
     signal?: AbortSignal,
   ): Promise<SearchResult[]> {
     if (!this.worker) {
-      return signal?.aborted ? Promise.reject(abortError()) : Promise.resolve(search(entities, claims, query, limit))
+      return signal?.aborted ? Promise.reject(abortError(SEARCH_ABORTED_MESSAGE)) : Promise.resolve(search(entities, claims, query, limit))
     }
 
     const id = generateTransactionId()
     const request: SearchWorkerRequest = {
       id,
       type: 'SEARCH',
-      entities,
-      claims,
       query,
       limit,
     }
 
     return new Promise<SearchResult[]>((resolve, reject) => {
-      const cleanup = SearchWorkerClient.wireAbort(signal, () => this.settle(id, abortError()))
+      const cleanup = SearchWorkerClient.wireAbort(signal, () => this.settle(id, abortError(SEARCH_ABORTED_MESSAGE)))
       // Bound the request so a silent/broken worker can't leave callers (e.g.
       // the chat) waiting forever; the caller falls back to sync search.
       const timer = setTimeout(() => {
@@ -176,10 +180,11 @@ export class SearchWorkerClient {
       }, SEARCH_WORKER_TIMEOUT_MS)
       this.pendingRequests.set(id, { resolve, reject, cleanup, timer })
       if (signal?.aborted) {
-        this.settle(id, abortError())
+        this.settle(id, abortError(SEARCH_ABORTED_MESSAGE))
         return
       }
       try {
+        this.postCorpusIfChanged(entities, claims)
         this.worker?.postMessage(request)
       } catch (err) {
         this.settle(id, err instanceof Error ? err : new Error('Failed to post message to worker'))
@@ -207,8 +212,22 @@ export class SearchWorkerClient {
     signal?: AbortSignal,
     filter?: SemanticDocFilter,
   ): Promise<SemanticSearchOutcome> {
-    if (signal?.aborted) return Promise.reject(abortError())
+    if (signal?.aborted) return Promise.reject(abortError(SEARCH_ABORTED_MESSAGE))
     return vectorStoreSemanticSearch(entities, claims, query, limit, signal, filter)
+  }
+
+  /** Sends the corpus to the worker only when its references changed. */
+  private postCorpusIfChanged(entities: Entity[], claims: Claim[]): void {
+    const posted = this.postedCorpus
+    if (posted?.entities === entities && posted.claims === claims) return
+    const message: SearchWorkerRequest = {
+      id: generateTransactionId(),
+      type: 'SET_CORPUS',
+      entities,
+      claims,
+    }
+    this.worker?.postMessage(message)
+    this.postedCorpus = { entities, claims }
   }
 
   /** Terminate the underlying Web Worker and reject pending requests. */
@@ -217,6 +236,8 @@ export class SearchWorkerClient {
       this.worker.terminate()
       this.worker = null
     }
+    // A recreated worker starts with an empty corpus and must be re-seeded.
+    this.postedCorpus = null
     for (const id of Array.from(this.pendingRequests.keys())) {
       this.settle(id, new Error('Search worker was terminated'))
     }

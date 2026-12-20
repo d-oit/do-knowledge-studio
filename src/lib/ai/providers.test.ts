@@ -6,8 +6,9 @@ import {
   fetchOllamaModels,
   validateOllamaUrl,
   readStreamLines,
+  buildProviderRequest,
 } from './providers'
-import { OPENROUTER_ROUTERS, type ChatMessage } from './types'
+import { OPENROUTER_ROUTERS, type ChatMessage, type ChatRequest } from './types'
 import { ErrorCode } from '@/lib/errors'
 
 // ─── getAdapter ─────────────────────────────────────────────────────────────
@@ -420,6 +421,74 @@ describe('sendChatStream', () => {
 
     expect(result.provider).toBe('openrouter')
     expect(onChunk).toHaveBeenCalledWith('Hello')
+  })
+})
+
+// ─── buildProviderRequest ───────────────────────────────────────────────────
+//
+// The request setup (target resolution, body, headers, redirect policy) is
+// shared by send and sendStream; these pin the one builder both use
+// (plan 264 #25).
+
+describe('buildProviderRequest', () => {
+  const base = (overrides: Partial<ChatRequest> = {}): ChatRequest => ({
+    provider: 'openrouter',
+    model: 'openrouter/auto',
+    apiKey: 'test-key',
+    messages: [{ role: 'user', content: 'hello' }],
+    ...overrides,
+  })
+
+  it('builds the OpenRouter request with auth and app headers', () => {
+    const built = buildProviderRequest(base(), false)
+    expect(built.url).toBe('https://openrouter.ai/api/v1/chat/completions')
+    expect(built.init.method).toBe('POST')
+    expect(built.init.headers).toMatchObject({
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer test-key',
+      'X-Title': 'Do Knowledge Studio',
+    })
+    expect(JSON.parse(String(built.init.body))).toEqual({
+      model: 'openrouter/auto',
+      messages: [{ role: 'user', content: 'hello' }],
+    })
+  })
+
+  it('adds `stream: true` only for the streaming variant', () => {
+    expect(JSON.parse(String(buildProviderRequest(base(), true).init.body)).stream).toBe(true)
+    expect(JSON.parse(String(buildProviderRequest(base(), false).init.body))).not.toHaveProperty('stream')
+  })
+
+  it('merges the target default params into the OpenRouter body', () => {
+    const target = { kind: 'model' as const, slug: 'openrouter/sonoma', display_name: 'Sonoma', default_params: { temperature: 0.2 } }
+    const body = JSON.parse(String(buildProviderRequest(base({ model: target }), false).init.body))
+    expect(body).toMatchObject({ model: 'openrouter/sonoma', temperature: 0.2 })
+  })
+
+  it('builds the Ollama request against the validated base URL with no redirects', () => {
+    const built = buildProviderRequest(
+      base({ provider: 'ollama', model: 'llama3', apiKey: '', ollamaBaseUrl: 'http://localhost:11434/' }),
+      false,
+    )
+    expect(built.url).toBe('http://localhost:11434/api/chat')
+    expect(built.init.redirect).toBe('error')
+    expect(built.init.headers).not.toHaveProperty('Authorization')
+    expect(JSON.parse(String(built.init.body))).toMatchObject({ model: 'llama3', stream: false })
+  })
+
+  it('disables GPU layers for Ollama when CPU-only is requested, in both variants', () => {
+    for (const stream of [false, true]) {
+      const body = JSON.parse(String(
+        buildProviderRequest(base({ provider: 'ollama', model: 'llama3', apiKey: '', ollamaCpuOnly: true }), stream).init.body,
+      ))
+      expect(body.options).toEqual({ num_gpu: 0 })
+    }
+  })
+
+  it('rejects an OpenRouter request without a key and an off-allowlist Ollama URL', () => {
+    expect(() => buildProviderRequest(base({ apiKey: '' }), false)).toThrow(/API key is required/)
+    expect(() => buildProviderRequest(base({ provider: 'ollama', model: 'llama3', apiKey: '', ollamaBaseUrl: 'http://example.com' }), false))
+      .toThrow()
   })
 })
 

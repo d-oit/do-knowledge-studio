@@ -16,6 +16,7 @@ vi.mock('@/lib/ai', () => ({
 
 import { useAiHarnessChat, type UseAiHarnessChatOptions } from './use-ai-harness-chat'
 import { AppError, ErrorCode } from '@/lib/errors'
+import { translate } from '@/lib/i18n/messages/ai'
 
 /** Baseline hook options; individual tests override what they exercise. */
 const baseOptions: UseAiHarnessChatOptions = {
@@ -182,6 +183,35 @@ describe('useAiHarnessChat', () => {
     expect(last?.role).toBe('assistant')
     expect(last?.content).toContain('[Error] The provider returned an unexpected error.')
     expect(last?.content).not.toContain('provider exploded')
+    consoleSpy.mockRestore()
+  })
+
+  it('shows the local adapter’s specific reason instead of the generic copy (plan 264 #10)', async () => {
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    mockSendChatStream.mockRejectedValue(
+      new AppError(ErrorCode.AI_PROVIDER_ERROR, translate('ai.local.error.empty'), { safeMessage: true }),
+    )
+
+    const hook = await sendMessage('hi')
+
+    const last = hook.result.current.messages.at(-1)
+    expect(last?.content).toContain('The local model returned an empty response.')
+    expect(last?.content).not.toContain('unexpected error')
+    consoleSpy.mockRestore()
+  })
+
+  it('never echoes raw provider text for a generic provider error', async () => {
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    mockSendChatStream.mockRejectedValue(
+      new AppError(ErrorCode.AI_PROVIDER_ERROR, 'OpenRouter error 500: {"error":{"message":"upstream exploded"}}'),
+    )
+
+    const hook = await sendMessage('hi')
+
+    const last = hook.result.current.messages.at(-1)
+    expect(last?.content).toContain('The provider returned an unexpected error.')
+    expect(last?.content).not.toContain('upstream exploded')
+    expect(last?.content).not.toContain('{"error"')
     consoleSpy.mockRestore()
   })
 
@@ -510,6 +540,106 @@ describe('useAiHarnessChat', () => {
     expect(userMsg.id).not.toBe(assistantMsg.id)
     expect(typeof userMsg.id).toBe('string')
     expect(typeof assistantMsg.id).toBe('string')
+  })
+
+  it('ignores deltas that arrive after Stop (plan 264 #13)', async () => {
+    const deltas: { onChunk: ((chunk: string) => void) | null } = { onChunk: null }
+    const { promise: firstDeltaSeen, resolve: markFirstDelta } = Promise.withResolvers<void>()
+    const { promise: release, resolve: releaseStream } = Promise.withResolvers<ChatResult>()
+
+    mockSendChatStream.mockImplementation(async (_request, onChunk) => {
+      deltas.onChunk = onChunk
+      onChunk('Before stop')
+      markFirstDelta()
+      return release
+    })
+
+    const hook = renderHook(() => useAiHarnessChat({ ...baseOptions }))
+    act(() => { hook.result.current.setInput('hi') })
+    let pending: Promise<void> = Promise.resolve()
+    act(() => { pending = hook.result.current.handleSend() })
+    await act(async () => { await firstDeltaSeen })
+
+    act(() => { hook.result.current.stop() })
+    // The provider keeps forwarding deltas until generation settles; none of
+    // them may reach the transcript after the stop.
+    act(() => { deltas.onChunk?.(' after stop') })
+    releaseStream(resultFor('Before stop after stop'))
+    await act(async () => { await pending })
+
+    const last = hook.result.current.messages.at(-1)
+    expect(last?.content).toBe('Before stop')
+  })
+
+  it('does not let a superseded turn overwrite the newer turn state (plan 264 #13)', async () => {
+    const turns: { onChunk: ((chunk: string) => void) | null }[] = []
+    const releases: Array<(result: ChatResult) => void> = []
+
+    mockSendChatStream.mockImplementation((_request, onChunk) => {
+      turns.push({ onChunk })
+      const { promise, resolve } = Promise.withResolvers<ChatResult>()
+      releases.push(resolve)
+      return promise
+    })
+
+    const hook = renderHook(() => useAiHarnessChat({ ...baseOptions }))
+    act(() => { hook.result.current.setInput('first') })
+    let firstTurn: Promise<void> = Promise.resolve()
+    act(() => { firstTurn = hook.result.current.handleSend() })
+    await waitFor(() => { expect(turns).toHaveLength(1) })
+
+    act(() => { turns[0]?.onChunk?.('A partial') })
+    // B starts while A is still streaming: A is aborted but its provider
+    // promise settles later. B's turn is not awaited here: it only settles
+    // when its stream is released below.
+    let secondTurn: Promise<void> = Promise.resolve()
+    act(() => { secondTurn = hook.result.current.handleSend('second') })
+    await waitFor(() => { expect(turns).toHaveLength(2) })
+    expect(hook.result.current.isLoading).toBe(true)
+
+    // A's late delta and late result must not touch B's bubble or loading.
+    act(() => { turns[0]?.onChunk?.(' late A') })
+    releases[0]?.(resultFor('A partial late A'))
+    await act(async () => { await firstTurn })
+
+    expect(hook.result.current.messages.some((m) => m.content.includes('late A'))).toBe(false)
+    expect(hook.result.current.isLoading).toBe(true)
+
+    act(() => { turns[1]?.onChunk?.('B answer') })
+    releases[1]?.(resultFor('B answer'))
+    await act(async () => { await secondTurn })
+    await waitFor(() => { expect(hook.result.current.isLoading).toBe(false) })
+    const last = hook.result.current.messages.at(-1)
+    expect(last?.content).toBe('B answer')
+  })
+
+  it('keeps handleSend identity stable across streamed chunks (plan 264 #22)', async () => {
+    const { promise: firstDeltaSeen, resolve: markFirstDelta } = Promise.withResolvers<void>()
+    const { promise: secondDeltaSeen, resolve: markSecondDelta } = Promise.withResolvers<void>()
+    const { promise: release, resolve: releaseStream } = Promise.withResolvers<ChatResult>()
+
+    mockSendChatStream.mockImplementation(async (_request, onChunk) => {
+      onChunk('Chunk 1')
+      markFirstDelta()
+      await secondDeltaSeen
+      onChunk(' Chunk 2')
+      return release
+    })
+
+    const hook = renderHook(() => useAiHarnessChat({ ...baseOptions }))
+    act(() => { hook.result.current.setInput('hi') })
+    let pending: Promise<void> = Promise.resolve()
+    act(() => { pending = hook.result.current.handleSend() })
+    await act(async () => { await firstDeltaSeen })
+    const afterFirstChunk = hook.result.current.handleSend
+
+    // The next chunk appends a message and re-renders; `handleSend` is
+    // consumed by memoized children, so its identity must survive it.
+    markSecondDelta()
+    await waitFor(() => { expect(hook.result.current.messages.at(-1)?.content).toBe('Chunk 1 Chunk 2') })
+    expect(hook.result.current.handleSend).toBe(afterFirstChunk)
+    releaseStream(resultFor('Chunk 1 Chunk 2'))
+    await act(async () => { await pending })
   })
 
   it('keeps the assistant id stable while the bubble is updated in place mid-stream (#928)', async () => {

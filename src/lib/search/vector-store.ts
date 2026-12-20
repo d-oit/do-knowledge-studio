@@ -19,6 +19,7 @@
  * point.
  */
 
+import { isAbortError, raceWithAbort, throwIfAborted } from '@/lib/abort'
 import type { Entity, Claim } from '@/lib/studio/types'
 import {
   disposeEmbedder,
@@ -164,7 +165,7 @@ const embedChangedDocs = async (
   let dimensions = indexedDimensions
   let completed = alreadyDone
   for (let offset = 0; offset < changed.length; offset += EMBED_BATCH_SIZE) {
-    if (signal?.aborted) throw abortError()
+    throwIfAborted(signal, SEARCH_ABORTED_MESSAGE)
     const batch = changed.slice(offset, offset + EMBED_BATCH_SIZE)
     const embedded = await embedTexts(
       batch.map((doc) => truncateForEmbedding(doc.fullText)),
@@ -231,7 +232,7 @@ const doBuildIndex = async (
     (indexedCorpusDigest !== digest || indexedModelFingerprint !== runtimeFingerprint)
   ) {
     cacheCheckedDigest = digest + runtimeFingerprint
-    if (signal?.aborted) throw abortError()
+    throwIfAborted(signal, SEARCH_ABORTED_MESSAGE)
     setSemanticIndexProgress({ status: 'loading-cache', completed: 0, total: docs.length, reason: null })
     const cached = await loadSemanticCache({ modelFingerprint: runtimeFingerprint, corpusDigest: digest })
     if (cached !== null && isValidSnapshot(cached)) {
@@ -326,29 +327,8 @@ const doBuildIndex = async (
   return { ok: true, count: defaultVectorStore.size }
 }
 
-/** The cancellation error every abort path in this module rejects with. */
-const abortError = (): Error => new DOMException('Semantic search aborted', 'AbortError')
-
-/**
- * Resolves with the awaitable's result unless `signal` fires first, in which
- * case it rejects with AbortError and cleans up its listener.
- */
-const raceWithAbort = async <T>(awaitable: Promise<T>, signal?: AbortSignal): Promise<T> => {
-  if (signal?.aborted) throw abortError()
-  if (!signal) return awaitable
-  const { promise, resolve, reject } = Promise.withResolvers<T>()
-  const onAbort = (): void => reject(abortError())
-  signal.addEventListener('abort', onAbort)
-  awaitable.then(
-    (value) => resolve(value),
-    (err) => reject(err),
-  )
-  try {
-    return await promise
-  } finally {
-    signal.removeEventListener('abort', onAbort)
-  }
-}
+/** Copy carried by this module's abort errors (message text is diagnostic). */
+const SEARCH_ABORTED_MESSAGE = 'Semantic search aborted'
 
 const buildVectorIndex = async (
   entities: Entity[],
@@ -356,7 +336,7 @@ const buildVectorIndex = async (
   signal?: AbortSignal,
 ): Promise<VectorIndexResult> => {
   for (;;) {
-    if (signal?.aborted) throw abortError()
+    throwIfAborted(signal, SEARCH_ABORTED_MESSAGE)
     if (entities === lastIndexedEntities && claims === lastIndexedClaims) {
       return { ok: true, count: defaultVectorStore.size }
     }
@@ -369,12 +349,9 @@ const buildVectorIndex = async (
         if (indexBuilding === promise) indexBuilding = null
       }
     }
-    await raceWithAbort(indexBuilding.catch(() => undefined), signal)
+    await raceWithAbort(indexBuilding.catch(() => undefined), signal, SEARCH_ABORTED_MESSAGE)
   }
 }
-
-const isAbortError = (err: unknown): boolean =>
-  err instanceof DOMException && err.name === 'AbortError'
 
 const lexicalFallback = (
   entities: Entity[],

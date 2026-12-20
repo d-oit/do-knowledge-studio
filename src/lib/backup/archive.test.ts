@@ -354,6 +354,46 @@ describe('restore composition', () => {
   })
 })
 
+describe('cross-package parity: the two verifiers agree on limits (plan 264 #3)', () => {
+  it('both reject a manifest schema version newer than this build', async () => {
+    const raw = await buildBackupArchive(source)
+    const envelope = parseEnvelope(raw)
+    const manifest = envelope.manifest as { schemaVersion: number }
+    manifest.schemaVersion = CURRENT_SCHEMA_VERSION + 1
+    const future = JSON.stringify(envelope)
+
+    expect(await verifyBackupArchive(future)).toMatchObject({ ok: false, code: 'schema-version' })
+    // Core's own verifier has no build ceiling by default (CLI behavior is
+    // unchanged); the studio's shared verifier injects CURRENT_SCHEMA_VERSION.
+    expect((await verifyBackupArchiveCore(future)).ok).toBe(true)
+    expect(
+      await verifyBackupArchiveCore(future, undefined, {
+        currentSchemaVersion: CURRENT_SCHEMA_VERSION,
+      }),
+    ).toMatchObject({ ok: false, code: 'schema-version' })
+  })
+
+  it('both reject a saved search whose name exceeds the shared limit', async () => {
+    const raw = await buildBackupArchive(sourceWithCollections)
+    const envelope = parseEnvelope(raw)
+    const files = envelope.files as Record<string, string>
+    const invalidPayload = JSON.stringify({
+      savedSearches: [{ ...savedCollection, name: 'x'.repeat(61) }],
+    })
+    files[BACKUP_FILE_PATHS.searches] = invalidPayload
+    const manifest = envelope.manifest as { files: { path: string; bytes: number; sha256: string }[] }
+    const entry = manifest.files.find((file) => file.path === BACKUP_FILE_PATHS.searches)
+    if (entry === undefined) throw new Error('fixture failed')
+    entry.bytes = new TextEncoder().encode(invalidPayload).length
+    entry.sha256 = await sha256Text(invalidPayload)
+    const resigned = JSON.stringify(envelope)
+
+    expect(await verifyBackupArchive(resigned)).toMatchObject({ ok: false, code: 'payload' })
+    // Core checks record content, not just that `savedSearches` is an array.
+    expect(await verifyBackupArchiveCore(resigned)).toMatchObject({ ok: false, code: 'payload' })
+  })
+})
+
 describe('cross-package parity: dks-core verifies studio-built archives (plan 264)', () => {
   it('core verifies a plain studio archive carrying saved searches', async () => {
     const raw = await buildBackupArchive(sourceWithCollections)
@@ -380,5 +420,16 @@ describe('cross-package parity: dks-core verifies studio-built archives (plan 26
   it('core still verifies a studio archive without saved searches', async () => {
     const r = await verifyBackupArchiveCore(await buildBackupArchive(source))
     expect(r.ok).toBe(true)
+  })
+  it('core rejects a future schema version when handed the studio ceiling', async () => {
+    const envelope = parseEnvelope(await buildBackupArchive(source))
+    const manifest = envelope.manifest as { schemaVersion: number }
+    manifest.schemaVersion = CURRENT_SCHEMA_VERSION + 1
+    const r = await verifyBackupArchiveCore(JSON.stringify(envelope), undefined, {
+      currentSchemaVersion: CURRENT_SCHEMA_VERSION,
+    })
+    expect(r.ok).toBe(false)
+    if (r.ok) return
+    expect(r.code).toBe('schema-version')
   })
 })

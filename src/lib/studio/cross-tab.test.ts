@@ -13,6 +13,7 @@ import { resetDeletions } from './cross-tab-tombstones'
 import { STUDIO_STORAGE_KEY } from './hydration'
 import { AT_REST_MIGRATION_KEY } from './at-rest-session'
 import type { Entity, Claim } from './types'
+import { buildSavedGraphView } from './graph-views'
 
 const ENTITY_A: Entity = {
   id: 'ent-a',
@@ -81,6 +82,13 @@ describe('cross-tab store coordination', () => {
       mindMap: undefined,
       links: undefined,
       tags: undefined,
+      // Shared list slices persist across tests in this file's store; reset
+      // them so a propagation test cannot make a later one look changed.
+      savedSearches: [],
+      graphViews: [],
+      customEntityTypes: [],
+      proposals: [],
+      chat: [],
     })
   })
 
@@ -257,6 +265,107 @@ describe('cross-tab store coordination', () => {
     expect(useStudioStore.getState().graph).toEqual(remoteGraph)
     expect(useStudioStore.getState().tags).toEqual(remoteTags)
   })
+
+
+  it('broadcasts a list-only change (saved search) that leaves the corpus untouched', () => {
+    const posted: unknown[] = []
+    vi.stubGlobal('BroadcastChannel', class {
+      postMessage = (m: unknown) => { posted.push(m) }
+      close = () => undefined
+    })
+    initCrossTabSync()
+
+    const savedSearch = {
+      id: 'search-1',
+      name: 'Unverified research',
+      query: 'research',
+      mode: 'hybrid' as const,
+      types: [],
+      tags: [],
+      claimStatus: ['unverified' as const],
+      minConfidence: 0,
+      updatedWithinDays: 7,
+      hasConflictsOnly: false,
+      createdAt: '2026-01-01T00:00:00.000Z',
+    }
+    useStudioStore.setState({ savedSearches: [savedSearch] })
+
+    expect(posted).toHaveLength(1)
+    // The whole persisted slice is the wire payload; the new saved search is
+    // what makes a corpus-unchanged change worth broadcasting at all.
+    expect(posted[0]).toMatchObject({ payload: { savedSearches: [savedSearch] } })
+  })
+
+  it('applies list slices piggybacked on a corpus update', () => {
+    useStudioStore.setState({ entities: [ENTITY_B], claims: [CLAIM_B], savedSearches: [] })
+    const remoteSearch = {
+      id: 'search-1',
+      name: 'From tab A',
+      query: 'alpha',
+      mode: 'lexical' as const,
+      types: [],
+      tags: [],
+      claimStatus: [],
+      minConfidence: 0.5,
+      updatedWithinDays: 0,
+      hasConflictsOnly: false,
+      createdAt: '2026-01-01T00:00:00.000Z',
+    }
+
+    const remoteView = buildSavedGraphView(
+      {
+        name: 'View',
+        filter: {
+          types: [],
+          tags: [],
+          relations: [],
+          verifiedOnly: false,
+          minConfidence: 0,
+          updatedAfter: null,
+          updatedBefore: null,
+        },
+        layout: 'force',
+        focusMode: false,
+        viewport: { panX: 0, panY: 0, zoom: 1 },
+        query: null,
+      },
+      { id: 'view-1', createdAt: '2026-01-01T00:00:00.000Z' },
+    )
+
+    const applied = applyRemoteEnvelope(
+      {
+        entities: [ENTITY_A],
+        claims: [],
+        savedSearches: [remoteSearch],
+        graphViews: [remoteView],
+      },
+      'tab-a-origin',
+    )
+
+    expect(applied).toBe(true)
+    expect(useStudioStore.getState().savedSearches).toEqual([remoteSearch])
+    expect(useStudioStore.getState().graphViews).toHaveLength(1)
+  })
+
+  it('keeps tab-local view state when lists arrive with a corpus update', () => {
+    useStudioStore.setState({ entities: [ENTITY_B], claims: [CLAIM_B], proposals: [], chat: [] })
+
+    applyRemoteEnvelope(
+      {
+        entities: [ENTITY_A],
+        claims: [],
+        // A peer with an empty inbox must not wipe a locally pending review,
+        // and chat history is per-tab conversation, not shared corpus.
+        proposals: [],
+        chat: [{ id: 'c1', role: 'user', content: 'from another tab' }],
+      },
+      'tab-a-origin',
+    )
+
+    expect(useStudioStore.getState().proposals).toEqual([])
+    expect(useStudioStore.getState().chat).toEqual([])
+  })
+
 
   it('ignores redundant envelopes whose canvas fields also match local state', () => {
     const remoteGraph = {

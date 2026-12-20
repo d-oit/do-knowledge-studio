@@ -1,3 +1,4 @@
+import { abortError, isAbortError } from '@/lib/abort'
 import { AppError, ErrorCode } from '@/lib/errors'
 
 /**
@@ -47,15 +48,8 @@ const HTTP_SERVER_ERROR_MIN = 500
 /** Last HTTP status in the retryable 5xx server-error range. */
 const HTTP_SERVER_ERROR_MAX = 599
 
-/** DOMException name used by a caller-initiated abort (`AbortController.abort`). */
-const ABORT_ERROR_NAME = 'AbortError'
-
 /** DOMException name used by a timeout-driven abort (`AbortSignal.timeout`). */
 const TIMEOUT_ERROR_NAME = 'TimeoutError'
-
-/** True for a DOMException produced by an `AbortSignal` abort. */
-export const isAbortError = (error: unknown): boolean =>
-  error instanceof DOMException && error.name === ABORT_ERROR_NAME
 
 /** True when a response status is worth retrying before any body is consumed. */
 export const isRetryableStatus = (status: number): boolean =>
@@ -106,7 +100,7 @@ const delayUntil = (ms: number, signal?: AbortSignal): Promise<void> => {
   const { promise, resolve, reject } = Promise.withResolvers<void>()
   const onAbort = (): void => {
     clearTimeout(timerId)
-    reject(signal?.reason ?? new DOMException('Aborted', ABORT_ERROR_NAME))
+    reject(signal?.reason ?? abortError())
   }
   const timerId = setTimeout(() => {
     signal?.removeEventListener('abort', onAbort)
@@ -157,6 +151,10 @@ export const parseProviderResponse = async <T>(
   try {
     body = await response.json()
   } catch (error) {
+    // A cancel during the body read is not malformed content: keep the
+    // AbortError identity so the harness stays silent on it (plan 264 #9),
+    // exactly as the fetch path does.
+    if (isAbortError(error)) throw error
     throw new AppError(ErrorCode.AI_PROVIDER_ERROR, `${label} returned a malformed response body`, {
       cause: error,
     })

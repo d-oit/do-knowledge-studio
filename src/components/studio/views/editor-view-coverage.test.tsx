@@ -19,6 +19,7 @@ vi.mock('lucide-react', () => {
   return {
     AlertTriangle: Icon,
     RotateCcw: Icon,
+    Check: Icon,
     History: Icon,
     Save: Icon,
     X: Icon,
@@ -165,6 +166,8 @@ vi.mock('@/lib/studio/store', () => ({
 }))
 
 import { EditorView } from './editor-view'
+import { EditorStatusBar } from '../editor-hooks'
+import type { Entity } from '@/lib/studio/types'
 import * as editor from '@/lib/editor'
 
 describe('EditorView branch coverage', () => {
@@ -450,5 +453,80 @@ describe('EditorView branch coverage', () => {
     const textarea = screen.getByLabelText('Editor content')
     fireEvent.keyDown(textarea, { key: 's', ctrlKey: true })
     expect(mockCommitEntities).toHaveBeenCalled()
+  })
+})
+
+describe('EditorStatusBar data-loss visibility', () => {
+  const baseProps = (overrides: Partial<Parameters<typeof EditorStatusBar>[0]> = {}) => ({
+    wordCount: 12,
+    charCount: 64,
+    isDirty: false,
+    draftStatus: null,
+    editing: mockEntities[0] as Entity,
+    onDiscard: vi.fn(),
+    onSave: vi.fn(),
+    nameValid: true,
+    ...overrides,
+  })
+
+  it('renders session-only as a warning chip with the full sentence for screen readers', () => {
+    render(<EditorStatusBar {...baseProps({ draftStatus: 'session-only' })} />)
+    const chip = screen.getByTitle('Session only — drafts are not persisted while the workspace is encrypted')
+    expect(within(chip).getByText('Session only')).toBeDefined()
+    // The full sentence stays accessible to assistive tech inside the chip.
+    expect(screen.getByText('Session only — drafts are not persisted while the workspace is encrypted', { selector: '.sr-only' })).toBeDefined()
+  })
+
+  it('renders a draft error with a Retry action that invokes onRetry', () => {
+    const onRetry = vi.fn()
+    render(<EditorStatusBar {...baseProps({ draftStatus: 'error', onRetry })} />)
+    expect(screen.getByText('Could not save draft')).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry draft save' }))
+    expect(onRetry).toHaveBeenCalledTimes(1)
+  })
+
+  it('omits the Retry action when no onRetry handler is wired', () => {
+    render(<EditorStatusBar {...baseProps({ draftStatus: 'error' })} />)
+    expect(screen.queryByRole('button', { name: 'Retry draft save' })).toBeNull()
+  })
+
+  it('does not claim a save when a dirty edit is undone back to the stored state', () => {
+    // Going dirty→clean by editing back to the baseline saves nothing: the
+    // beat must be tied to a commit, not to field equality (plan 264 #15).
+    const props = baseProps()
+    const { rerender } = render(<EditorStatusBar {...props} isDirty />)
+    rerender(<EditorStatusBar {...props} isDirty={false} />)
+    expect(screen.queryByText('Saved to library')).toBeNull()
+  })
+
+  it('shows the saved beat when a commit is reported', () => {
+    vi.useFakeTimers()
+    try {
+      const props = baseProps()
+      const { rerender } = render(<EditorStatusBar {...props} isDirty saveSignal={0} />)
+      rerender(<EditorStatusBar {...props} isDirty={false} saveSignal={1} />)
+      expect(screen.getByText('Saved to library')).toBeDefined()
+      act(() => {
+        vi.advanceTimersByTime(2600)
+      })
+      expect(screen.queryByText('Saved to library')).toBeNull()
+    } finally {
+      cleanup()
+      vi.useRealTimers()
+    }
+  })
+
+  it('never shows the saved beat on a pristine mount', () => {
+    vi.useFakeTimers()
+    try {
+      render(<EditorStatusBar {...baseProps()} />)
+      act(() => {
+        vi.advanceTimersByTime(2600)
+      })
+      expect(screen.queryByText('Saved to library')).toBeNull()
+    } finally {
+      cleanup()
+      vi.useRealTimers()
+    }
   })
 })

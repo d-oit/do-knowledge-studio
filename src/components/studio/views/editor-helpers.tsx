@@ -49,7 +49,7 @@ export const EditorHeader = ({
         value={name}
         onChange={(e) => { onNameChange(e.target.value) }}
         placeholder="Entity name…"
-        className="w-full bg-transparent font-serif text-3xl font-semibold leading-tight tracking-tight text-ink placeholder:text-ink-faint/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-saffron/40 focus-visible:ring-inset"
+        className="w-full bg-transparent font-serif text-3xl font-semibold leading-tight tracking-tight text-ink placeholder:text-ink-faint focus:outline-none focus-visible:ring-2 focus-visible:ring-saffron/40 focus-visible:ring-inset"
       />
       <label htmlFor="entity-description" className="sr-only">Description</label>
       <textarea
@@ -58,7 +58,7 @@ export const EditorHeader = ({
         onChange={(e) => { onDescriptionChange(e.target.value) }}
         placeholder="A short description (optional)…"
         rows={2}
-        className="mt-2 w-full resize-none bg-transparent text-body leading-relaxed text-ink-mute placeholder:text-ink-faint/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-saffron/40 focus-visible:ring-inset"
+        className="mt-2 w-full resize-none bg-transparent text-body leading-relaxed text-ink-mute placeholder:text-ink-faint focus:outline-none focus-visible:ring-2 focus-visible:ring-saffron/40 focus-visible:ring-inset"
       />
     </div>
   )
@@ -106,7 +106,7 @@ export const EditorTags = ({
           #{t}
           <button
             onClick={() => { onTagsChange(tags.filter((x) => x !== t)) }}
-            className="min-h-touch min-w-touch flex items-center justify-center text-ink-faint hover:text-red-500 focus-ring"
+            className="min-h-touch min-w-touch flex items-center justify-center text-ink-faint hover:text-destructive focus-ring"
             aria-label={`Remove tag ${t}`}
           >
             <X className="h-2.5 w-2.5" />
@@ -125,7 +125,7 @@ export const EditorTags = ({
             }
           }}
           placeholder="add tag"
-          className="w-16 bg-transparent text-label text-ink-soft placeholder:text-ink-faint focus:outline-none"
+          className="w-16 rounded-full bg-transparent text-label text-ink-soft placeholder:text-ink-faint focus:outline-none focus-visible:ring-2 focus-visible:ring-saffron/40"
           aria-label="Add tag"
         />
         {newTag && (
