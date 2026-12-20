@@ -26,6 +26,8 @@
  * free of any static `@huggingface/transformers` import (SSR-safe, and the
  * acceptance grep for static imports stays clean).
  */
+import { abortError, isAbortError, raceWithAbort } from '@/lib/abort'
+
 export interface EmbeddingTensor {
   dims: number[]
   tolist(): unknown
@@ -169,35 +171,8 @@ export class EmbedderError extends Error {
   override name = 'EmbedderError'
 }
 
-/** Abort error thrown when the caller aborts an embedding request. */
-const abortError = (): Error => new DOMException('Embedding aborted', 'AbortError')
-
-const isAbortError = (err: unknown): boolean =>
-  err instanceof DOMException && err.name === 'AbortError'
-
-/**
- * Resolves with the awaitable's result unless `signal` fires first, in which
- * case it rejects with AbortError and cleans up its listener. Used to keep
- * long model loads and inference responsive to cancellation.
- */
-const raceWithAbort = async <T>(awaitable: Promise<T>, signal?: AbortSignal): Promise<T> => {
-  if (!signal || signal.aborted) {
-    if (signal?.aborted) throw abortError()
-    return awaitable
-  }
-  const { promise, resolve, reject } = Promise.withResolvers<T>()
-  const onAbort = (): void => reject(abortError())
-  signal.addEventListener('abort', onAbort)
-  awaitable.then(
-    (value) => resolve(value),
-    (err) => reject(err),
-  )
-  try {
-    return await promise
-  } finally {
-    signal.removeEventListener('abort', onAbort)
-  }
-}
+/** Copy carried by this module's abort errors (message text is diagnostic). */
+const EMBEDDING_ABORTED_MESSAGE = 'Embedding aborted'
 
 /** Lifecycle of the lazily-loaded embedding runtime. */
 export type EmbedderStatus = 'idle' | 'loading' | 'ready' | 'error'
@@ -387,7 +362,7 @@ const runInference = async (
   signal?: AbortSignal,
 ): Promise<EmbeddingTensor> => {
   try {
-    return await raceWithAbort(extractor(prepared, { pooling: EMBED_POOLING }), signal)
+    return await raceWithAbort(extractor(prepared, { pooling: EMBED_POOLING }), signal, EMBEDDING_ABORTED_MESSAGE)
   } catch (err) {
     if (isAbortError(err)) throw err
     throw new EmbedderError('Semantic embedding inference failed', { cause: err })
@@ -410,7 +385,7 @@ export const embedTexts = async (
   texts: string[],
   signal?: AbortSignal,
 ): Promise<number[][]> => {
-  if (signal?.aborted) throw abortError()
+  if (signal?.aborted) throw abortError(EMBEDDING_ABORTED_MESSAGE)
   if (texts.length === 0) return []
 
   // A model download can take a long time; an abort signal must settle the
@@ -421,23 +396,23 @@ export const embedTexts = async (
   // promise on abort would start a second download for every keystroke.
   // A load that never settles is bounded by EMBEDDER_LOAD_TIMEOUT_MS inside
   // loadEmbedder, which fails it cleanly and releases every waiter.
-  const extractor = await raceWithAbort(getEmbedder(), signal)
+  const extractor = await raceWithAbort(getEmbedder(), signal, EMBEDDING_ABORTED_MESSAGE)
   const prepared = texts.map((text) => truncateForEmbedding(text).trim())
-  if (signal?.aborted) throw abortError()
+  if (signal?.aborted) throw abortError(EMBEDDING_ABORTED_MESSAGE)
 
   try {
     const output = await runInference(extractor, prepared, signal)
-    if (signal?.aborted) throw abortError()
+    if (signal?.aborted) throw abortError(EMBEDDING_ABORTED_MESSAGE)
     return toRows(output).map(normalizeEmbedding)
   } catch (err) {
     if (isAbortError(err)) throw err
     if (getEmbeddingDevice() !== 'webgpu') throw err
     pinWasmForSession()
     disposeEmbedder()
-    const fallbackExtractor = await raceWithAbort(getEmbedder(), signal)
-    if (signal?.aborted) throw abortError()
+    const fallbackExtractor = await raceWithAbort(getEmbedder(), signal, EMBEDDING_ABORTED_MESSAGE)
+    if (signal?.aborted) throw abortError(EMBEDDING_ABORTED_MESSAGE)
     const output = await runInference(fallbackExtractor, prepared, signal)
-    if (signal?.aborted) throw abortError()
+    if (signal?.aborted) throw abortError(EMBEDDING_ABORTED_MESSAGE)
     return toRows(output).map(normalizeEmbedding)
   }
 }

@@ -6,6 +6,7 @@
  * or replaced by an import. The abort controller is module-scoped so the
  * in-flight request is owned across action boundaries, not per-caller.
  */
+import { isAbortError } from '@/lib/abort'
 import { search, resetSearchCache, type SearchResult } from '@/lib/search/retrieval'
 import { searchAsync, searchSemantic } from '@/lib/search/search-worker-client'
 import type { ChatMessage, Claim, Entity } from '../types'
@@ -277,7 +278,7 @@ export const createChatSlice: StudioSlice<ChatSlice> = (set, get) => ({
         // the reply and the typing indicator.
         if (chatSendAbort !== controller) return
         set({ chatLoading: false })
-        if (err instanceof DOMException && err.name === 'AbortError') return
+        if (isAbortError(err)) return
 
         // The worker-backed async path failed (worker error, late module
         // load, etc.). Fall back to the synchronous engine so the local-
