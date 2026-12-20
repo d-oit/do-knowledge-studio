@@ -12,8 +12,8 @@ import { callTool, toolDefinitions } from './tool-definitions.js'
 
 /** Server name advertised during MCP initialization. */
 const SERVER_NAME = 'dks-mcp'
-/** Server version (mirrors the package version). */
-const SERVER_VERSION = '0.1.0'
+/** Server version (mirrors the package version; pinned by server.test.ts). */
+export const SERVER_VERSION = '0.1.0'
 
 /**
  * Creates a read-only MCP server over the given index.

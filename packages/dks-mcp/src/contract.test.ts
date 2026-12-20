@@ -6,7 +6,9 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { LibraryIndex, type BundleConcept } from 'dks-core'
 import { describe, expect, it, vi } from 'vitest'
-import { createServer } from './server.js'
+import { createServer, SERVER_VERSION } from './server.js'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 
 /** Single human-reviewed concept with a sourced claim and a neighbor. */
 const concepts: BundleConcept[] = [
@@ -44,6 +46,12 @@ const payloadOf = (result: unknown): Record<string, unknown> => {
 }
 
 describe('MCP contract', () => {
+  it('advertises the package version', () => {
+    const manifest = JSON.parse(
+      readFileSync(join(import.meta.dirname, '..', 'package.json'), 'utf8'),
+    ) as { version: string }
+    expect(SERVER_VERSION).toBe(manifest.version)
+  })
   it('lists the six read-only tools', async () => {
     const client = await connect()
     try {

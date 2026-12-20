@@ -317,9 +317,76 @@ describe('verifyBackupArchive (saved-searches payload inventory, ADR 060)', () =
     return makeEnvelope({ files })
   }
 
+  const validSavedSearch = {
+    id: 's1',
+    name: 'Unverified research',
+    query: 'research',
+    mode: 'hybrid',
+    types: [],
+    tags: [],
+    claimStatus: ['unverified'],
+    minConfidence: 0,
+    updatedWithinDays: 7,
+    hasConflictsOnly: false,
+    createdAt: '2026-01-01T00:00:00.000Z',
+  }
+
   it('verifies a 4-file archive carrying saved searches', async () => {
-    const r = await verifyBackupArchive(await makeEnvelopeWithSearches([{ id: 's1' }]))
+    const r = await verifyBackupArchive(await makeEnvelopeWithSearches([validSavedSearch]))
     expect(r.ok).toBe(true)
+  })
+
+  it('rejects a saved search whose name exceeds the shared limit', async () => {
+    const r = await verifyBackupArchive(
+      await makeEnvelopeWithSearches([{ ...validSavedSearch, name: 'x'.repeat(61) }]),
+    )
+    expect(r.ok).toBe(false)
+    if (r.ok) return
+    expect(r.code).toBe('payload')
+  })
+
+  it('rejects more saved searches than the shared cap', async () => {
+    const tooMany = Array.from({ length: 51 }, (_, index) => ({ ...validSavedSearch, id: `s${index}` }))
+    const r = await verifyBackupArchive(await makeEnvelopeWithSearches(tooMany))
+    expect(r.ok).toBe(false)
+    if (r.ok) return
+    expect(r.code).toBe('payload')
+  })
+
+  it('applies an injected payload validator only after its own checks pass', async () => {
+    const valid = await makeEnvelopeWithSearches([validSavedSearch])
+    const rejecting = await verifyBackupArchive(valid, undefined, {
+      validatePayloadRecords: () => 'studio schema rejected a record',
+    })
+    expect(rejecting).toMatchObject({ ok: false, code: 'payload' })
+
+    // A structural failure wins over the injected validator: the hook never
+    // gets a chance to bless a malformed archive.
+    const malformed = await makeEnvelopeWithSearches([{ ...validSavedSearch, mode: 'bogus' }])
+    let called = false
+    const r = await verifyBackupArchive(malformed, undefined, {
+      validatePayloadRecords: () => {
+        called = true
+        return null
+      },
+    })
+    expect(r).toMatchObject({ ok: false, code: 'payload' })
+    expect(called).toBe(false)
+
+    const accepted = await verifyBackupArchive(valid, undefined, { validatePayloadRecords: () => null })
+    expect(accepted.ok).toBe(true)
+  })
+
+  it('honors a caller-supplied schema ceiling', async () => {
+    const envelope = JSON.parse(await makeEnvelope()) as { manifest: { schemaVersion: number } }
+    envelope.manifest.schemaVersion = 3
+    const raw = JSON.stringify(envelope)
+    // No ceiling supplied: only the minimum is enforced, as for every CLI use.
+    expect((await verifyBackupArchive(raw)).ok).toBe(true)
+    expect(await verifyBackupArchive(raw, undefined, { currentSchemaVersion: 2 })).toMatchObject({
+      ok: false,
+      code: 'schema-version',
+    })
   })
 
   it('still verifies a 3-file archive written before ADR 060', async () => {

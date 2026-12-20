@@ -44,6 +44,15 @@ import {
   type BackupFailure,
 } from './backup-checks.js'
 
+/** Longest accepted saved-search name (ADR 060; mirrors the studio schema). */
+export const SAVED_SEARCH_NAME_MAX_LENGTH = 60
+/** Hard cap on saved-search collections (ADR 060; mirrors the studio schema). */
+export const MAX_SAVED_SEARCHES = 50
+/** Search modes a saved collection may carry (mirrors the studio schema). */
+const SAVED_SEARCH_MODES: ReadonlySet<string> = new Set(['lexical', 'semantic', 'hybrid'])
+/** Claim statuses a saved collection may filter on (mirrors the studio schema). */
+const CLAIM_STATUSES: ReadonlySet<string> = new Set(['unverified', 'verified', 'disputed'])
+
 /** Tones a stored custom type definition may carry (mirrors the studio schema). */
 const CUSTOM_TYPE_TONES: ReadonlySet<string> = new Set(['saffron', 'sky', 'clay', 'sage'])
 /** Kinds a stored custom type field may carry (mirrors the studio schema). */
@@ -118,6 +127,68 @@ const checkCustomEntityTypes = (value: unknown): BackupFailure | { ok: true; cou
   return { ok: true, count: value.length }
 }
 
+/**
+ * Checks one saved collection's record shape: every field the studio's Zod
+ * schema requires, with the shared limits. Returns the first violation as a
+ * field-labelled message, or `null`.
+ */
+const checkSavedSearch = (value: unknown, index: number): string | null => {
+  const label = `savedSearches[${index}]`
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return `${label}: not an object`
+  const rec = value as Record<string, unknown>
+  if (typeof rec.id !== 'string' || rec.id === '') return `${label}.id: invalid`
+  if (typeof rec.name !== 'string') return `${label}.name: invalid`
+  if (rec.name.length > SAVED_SEARCH_NAME_MAX_LENGTH) {
+    return `${label}.name: exceeds ${SAVED_SEARCH_NAME_MAX_LENGTH} characters`
+  }
+  if (typeof rec.query !== 'string' || rec.query.length > 500) return `${label}.query: invalid`
+  if (typeof rec.mode !== 'string' || !SAVED_SEARCH_MODES.has(rec.mode)) return `${label}.mode: invalid`
+  if (!Array.isArray(rec.types) || rec.types.length > 20) return `${label}.types: invalid`
+  if (!Array.isArray(rec.tags) || rec.tags.length > 50) return `${label}.tags: invalid`
+  if (
+    !Array.isArray(rec.claimStatus) ||
+    rec.claimStatus.some((s) => typeof s !== 'string' || !CLAIM_STATUSES.has(s))
+  ) {
+    return `${label}.claimStatus: invalid`
+  }
+  if (typeof rec.minConfidence !== 'number' || rec.minConfidence < 0 || rec.minConfidence > 1) {
+    return `${label}.minConfidence: invalid`
+  }
+  if (rec.updatedWithinDays !== undefined && (typeof rec.updatedWithinDays !== 'number' || rec.updatedWithinDays < 0)) {
+    return `${label}.updatedWithinDays: invalid`
+  }
+  if (typeof rec.hasConflictsOnly !== 'boolean') return `${label}.hasConflictsOnly: invalid`
+  if (typeof rec.createdAt !== 'string') return `${label}.createdAt: invalid`
+  return null
+}
+
+/** Checks the saved-search file's records; the outer array is checked by the caller. */
+const checkSavedSearches = (savedSearches: unknown[]): string | null => {
+  if (savedSearches.length > MAX_SAVED_SEARCHES) {
+    return `savedSearches: exceeds ${MAX_SAVED_SEARCHES} collections`
+  }
+  for (const [index, entry] of savedSearches.entries()) {
+    const problem = checkSavedSearch(entry, index)
+    if (problem !== null) return problem
+  }
+  return null
+}
+
+/** Optional tightening a caller layers on the structural verification. */
+export interface BackupVerifyOptions {
+  /**
+   * Highest schema version this caller can migrate. Omitted, only the
+   * minimum is enforced (historical CLI behavior); the studio passes its own.
+   */
+  currentSchemaVersion?: number
+  /**
+   * Extra record validation (e.g. the studio's Zod schema), run only after
+   * every structural check passed, so it can tighten a verdict but never
+   * bless a malformed archive.
+   */
+  validatePayloadRecords?: (files: ReadonlyMap<string, string>) => string | null
+}
+
 /** Verifies record counts and references against parsed payload files. */
 const validatePayload = (
   files: Map<string, string>,
@@ -143,6 +214,11 @@ const validatePayload = (
     if (!searchesFile || !Array.isArray(searchesFile.savedSearches)) {
       return archiveFailure('payload', ['searches payload file is not valid JSON'])
     }
+    // The outer array alone is not enough: each collection's fields must be
+    // usable before restore, or a bad record fails only after the user has
+    // already replaced their library.
+    const problem = checkSavedSearches(searchesFile.savedSearches)
+    if (problem !== null) return archiveFailure('payload', [problem])
   }
   const entities = entitiesFile.entities
   const claims = claimsFile.claims
@@ -237,9 +313,14 @@ const validatePayload = (
  * and wrong-passphrase archives all fail before anything is reported valid.
  * @param raw - Archive text (UTF-8 JSON).
  * @param passphrase - Passphrase for encrypted archives (optional).
+ * @param options - Optional tightening: a schema ceiling and record validation.
  * @returns A verified summary, or a structured failure.
  */
-export const verifyBackupArchive = async (raw: string, passphrase?: string): Promise<BackupVerifyResult> => {
+export const verifyBackupArchive = async (
+  raw: string,
+  passphrase?: string,
+  options: BackupVerifyOptions = {},
+): Promise<BackupVerifyResult> => {
   const envelopeValue = parseJson(raw)
   if (envelopeValue === undefined) return archiveFailure('unreadable', ['backup file is not valid JSON'])
   if (typeof envelopeValue !== 'object' || envelopeValue === null || Array.isArray(envelopeValue)) {
@@ -293,7 +374,9 @@ export const verifyBackupArchive = async (raw: string, passphrase?: string): Pro
     files = new Map(Object.entries(envelope.files as Record<string, string>))
   }
 
-  if (Number(manifest.schemaVersion) > Number.MAX_SAFE_INTEGER || Number(manifest.schemaVersion) < MIN_SUPPORTED_SCHEMA_VERSION) {
+  const schemaVersion = Number(manifest.schemaVersion)
+  const schemaCeiling = options.currentSchemaVersion ?? Number.MAX_SAFE_INTEGER
+  if (schemaVersion > schemaCeiling || schemaVersion > Number.MAX_SAFE_INTEGER || schemaVersion < MIN_SUPPORTED_SCHEMA_VERSION) {
     return archiveFailure('schema-version', [
       `backup schema version ${String(manifest.schemaVersion)} is not supported by this build`,
     ])
@@ -306,6 +389,10 @@ export const verifyBackupArchive = async (raw: string, passphrase?: string): Pro
   if (!hashes.ok) return hashes
   const payload = validatePayload(files, manifest)
   if (!payload.ok) return payload
+  // Runs last: the injected validator may only tighten a verdict that every
+  // structural check already approved.
+  const recordsProblem = options.validatePayloadRecords?.(files) ?? null
+  if (recordsProblem !== null) return archiveFailure('payload', [recordsProblem])
 
   return {
     ok: true,
