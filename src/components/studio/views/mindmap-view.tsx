@@ -216,21 +216,21 @@ export const MindMapView = () => {
         e.preventDefault()
         if (!items) return
         const idx = Array.from(items).findIndex((el) => el.getAttribute('data-entity-id') === node.entity.id)
-        if (idx >= 0 && idx < items.length - 1) items[idx + 1]?.focus()
+        if (idx >= 0 && idx < items.length - 1) items[idx + 1].focus()
       }
       if (e.key === 'ArrowUp') {
         e.preventDefault()
         if (!items) return
         const idx = Array.from(items).findIndex((el) => el.getAttribute('data-entity-id') === node.entity.id)
-        if (idx > 0) items[idx - 1]?.focus()
+        if (idx > 0) items[idx - 1].focus()
       }
       if (e.key === 'Home') {
         e.preventDefault()
-        if (items && items.length > 0) items[0]?.focus()
+        if (items && items.length > 0) items[0].focus()
       }
       if (e.key === 'End') {
         e.preventDefault()
-        if (items && items.length > 0) items[items.length - 1]?.focus()
+        if (items && items.length > 0) items[items.length - 1].focus()
       }
     },
     [selectEntity, setView, toggleNode],

@@ -270,7 +270,9 @@ export const useAiHarnessChat = ({
         },
       )
 
-      if (controller.signal.aborted || abortRef.current !== controller) return
+      // A newer send aborts this controller before replacing the ref, so the
+      // signal alone identifies a stopped or superseded turn here.
+      if (controller.signal.aborted) return
       // A provider can answer without emitting any delta: the in-browser local
       // adapter returns the whole reply on the result when its streamer stayed
       // silent (a non-streamed fallback generation). Rendering only from
