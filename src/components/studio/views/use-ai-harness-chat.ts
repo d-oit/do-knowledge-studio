@@ -201,6 +201,11 @@ export const useAiHarnessChat = ({
     abortRef.current?.abort()
     const controller = new AbortController()
     abortRef.current = controller
+    // Local mirror of the signal: a newer send aborts this controller before
+    // replacing the ref, so this flag identifies a stopped or superseded turn
+    // without reading through the mutable ref.
+    let superseded = false
+    controller.signal.addEventListener('abort', () => { superseded = true }, { once: true })
 
     const requestTimeout = armRequestTimeout(controller, REQUEST_TIMEOUT_MS)
 
@@ -270,9 +275,7 @@ export const useAiHarnessChat = ({
         },
       )
 
-      // A newer send aborts this controller before replacing the ref, so the
-      // signal alone identifies a stopped or superseded turn here.
-      if (controller.signal.aborted) return
+      if (superseded) return
       // A provider can answer without emitting any delta: the in-browser local
       // adapter returns the whole reply on the result when its streamer stayed
       // silent (a non-streamed fallback generation). Rendering only from
