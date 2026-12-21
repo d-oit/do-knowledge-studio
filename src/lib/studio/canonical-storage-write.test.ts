@@ -13,13 +13,16 @@ import { STUDIO_STORAGE_KEY } from './hydration'
 import {
   CANONICAL_RECORD_KEY,
   getCanonicalStorageStatus,
+  HYDRATION_PENDING_WRITE_ERROR,
   persistCanonicalEnvelope,
   readCanonicalEnvelope,
   resetCanonicalStorageForTests,
+  retryCanonicalPersist,
   whenCanonicalWriteSettles,
 } from './canonical-storage'
 import { readIndexedRawRecord } from './canonical-storage-idb'
 import { setLegacyPreferred } from './canonical-storage-write'
+import { beginStoreHydration, endStoreHydration } from './hydration-guard'
 import {
   lockAtRestSession,
   setAtRestEncryptionEnabled,
@@ -295,6 +298,45 @@ describe('canonical write queue', () => {
       lockAtRestSession()
       warn.mockRestore()
     }
+  })
+
+  it('refuses writes while store hydration is pending and keeps the stored record', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const stored = markedEnvelope('stored')
+    expect(await persistCanonicalEnvelope(stored)).toEqual(SUCCESS)
+    const rawBefore = await readIndexedRawRecord()
+
+    beginStoreHydration()
+    try {
+      const refused = {
+        ok: false,
+        verified: false,
+        error: HYDRATION_PENDING_WRITE_ERROR,
+      }
+      expect(await persistCanonicalEnvelope(markedEnvelope('seed'))).toEqual(refused)
+      // A retry during loading is refused too and cannot bypass the gate.
+      expect(await retryCanonicalPersist()).toEqual(refused)
+      // The legacy route is behind the same gate: no plaintext fallback write.
+      setLegacyPreferred(true)
+      try {
+        expect(await persistCanonicalEnvelope(markedEnvelope('legacy-seed'))).toEqual(refused)
+        expect(localStorage.getItem(STUDIO_STORAGE_KEY)).toBeNull()
+      } finally {
+        setLegacyPreferred(false)
+      }
+      // Loading is normal: no failure status, no retry banner, record untouched.
+      expect(getCanonicalStorageStatus()).toEqual({ mode: 'indexeddb', reason: null })
+      expect(await readIndexedRawRecord()).toEqual(rawBefore)
+      await whenCanonicalWriteSettles()
+      expect(await readCanonicalEnvelope()).toEqual(stored)
+    } finally {
+      endStoreHydration()
+      warn.mockRestore()
+    }
+
+    const afterHydration = markedEnvelope('after')
+    expect(await persistCanonicalEnvelope(afterHydration)).toEqual(SUCCESS)
+    expect(await readCanonicalEnvelope()).toEqual(afterHydration)
   })
 
   it('routes a queued write using the session state at its serialized turn', async () => {

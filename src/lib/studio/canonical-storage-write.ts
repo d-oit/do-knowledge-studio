@@ -20,7 +20,7 @@
  */
 import type { StateStorage, StorageValue } from 'zustand/middleware'
 import { STUDIO_STORAGE_KEY } from './hydration'
-import { getGuardedStorage, isSyncBlocked } from './hydration-guard'
+import { getGuardedStorage, getHydrationWriteRefusal, isSyncBlocked } from './hydration-guard'
 import {
   AtRestWriteBlockedError,
   decodeCanonicalRecord,
@@ -172,6 +172,13 @@ const launchCanonicalWrite = (value: StorageValue<unknown>): WriteLaunch => {
         error: 'the workspace is not saving because the stored library could not be loaded',
       },
     }
+  }
+
+  // Persist hydration has not installed the stored corpus yet; refuse before
+  // setRetryEnvelope so seed-state writes cannot overwrite it (Plan 272).
+  const hydrationError = getHydrationWriteRefusal()
+  if (hydrationError !== null) {
+    return { settled: true, result: { ok: false, verified: false, error: hydrationError } }
   }
 
   const encrypted = isAtRestEncryptionEnabled()

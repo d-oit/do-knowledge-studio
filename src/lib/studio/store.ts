@@ -22,7 +22,12 @@ import {
   partializePersistedState,
 } from './hydration'
 import { quarantinePayload } from './hydration-quarantine'
-import { getHydrationRefusal, recordHydrationRefusal } from './hydration-guard'
+import {
+  beginStoreHydration,
+  endStoreHydration,
+  getHydrationRefusal,
+  recordHydrationRefusal,
+} from './hydration-guard'
 import {
   canonicalStudioStorage,
   getCanonicalRawEnvelope,
@@ -119,6 +124,9 @@ const buildInitialState = () => {
 }
 
 /** Primary Zustand store for the knowledge studio with persistence and undo/redo. */
+// Arm the pre-hydration write gate before persist starts its async read inside
+// `create`, so no startup caller can write seed state over the stored corpus.
+beginStoreHydration()
 export const useStudioStore = create<StudioState>()(
   persist(
     (set, get) => ({
@@ -198,42 +206,50 @@ export const useStudioStore = create<StudioState>()(
       // Contextual wrapper pins zustand's store generic — the bare generic
       // helper leaks its type parameter into persist's inference.
       merge: (persistedState: unknown, currentState: StudioState) => {
-        // `migrate` refuses (future version, no safe path) by returning the
-        // input unchanged. Accepting it would hydrate a payload written by a
-        // newer build, so treat any refusal as fatal for this attempt and
-        // keep the store on seed data. The migrate hook already recorded the
-        // refusal and blocked persistence before it returned, so reaching
-        // this point means nothing further needs recording here.
-        if (lastRejectionReason !== null) {
-          const reason = lastRejectionReason
-          lastRejectionReason = null
-          log.warn('Studio hydration refused', { reason })
-          return currentState
-        }
-        const outcome = hydrateWithOutcome(persistedState, currentState)
-        if (!outcome.ok) {
-          // A first run has no envelope, so there is nothing to preserve and
-          // nothing at risk. Treat it as a normal empty load rather than a
-          // refusal, or a fresh install would be permanently read-only.
-          if (!hasStoredEnvelope()) {
+        try {
+          // `migrate` refuses (future version, no safe path) by returning the
+          // input unchanged. Accepting it would hydrate a payload written by a
+          // newer build, so treat any refusal as fatal for this attempt and
+          // keep the store on seed data. The migrate hook already recorded the
+          // refusal and blocked persistence before it returned, so reaching
+          // this point means nothing further needs recording here.
+          if (lastRejectionReason !== null) {
+            const reason = lastRejectionReason
+            lastRejectionReason = null
+            log.warn('Studio hydration refused', { reason })
             return currentState
           }
-          // Reachable without any version delta: same-version reloads skip
-          // `migrate` entirely, so validation is the only gate. This branch
-          // must fail closed on its own — it is the only gate in that case.
-          const raw = readRawEnvelope()
-          const preserved = quarantinePayload(outcome.reason, raw)
-          recordHydrationRefusal(outcome.reason, raw, preserved)
-          if (!preserved) {
-            log.warn(
-              'Studio could not preserve a rejected library payload; persistence ' +
-                'is blocked for this page so the original bytes survive. Edits in ' +
-                'this session will NOT be saved — download the raw copy instead.',
-            )
+          const outcome = hydrateWithOutcome(persistedState, currentState)
+          if (!outcome.ok) {
+            // A first run has no envelope, so there is nothing to preserve and
+            // nothing at risk. Treat it as a normal empty load rather than a
+            // refusal, or a fresh install would be permanently read-only.
+            if (!hasStoredEnvelope()) {
+              return currentState
+            }
+            // Reachable without any version delta: same-version reloads skip
+            // `migrate` entirely, so validation is the only gate. This branch
+            // must fail closed on its own — it is the only gate in that case.
+            const raw = readRawEnvelope()
+            const preserved = quarantinePayload(outcome.reason, raw)
+            recordHydrationRefusal(outcome.reason, raw, preserved)
+            if (!preserved) {
+              log.warn(
+                'Studio could not preserve a rejected library payload; persistence ' +
+                  'is blocked for this page so the original bytes survive. Edits in ' +
+                  'this session will NOT be saved — download the raw copy instead.',
+              )
+            }
+            return currentState
           }
-          return currentState
+          return outcome.state
+        } finally {
+          // The stored state (or a refusal latch) is now in place. Releasing
+          // here, before returning to zustand, still blocks every startup
+          // write, while letting hydration's own post-migration write pass and
+          // allowing the first post-hydration edit to persist.
+          endStoreHydration()
         }
-        return outcome.state
       },
       // The documented channel for reporting a hydration problem, so a
       // refused payload is visible rather than a silent downgrade to demo data.
@@ -251,6 +267,9 @@ export const useStudioStore = create<StudioState>()(
       // made a stronger claim (it preserved bytes), and downgrading it here
       // would hide a copy that does exist.
       onRehydrateStorage: () => (_state, error) => {
+        // A rejected read chain skips `merge`; release the write gate so the
+        // refusal recorded below is the one protection that stays active.
+        endStoreHydration()
         // Register persisted custom types before any view renders a badge, so
         // a reload keeps the labels and colours the user defined.
         syncCustomEntityTypes(useStudioStore.getState().customEntityTypes.map(toEntityTypeDef))
@@ -271,6 +290,17 @@ export const useStudioStore = create<StudioState>()(
     },
   ),
 )
+
+// Later rehydrates (for example workspace unlock) arm the same write gate.
+useStudioStore.persist.onHydrate(beginStoreHydration)
+
+// `clearStorage` cancels an in-flight hydration without calling any hydration
+// hook; release the gate so a canceled load cannot block writes for the page.
+const clearPersistStorage = useStudioStore.persist.clearStorage
+useStudioStore.persist.clearStorage = () => {
+  endStoreHydration()
+  clearPersistStorage()
+}
 
 /** Minimum result capacity for BM25-ranked Library queries (covers the full corpus). */
 const MIN_SEARCH_CAPACITY = 100

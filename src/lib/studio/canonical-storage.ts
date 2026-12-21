@@ -68,6 +68,7 @@ export { CANONICAL_META_KEY, CANONICAL_MIGRATION_BACKUP_KEY, CANONICAL_META_FORM
 export { getCanonicalStorageStatus, subscribeToCanonicalStorageStatus } from './canonical-storage-status'
 export type { CanonicalStorageMode, CanonicalStorageStatus } from './canonical-storage-status'
 export type { CanonicalMetadata } from './canonical-storage-meta'
+export { HYDRATION_PENDING_WRITE_ERROR } from './hydration-guard'
 export {
   deleteCanonicalRecord,
   getCanonicalRawEnvelope,

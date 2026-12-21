@@ -21,6 +21,11 @@
  * quarantined seed data is not a validated hydrate, and only a fresh page load
  * that actually validated an envelope may resume persistence.
  *
+ * The module also owns the pre-hydration write gate. Canonical writes are
+ * refused from the moment store hydration starts until the stored state is
+ * merged into the store (or hydration fails), so a startup caller acting on
+ * seed state can never overwrite the stored corpus (Plan 272).
+ *
  * This module deliberately holds no import of the store, so `store.ts` and
  * `cross-tab.ts` can both depend on it without creating an import cycle.
  */
@@ -51,6 +56,12 @@ let lastRefusal: HydrationRefusal | null = null
 /** Latches writes to the store key off for the rest of this page session. */
 let writeBlocked = false
 
+/** True while persist hydration has not installed the stored corpus yet. */
+let hydrationPending = false
+
+/** Whether a pre-hydration write refusal was already logged this hydration. */
+let hydrationWriteWarned = false
+
 /**
  * Notified whenever the refusal status changes.
  *
@@ -62,6 +73,46 @@ const refusalListeners = new Set<() => void>()
 
 /** The most recent hydration refusal, or null when hydration was accepted. */
 export const getHydrationRefusal = (): HydrationRefusal | null => lastRefusal
+
+/**
+ * Arms the write gate before persist hydration starts reading storage.
+ *
+ * Must run before the store is created: persist starts hydrating inside
+ * `create`, and its async storage read leaves a window where startup callers
+ * still see seed state.
+ */
+export const beginStoreHydration = (): void => {
+  hydrationPending = true
+  hydrationWriteWarned = false
+}
+
+/**
+ * Releases the write gate once stored state is merged into the store, or
+ * once hydration has failed and a refusal is the active protection.
+ */
+export const endStoreHydration = (): void => {
+  hydrationPending = false
+}
+
+/** Whether canonical writes must wait because the store is still hydrating. */
+export const isStoreHydrationPending = (): boolean => hydrationPending
+
+/** Error result while the store's persist hydration is still loading. */
+export const HYDRATION_PENDING_WRITE_ERROR =
+  'the library is still loading, so the write was not saved'
+
+/**
+ * Returns the loading refusal for a canonical write, or null when writes may
+ * run. Logs the first refusal of one hydration so startup bursts stay quiet.
+ */
+export const getHydrationWriteRefusal = (): string | null => {
+  if (!hydrationPending) return null
+  if (!hydrationWriteWarned) {
+    hydrationWriteWarned = true
+    log.warn('Studio is not saving yet: the library is still loading, so the write was skipped')
+  }
+  return HYDRATION_PENDING_WRITE_ERROR
+}
 
 /**
  * Whether cross-tab and peer traffic must be ignored for this page
