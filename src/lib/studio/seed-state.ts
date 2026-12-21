@@ -54,12 +54,7 @@ const SEED_VALUES = {
   mindMap: undefined as ValidatedMindMap | undefined,
   links: undefined as ValidatedLink[] | undefined,
   tags: undefined as ValidatedTag[] | undefined,
-}
+} satisfies SeedState
 
 /** Builds a fresh, independent copy of the seed state. */
-export const buildSeedState = (): SeedState => ({
-  ...SEED_VALUES,
-  entities: structuredClone(seedEntities),
-  claims: structuredClone(seedClaims),
-  chat: structuredClone(seedChat),
-})
+export const buildSeedState = (): SeedState => structuredClone(SEED_VALUES)
