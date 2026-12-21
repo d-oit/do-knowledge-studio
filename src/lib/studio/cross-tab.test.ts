@@ -296,6 +296,34 @@ describe('cross-tab store coordination', () => {
     expect(posted[0]).toMatchObject({ payload: { savedSearches: [savedSearch] } })
   })
 
+  it('broadcasts which shared list items were deleted', () => {
+    const posted: unknown[] = []
+    vi.stubGlobal('BroadcastChannel', class {
+      postMessage = (m: unknown) => { posted.push(m) }
+      close = () => undefined
+    })
+    initCrossTabSync()
+
+    const kept = {
+      id: 'search-kept',
+      name: 'Kept',
+      query: 'alpha',
+      mode: 'lexical' as const,
+      types: [],
+      tags: [],
+      claimStatus: [],
+      minConfidence: 0,
+      updatedWithinDays: 0,
+      hasConflictsOnly: false,
+      createdAt: '2026-01-01T00:00:00.000Z',
+    }
+    useStudioStore.setState({ savedSearches: [kept, { ...kept, id: 'search-doomed' }] })
+    useStudioStore.setState({ savedSearches: [kept] })
+
+    // Without the id list a receiving tab can only union, never remove.
+    expect(posted.at(-1)).toMatchObject({ deletedSavedSearches: ['search-doomed'] })
+  })
+
   it('applies list slices piggybacked on a corpus update', () => {
     useStudioStore.setState({ entities: [ENTITY_B], claims: [CLAIM_B], savedSearches: [] })
     const remoteSearch = {
@@ -345,6 +373,81 @@ describe('cross-tab store coordination', () => {
     expect(applied).toBe(true)
     expect(useStudioStore.getState().savedSearches).toEqual([remoteSearch])
     expect(useStudioStore.getState().graphViews).toHaveLength(1)
+  })
+
+  it('unions shared lists instead of replacing them, so a concurrent edit survives (plan 264 review)', () => {
+    const sharedSearch = {
+      id: 'search-shared',
+      name: 'Shared',
+      query: 'alpha',
+      mode: 'lexical' as const,
+      types: [],
+      tags: [],
+      claimStatus: [],
+      minConfidence: 0,
+      updatedWithinDays: 0,
+      hasConflictsOnly: false,
+      createdAt: '2026-01-01T00:00:00.000Z',
+    }
+    const localOnly = { ...sharedSearch, id: 'search-local', name: 'Made in tab B' }
+    const remoteOnly = { ...sharedSearch, id: 'search-remote', name: 'Made in tab A' }
+    useStudioStore.setState({ entities: [ENTITY_B], claims: [CLAIM_B], savedSearches: [sharedSearch, localOnly] })
+
+    const applied = applyRemoteEnvelope(
+      { entities: [ENTITY_B], claims: [CLAIM_B], savedSearches: [sharedSearch, remoteOnly] },
+      'tab-a-origin',
+    )
+
+    expect(applied).toBe(true)
+    // Whole-array replacement would drop "Made in tab B"; a union keeps both.
+    expect(useStudioStore.getState().savedSearches.map((search) => search.id).sort()).toEqual([
+      'search-local',
+      'search-remote',
+      'search-shared',
+    ])
+  })
+
+  it('drops a shared list item deleted by a peer, even from a stale snapshot that still holds it', () => {
+    const search = {
+      id: 'search-gone',
+      name: 'Deleted in A',
+      query: 'alpha',
+      mode: 'lexical' as const,
+      types: [],
+      tags: [],
+      claimStatus: [],
+      minConfidence: 0,
+      updatedWithinDays: 0,
+      hasConflictsOnly: false,
+      createdAt: '2026-01-01T00:00:00.000Z',
+    }
+    useStudioStore.setState({ entities: [ENTITY_B], claims: [CLAIM_B], savedSearches: [search] })
+
+    const capturedChannels: FakeBroadcastChannel[] = []
+    class FakeBroadcastChannel {
+      onmessage: ((event: MessageEvent) => void) | null = null
+      constructor() {
+        capturedChannels.push(this)
+      }
+      close = (): void => { this.onmessage = null }
+    }
+    vi.stubGlobal('BroadcastChannel', FakeBroadcastChannel)
+    initCrossTabSync()
+
+    // Tab A deleted the search, but a third tab's stale snapshot still
+    // contains it and arrives after the deletion broadcast.
+    capturedChannels[0]?.onmessage?.({
+      data: {
+        origin: 'tab-a-origin',
+        payload: { entities: [ENTITY_B], claims: [CLAIM_B], savedSearches: [search] },
+        deletedSavedSearches: [search.id],
+        timestamp: DELETE_BROADCAST_TIME,
+      },
+    } as MessageEvent)
+
+    // Without the tombstone a union merge resurrects the deleted search.
+    expect(useStudioStore.getState().savedSearches).toEqual([])
+    vi.unstubAllGlobals()
   })
 
   it('keeps tab-local view state when lists arrive with a corpus update', () => {

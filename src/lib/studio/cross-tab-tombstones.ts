@@ -26,6 +26,35 @@ const tables: Record<TombstoneKind, Map<string, number>> = {
   claim: claimTombstones,
 }
 
+/**
+ * Shared list slices (saved searches, graph views, custom types) get their own
+ * id namespace per list: ids are only unique within a slice, so one flat map
+ * would let a deleted search shadow a view that reuses its id.
+ */
+export type SharedListKind = 'savedSearches' | 'graphViews' | 'customEntityTypes'
+const listTombstones: Record<SharedListKind, Map<string, number>> = {
+  savedSearches: new Map(),
+  graphViews: new Map(),
+  customEntityTypes: new Map(),
+}
+
+/** Records deleted ids of one shared list at the given time. */
+export const recordListDeletions = (
+  kind: SharedListKind,
+  ids: readonly string[],
+  timestamp: number,
+): void => {
+  const table = listTombstones[kind]
+  for (const id of ids) {
+    const existing = table.get(id)
+    if (existing === undefined || timestamp > existing) table.set(id, timestamp)
+  }
+}
+
+/** Returns the tombstone map for one shared list (id -> deletion time). */
+export const getListDeletions = (kind: SharedListKind): ReadonlyMap<string, number> =>
+  listTombstones[kind]
+
 /** Records a deletion at the given time, keeping the latest timestamp. */
 export const recordDeletion = (kind: TombstoneKind, id: string, timestamp: number): void => {
   const table = tables[kind]
@@ -49,4 +78,5 @@ export const getDeletions = (kind: TombstoneKind): ReadonlyMap<string, number> =
 export const resetDeletions = (): void => {
   entityTombstones.clear()
   claimTombstones.clear()
+  for (const table of Object.values(listTombstones)) table.clear()
 }

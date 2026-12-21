@@ -26,10 +26,19 @@ import { isAtRestEncryptionEnabled } from './at-rest-session'
 import { STUDIO_STORAGE_KEY, sanitizeHydration, partializePersistedState } from './hydration'
 import { recordDeletions, getDeletions, resetDeletions } from './cross-tab-tombstones'
 import { jsonChanged, mergeCorpus, removedIds, type CorpusMerge } from './cross-tab-merge'
+import {
+  SHARED_LIST_KEYS,
+  collectSharedListDeletions,
+  hasListTombstones,
+  recordSharedListDeletions,
+  setSharedListsIfChanged,
+  sharedListDeletionsOf,
+  sharedListsChanged,
+  syncTypeRegistry,
+  type RemoteSharedLists,
+  type SharedListDeletions,
+} from './cross-tab-shared-lists'
 import type { ValidatedGraph, ValidatedMindMap, ValidatedLink, ValidatedTag } from './schema'
-import type { SavedGraphView } from './graph-views'
-import type { SavedSearch } from './saved-searches'
-import type { CustomTypeDef } from './custom-types'
 import { pruneDanglingCanvasRefs } from './canvas-refs'
 import { snapshotCorpus } from './history-snapshot'
 import { isSyncBlocked } from './hydration-guard'
@@ -62,10 +71,14 @@ interface CrossTabMessage {
   /** Ids deleted from the sender's corpus by the change being broadcast. */
   deletedEntityIds?: readonly string[]
   deletedClaimIds?: readonly string[]
+  /** Ids removed from each shared list by the change being broadcast. */
+  deletedSavedSearches?: readonly string[]
+  deletedGraphViews?: readonly string[]
+  deletedCustomEntityTypes?: readonly string[]
 }
 
 /** Shape of the studio store state as read through {@link useStudioStore}. */
-type StoreSnapshot = ReturnType<typeof useStudioStore.getState>
+export type StoreSnapshot = ReturnType<typeof useStudioStore.getState>
 
 let broadcastChannel: BroadcastChannel | null = null
 let unsubscribeStore: (() => void) | null = null
@@ -114,44 +127,6 @@ const canvasChanged = (previous: StoreSnapshot, next: StoreSnapshot): boolean =>
   previous.links !== next.links ||
   previous.tags !== next.tags
 
-/**
- * Persisted list slices that are shared state, not per-tab view state:
- * propagated when they change, applied when a peer sends them.
- * `chat` and `proposals` are deliberately absent: chat is this tab's
- * conversation, and the review inbox holds tab-local pending decisions that a
- * peer's empty list must not wipe.
- */
-const SHARED_LIST_KEYS = ['savedSearches', 'graphViews', 'customEntityTypes'] as const
-
-/**
- * Copies each shared list that differs from local into the patch.
- * Assignments are per key so each list keeps its own element type; the
- * remote slice is untrusted, but `applyRemoteMessage` only reaches here
- * after `sanitizeHydration` validated it against the persisted schema.
- */
-const setSharedListsIfChanged = (
-  patch: Partial<StoreSnapshot>,
-  current: StoreSnapshot,
-  remote: RemoteCanvasFields & {
-    savedSearches?: SavedSearch[]
-    graphViews?: SavedGraphView[]
-    customEntityTypes?: CustomTypeDef[]
-  },
-): void => {
-  const savedSearches = remote.savedSearches
-  if (savedSearches !== undefined && jsonChanged(current.savedSearches, savedSearches)) {
-    patch.savedSearches = savedSearches
-  }
-  const graphViews = remote.graphViews
-  if (graphViews !== undefined && jsonChanged(current.graphViews, graphViews)) {
-    patch.graphViews = graphViews
-  }
-  const customEntityTypes = remote.customEntityTypes
-  if (customEntityTypes !== undefined && jsonChanged(current.customEntityTypes, customEntityTypes)) {
-    patch.customEntityTypes = customEntityTypes
-  }
-}
-
 const setGraphIfChanged = (
   patch: Partial<StoreSnapshot>,
   local: ValidatedGraph | undefined,
@@ -196,7 +171,7 @@ const setTagsIfChanged = (
 const buildStatePatch = (
   current: StoreSnapshot,
   merge: CorpusMerge,
-  remote: RemoteCanvasFields,
+  remote: RemoteCanvasFields & RemoteSharedLists,
 ): Partial<StoreSnapshot> => {
   const patch: Partial<StoreSnapshot> = {}
   const corpusChanged = merge.entitiesChanged || merge.claimsChanged
@@ -276,7 +251,8 @@ const applyRemoteMessage = (
     merge.entitiesChanged ||
     merge.claimsChanged ||
     canvasFieldsChanged(current, verdict.data) ||
-    SHARED_LIST_KEYS.some((key) => jsonChanged(current[key], verdict.data[key]))
+    sharedListsChanged(current, verdict.data) ||
+    hasListTombstones()
   if (!changed) {
     return false
   }
@@ -284,6 +260,11 @@ const applyRemoteMessage = (
   isApplyingRemoteUpdate = true
   try {
     useStudioStore.setState(buildStatePatch(current, merge, verdict.data))
+    // The registry the type lookup reads must match the store, or this tab
+    // keeps offering a type a peer deleted (plan 264 review).
+    if (verdict.data.customEntityTypes !== undefined) {
+      syncTypeRegistry(verdict.data.customEntityTypes)
+    }
     return true
   } finally {
     isApplyingRemoteUpdate = false
@@ -305,7 +286,11 @@ export const applyRemoteEnvelope = (payload: unknown, origin?: string): boolean 
  */
 const broadcastLocalStoreChange = (
   state: StoreSnapshot,
-  deleted: { deletedEntityIds: readonly string[]; deletedClaimIds: readonly string[] },
+  deleted: {
+    deletedEntityIds: readonly string[]
+    deletedClaimIds: readonly string[]
+    deletedLists: SharedListDeletions
+  },
 ): void => {
   if (
     isSyncBlocked() ||
@@ -325,6 +310,13 @@ const broadcastLocalStoreChange = (
       timestamp: Date.now(),
       deletedEntityIds: [...deleted.deletedEntityIds],
       deletedClaimIds: [...deleted.deletedClaimIds],
+      deletedSavedSearches: deleted.deletedLists.savedSearches
+        ? [...deleted.deletedLists.savedSearches]
+        : undefined,
+      deletedGraphViews: deleted.deletedLists.graphViews ? [...deleted.deletedLists.graphViews] : undefined,
+      deletedCustomEntityTypes: deleted.deletedLists.customEntityTypes
+        ? [...deleted.deletedLists.customEntityTypes]
+        : undefined,
     }
     broadcastChannel.postMessage(message)
   } catch (error) {
@@ -345,6 +337,7 @@ const recordMessageDeletions = (message: CrossTabMessage): void => {
   const messageTime = message.timestamp ?? Date.now()
   recordDeletionsIfAny('entity', message.deletedEntityIds, messageTime)
   recordDeletionsIfAny('claim', message.deletedClaimIds, messageTime)
+  recordSharedListDeletions(sharedListDeletionsOf(message), messageTime)
 }
 
 /** Handles one inbound `BroadcastChannel` message. */
@@ -467,9 +460,11 @@ export const initCrossTabSync = (): (() => void) => {
     }
     const deletedEntityIds = removedIds(previous.entities, state.entities)
     const deletedClaimIds = removedIds(previous.claims, state.claims)
-    recordDeletions('entity', deletedEntityIds, Date.now())
-    recordDeletions('claim', deletedClaimIds, Date.now())
-    broadcastLocalStoreChange(state, { deletedEntityIds, deletedClaimIds })
+    const deletedAt = Date.now()
+    recordDeletions('entity', deletedEntityIds, deletedAt)
+    recordDeletions('claim', deletedClaimIds, deletedAt)
+    const deletedLists = collectSharedListDeletions(previous, state, deletedAt)
+    broadcastLocalStoreChange(state, { deletedEntityIds, deletedClaimIds, deletedLists })
   }
 
   // Gate the broadcast subscription on hydration finishing.
