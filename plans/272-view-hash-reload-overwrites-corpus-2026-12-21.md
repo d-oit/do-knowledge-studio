@@ -61,6 +61,14 @@ scope. The follow-up fix is in PR #1419.
   unconditional `applyHash()` fails 3 assertions — both stored-corpus reload
   tests see seed entities `e1`…`e8` in IndexedDB, and the unit test sees the
   view change before hydration. Restored: 11/11 target tests pass.
+- Added `e2e/view-hash-reload.spec.ts`: imports a 10-entity / 4-claim JSON
+  corpus through Export, reloads at `#/export` while persist hydration is held
+  after the IndexedDB read event, and asserts the IndexedDB entities, claims,
+  view, and export fingerprint (`scripts/corpus-fingerprint.mjs --stdin`) match
+  the pre-reload baseline.
+  - E2E fail-first mutation: removing the hydration guard fails the spec with
+    seed entities `e1`…`e8` (8 instead of 10) in IndexedDB. Restored: chromium
+    project passes.
 
 ## Verification (PR #1419)
 
@@ -69,8 +77,13 @@ scope. The follow-up fix is in PR #1419.
   4 skipped), plus `dks-core` 13/129, `dks-cli` 15/201, `dks-mcp` 4/23.
 - `pnpm run lint`, `typecheck`, `typecheck:test`, `typecheck:e2e`, `build`,
   `docs:check`, markdownlint, and file-size gate passed.
+- `pnpm exec eslint e2e/view-hash-reload.spec.ts` passed; targeted Playwright
+  run `pnpm exec playwright test e2e/view-hash-reload.spec.ts --project=chromium`
+  passed (1/1). Chromium was launched with a locally extracted shared-library
+  sysroot because the sandbox image lacks the browser libraries; the other
+  Playwright projects run in CI.
 - Production-build browser shadow/canary (cloud Chromium; local Playwright
-  could not launch in this sandbox because of missing `libglib-2.0.so.0`):
+  could not launch without extracted browser libraries):
   imported 250 entities / 125 claims via Export → JSON import; baseline export
   fingerprint `4f1ab9beb68b80a9c4236a4595528ed2a26c417f117d07b007e5bde032c1aba5`.
   - Reload at `#/export`: IndexedDB kept 250/125; export fingerprint matched.
