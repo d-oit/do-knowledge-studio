@@ -1,6 +1,6 @@
 # Plan 271 — Canonical write-queue coverage and session-routing split (#1395) (2026-12-21)
 
-**Source**: issue #1395 — plan 264 findings 18 and 19. #1385 fixed the
+**Source**: issue #1395 — plan 264 findings 18 and 19. **Implementation PR**: #1418. #1385 fixed the
 test-reset drain; `whenCanonicalWriteSettles` still needed direct coverage
 while a write is in flight. #1412 had already split session routing into
 `canonical-storage-write-routing.ts` (finding 19: write path 439 LOC, routing
@@ -83,7 +83,7 @@ the verification.
 - [x] Repeat the studio suite eight times: 8/8 green, zero residual failures.
 - [x] Session routing stays separate from queue mechanics and under the 500-line cap (`canonical-storage-write-routing.ts` 117 LOC, `canonical-storage-write.ts` 439 LOC).
 - [x] Run browser shadow and canary checks (root-reload fingerprint match); report the hash-reload defect as Plan 272.
-- [x] Record test results and update plan 264 (implementation PR recorded in the INDEX row).
+- [x] Record test results and update plan 264 (implementation PR #1418 recorded here and in the INDEX row).
 
 ## Outcome
 

@@ -117,7 +117,7 @@ resolved on `main`; none of the findings below duplicate landed work.
    Batch A (findings 9–12, 14, 15, 20 — the S-sized AI/export/UI fixes) DONE
    in the PR carrying this update; batches B and C landed in follow-up PRs
    (#1408–#1415); finding 18 is closed below.
-   Finding 18/19 update (2026-12-21, plan 271 / #1395): the session-routing
+   Finding 18/19 update (2026-12-21, plan 271 / #1395 / PR #1418): the session-routing
    split (`canonical-storage-write-routing.ts`, 117 LOC) landed in #1412, and
    directed in-flight queue coverage now lives in
    `canonical-storage-write.test.ts` (5 tests): deferred hold of write A, B

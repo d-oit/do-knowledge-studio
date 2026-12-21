@@ -2,8 +2,9 @@
 
 Status: **Open** (follow-up from plan 271 / issue #1395 browser shadow check)
 
-**Found during**: plan 271's production-build browser shadow/canary check.
-Production code was not changed by #1395 (test-only diff); this record files
+**Found during**: plan 271's production-build browser shadow/canary check
+(#1395 / PR #1418). Production code was not changed by #1395 (test-only
+diff); this record files
 the pre-existing defect instead of fixing it out of scope.
 
 ## Reproduction
