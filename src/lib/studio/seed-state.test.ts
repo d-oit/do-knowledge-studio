@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { buildSeedState } from './seed-state'
 import { seedClaims, seedEntities } from './seed-data'
 
@@ -28,6 +28,31 @@ describe('buildSeedState', () => {
     expect(first.chat).not.toBe(second.chat)
     expect(first.entities).not.toBe(second.entities)
     expect(first.claims).not.toBe(second.claims)
+  })
+
+  it('clones the whole seed value object, so a new mutable default cannot leak by reference', () => {
+    // graph/mindMap/links/tags are undefined in today's seed, but the header
+    // promises every seed value is cloned. Cloning one fixed list of keys
+    // would silently share any new object-valued default (plan 264 #27); the
+    // clone must receive the whole seed object.
+    const spy = vi.spyOn(globalThis, 'structuredClone')
+    buildSeedState()
+    expect(spy).toHaveBeenCalledTimes(1)
+    const cloned = spy.mock.calls[0]?.[0] as Record<string, unknown>
+    expect(Object.keys(cloned).sort()).toEqual(
+      ['chat', 'chatLoading', 'claims', 'currentView', 'entities', 'graph', 'links', 'mindMap', 'rightPanelOpen', 'searchQuery', 'semanticSearchEnabled', 'sortBy', 'sortDir', 'tags', 'typeFilter'],
+    )
+  })
+
+  it('gives every object-valued seed key its own reference per call', () => {
+    const first = buildSeedState()
+    const second = buildSeedState()
+    for (const key of Object.keys(first) as (keyof typeof first)[]) {
+      const value = first[key]
+      if (value !== null && typeof value === 'object') {
+        expect(value, key).not.toBe(second[key])
+      }
+    }
   })
 
   it('returns the same defaults every time', () => {
