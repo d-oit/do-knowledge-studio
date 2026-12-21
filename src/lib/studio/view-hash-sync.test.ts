@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { canonicalStudioStorage } from './canonical-storage'
 import { useStudioStore } from './store'
 import { startViewHashSync } from './view-hash-sync'
 
@@ -89,6 +90,32 @@ describe('view hash synchronization', () => {
 
     expect(useStudioStore.getState().currentView).toBe('graph')
     expect(window.location.hash).toBe('#/graph')
+  })
+
+  it('does not apply the deep link or persist seed state before hydration finishes', () => {
+    stopSync()
+    window.history.replaceState(null, '', '/#/graph')
+    useStudioStore.setState({ currentView: 'library' })
+    const finishHydration: { current: (() => void) | null } = { current: null }
+    const hasHydrated = vi.spyOn(useStudioStore.persist, 'hasHydrated').mockReturnValue(false)
+    vi.spyOn(useStudioStore.persist, 'onFinishHydration').mockImplementation((listener) => {
+      finishHydration.current = () => listener(useStudioStore.getState())
+      return () => {
+        finishHydration.current = null
+      }
+    })
+    const setItem = vi.spyOn(canonicalStudioStorage, 'setItem')
+
+    stopSync = startViewHashSync()
+
+    expect(useStudioStore.getState().currentView).toBe('library')
+    expect(setItem).not.toHaveBeenCalled()
+
+    hasHydrated.mockReturnValue(true)
+    finishHydration.current?.()
+
+    expect(useStudioStore.getState().currentView).toBe('graph')
+    expect(setItem).toHaveBeenCalledTimes(1)
   })
 
   it('does not write the view hash while hydration refusal is active', async () => {
