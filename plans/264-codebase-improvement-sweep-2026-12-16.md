@@ -115,8 +115,21 @@ resolved on `main`; none of the findings below duplicate landed work.
    merge; AI error taxonomy + tools guard; export constants + Markdown
    round-trip; shared abort module; FsPort extraction; write-queue tests).
    Batch A (findings 9–12, 14, 15, 20 — the S-sized AI/export/UI fixes) DONE
-   in the PR carrying this update; batches B (13, 16, 18, 19) and
-   C (7, 8, 17) remain.
+   in the PR carrying this update; batches B and C landed in follow-up PRs
+   (#1408–#1415); finding 18 is closed below.
+   Finding 18/19 update (2026-12-21, plan 271 / #1395): the session-routing
+   split (`canonical-storage-write-routing.ts`, 117 LOC) landed in #1412, and
+   directed in-flight queue coverage now lives in
+   `canonical-storage-write.test.ts` (5 tests): deferred hold of write A, B
+   queued, waiter attached, C enqueued during the drain (FIFO order, no early
+   waiter, latest durable content); rejection tail; reset drain; lock acquired
+   mid-flight; session routing at each write's turn. All deterministic, no
+   sleeps. Broken-drain mutation (single `return await writeQueue`) fails 2/5
+   tests; restored 5/5 green. Studio suite × 8 consecutive runs: 8/8 green,
+   90 files / 1155 tests each, zero residual failures. Production-build
+   browser shadow: 250-entity corpus fingerprint `4f1ab9be…` matched across
+   root reload; hash-reload mismatch filed as [Plan 272](272-view-hash-reload-overwrites-corpus-2026-12-21.md)
+   and recorded in [Plan 271](271-storage-write-queue-tests-2026-12-21.md).
 5. **Wave 5 — P3 polish** in opportunistic batches alongside touching files.
 
 ## Quality gates
@@ -131,3 +144,4 @@ resolved on `main`; none of the findings below duplicate landed work.
 
 - Finding 3 (shared verifier) may be split into its own plan if the AAD fix lands first — the round-trip tests from 1–2 make the later refactor safe.
 - `src/lib/ai/tools.ts` dead-code decision should wait for the tool-calling feature roadmap call.
+- View-hash reload overwrites the canonical IndexedDB corpus with seed state (found during plan 271's browser shadow check) — filed as [Plan 272](272-view-hash-reload-overwrites-corpus-2026-12-21.md).
