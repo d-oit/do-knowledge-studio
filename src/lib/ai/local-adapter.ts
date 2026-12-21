@@ -145,9 +145,10 @@ const loadTransformersRuntime = (
       pipelineCache.delete(key)
       if (isAbortError(error)) throw error
       const reason = error instanceof Error ? error.message : String(error)
+      // Not marked safe: `reason` is arbitrary loader text (transformers.js or
+      // the Hub), so the harness shows its generic copy instead of echoing it.
       throw new AppError(ErrorCode.AI_PROVIDER_ERROR, translate('ai.local.error.loadFailed', model, reason), {
         cause: error,
-        safeMessage: true,
       })
     })
   pipelineCache.set(key, pending)

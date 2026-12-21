@@ -152,6 +152,28 @@ describe('Markdown export round-trip', () => {
     expect(entity?.content).toContain('\n\n')
   })
 
+  it('keeps a body that starts with a blockquote out of the description (plan 264 review)', () => {
+    // The body is separated from the metadata by a blank line of its own;
+    // a leading "> " there is body text, not a description.
+    const withoutDescription = reimport([
+      { ...seedEntities()[0], name: 'Quoted body', description: '', content: '> quoted body' },
+    ])
+    expect(withoutDescription.entities[0]?.description).toBe('')
+    expect(withoutDescription.entities[0]?.content).toContain('> quoted body')
+
+    const withDescription = reimport([
+      {
+        ...seedEntities()[0],
+        name: 'Both',
+        description: 'A real description',
+        content: '> quoted body\n\nParagraph',
+      },
+    ])
+    expect(withDescription.entities[0]?.description).toBe('A real description')
+    expect(withDescription.entities[0]?.content).toContain('> quoted body')
+    expect(withDescription.entities[0]?.content).toContain('Paragraph')
+  })
+
   it('rejects non-export Markdown and exports without sections', () => {
     expect(parseMarkdownExport('# Just a note\n').success).toBe(false)
     expect(parseMarkdownExport('# DO Knowledge Studio — export\nno sections here\n').success).toBe(false)
