@@ -161,7 +161,6 @@ export const MindMapView = () => {
       return {
         entity: { id: entity.id, name: entity.name, type: entity.type },
         children,
-        expanded: currentDepth > 0,
       }
     }
     return build(root, depth, new Set())

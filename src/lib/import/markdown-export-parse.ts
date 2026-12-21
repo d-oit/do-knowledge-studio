@@ -152,12 +152,14 @@ const parseSection = (section: string, warnings: string[], formatVersion: number
   for (let index = 1; index < metaEnd; index += 1) {
     const line = lines[index] ?? ''
     if (inMetadata && line === '') {
-      // The title is followed by a blank before any field, and the writer
-      // separates the field block from an optional description. Metadata
-      // ends only at a blank that comes after a field and before no
-      // description line.
+      // The title is followed by a blank before any field. Past that, the
+      // writer emits a single blank between the field block and an optional
+      // description, and a blank line of its own before the body: two blanks
+      // in a row always start the body (so a body opening with "> " stays
+      // body), and one blank only ends metadata when no description follows.
       const next = lines.slice(index + 1, metaEnd).find((l) => l !== '')
-      if (metadataSeen && !next?.startsWith('> ')) inMetadata = false
+      if (metadataSeen && (next === undefined || !next.startsWith('> '))) inMetadata = false
+      else if (next !== undefined && next.startsWith('> ') && lines[index + 1] === '') inMetadata = false
       continue
     }
     if (inMetadata) metadataSeen = true

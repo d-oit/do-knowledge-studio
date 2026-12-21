@@ -12,7 +12,6 @@ import type { MindMapDensity } from './mindmap-density'
 export interface TreeNode {
   entity: { id: string; name: string; type: string }
   children: TreeNode[]
-  expanded: boolean
 }
 
 /** Returns inline CSS for indenting a mind map tree node by level. */

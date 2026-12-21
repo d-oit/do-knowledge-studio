@@ -269,15 +269,17 @@ describe('LocalAdapter send', () => {
 })
 
 describe('LocalAdapter load failures', () => {
-  it('wraps load failures in a descriptive error', async () => {
+  it('wraps load failures in a descriptive error without marking them UI-safe', async () => {
     pipelineMock.mockRejectedValue(new Error('Failed to fetch wasm'))
 
     await expect(localAdapter.send(baseRequest())).rejects.toThrow(
       /could not be loaded/,
     )
-    await expect(localAdapter.send(baseRequest())).rejects.toThrow(
-      'Failed to fetch wasm',
-    )
+    // The message interpolates the loader's raw reason: a diagnostic, not
+    // localized copy, so the UI must not display it verbatim (plan 264 review).
+    await expect(localAdapter.send(baseRequest())).rejects.toMatchObject({
+      messageIsUserFacing: false,
+    })
   })
 
   it('retries the load after a failure (failed entries are not cached)', async () => {
