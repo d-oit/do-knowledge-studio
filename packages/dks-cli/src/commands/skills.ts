@@ -2,13 +2,14 @@
  * `dks skills` — read-only validation of Portable Agent Skills frontmatter
  * under `<bundle>/.agents/skills`. Rules (mirroring the repo's
  * `scripts/agent-surface.py`): required `name`/`description`, name/dir
- * consistency, 300-char single-line description budget, and referenced
+ * consistency, the shared single-line description budget
+ * (SKILL_DESCRIPTION_MAX_CHARS), and referenced
  * files that must exist. Reference extraction mirrors the repo's canonical
  * `scripts/agent-surface.py` scanner: prefixed path tokens only, example
  * fences skipped, and cross-skill references resolved under the skills root.
  */
 
-import { isSafePath, parseFrontmatter, splitFrontmatter, type FmValue, type FsPort } from 'dks-core'
+import { SKILL_DESCRIPTION_MAX_CHARS, isSafePath, parseFrontmatter, splitFrontmatter, type FmValue, type FsPort } from 'dks-core'
 import { CliError } from '../errors.js'
 import { decodeUtf8Strict } from '../fs-port.js'
 
@@ -16,7 +17,7 @@ export const AGENTS_SUBDIR = '.agents'
 export const SKILLS_DIRNAME = 'skills'
 export const SKILL_MD_NAME = 'SKILL.md'
 
-export const SKILL_DESCRIPTION_MAX_CHARS = 300
+export { SKILL_DESCRIPTION_MAX_CHARS }
 export const MIN_SKILL_MD_CHARS = 50
 /** Registry of the checks every skill is run through. */
 export const SKILL_CHECKS = [
@@ -30,7 +31,7 @@ export const SKILL_CHECK_LABELS: Readonly<Record<(typeof SKILL_CHECKS)[number], 
   frontmatter: 'YAML frontmatter parses',
   'required-fields': 'name and description present',
   'name-match': 'frontmatter name equals directory name',
-  'description-budget': 'description is a single-line string within 300 chars',
+  'description-budget': `description is a single-line string within ${SKILL_DESCRIPTION_MAX_CHARS} chars`,
   'references-exist': 'referenced files resolve in the bundle or skill dir',
 }
 

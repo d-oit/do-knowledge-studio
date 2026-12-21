@@ -121,6 +121,7 @@ export {
   SUPPORTED_OKF_MAJOR,
 } from './types.js'
 export { loadBundleFromDisk } from './bundle-load.js'
+export { SKILL_DESCRIPTION_MAX_CHARS } from './skill-rules.js'
 export {
   type DirEntry,
   type FsPort,
