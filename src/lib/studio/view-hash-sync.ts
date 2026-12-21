@@ -35,7 +35,11 @@ export const startViewHashSync = (): (() => void) => {
   const unsubscribeStore = useStudioStore.subscribe(handleStoreChange)
   const unsubscribeHydration = persist.onFinishHydration(applyHash)
 
-  applyHash()
+  // Applying a hash before persist hydrates calls setView on the seed state,
+  // and zustand persists that write over the stored canonical corpus
+  // (plan 272). Wait for hydration: onFinishHydration applies the deep link
+  // once the stored corpus and view are in memory.
+  if (persist.hasHydrated()) applyHash()
 
   return () => {
     window.removeEventListener('popstate', applyHash)
