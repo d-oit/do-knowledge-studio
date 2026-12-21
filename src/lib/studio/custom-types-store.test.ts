@@ -13,7 +13,7 @@ describe('custom entity types', () => {
     const id = useStudioStore.getState().addCustomEntityType('Source', 'sky')
     expect(id).toBe('source')
     expect(useStudioStore.getState().customEntityTypes).toEqual([
-      { id: 'source', label: 'Source', tone: 'sky', fields: [] },
+      { id: 'source', label: 'Source', tone: 'sky', fields: [], createdAt: expect.any(String) },
     ])
     expect(getEntityTypeMeta('source').label).toBe('Source')
     expect(getEntityTypeDefs().some((def) => def.id === 'source')).toBe(true)

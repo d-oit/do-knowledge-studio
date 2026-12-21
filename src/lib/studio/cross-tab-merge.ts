@@ -50,24 +50,31 @@ const updatedAfter = (item: { updatedAt?: string; createdAt?: string }, timestam
  * Union-merges a shared list instead of replacing it (plan 264 review).
  *
  * Whole-array replacement loses a concurrent edit: tab A adds a search, tab B
- * adds another, and whichever envelope applies last drops the other. Order is
- * the remote snapshot's, with local-only items appended, so re-sending an
- * unchanged list is a no-op. Tombstoned ids are dropped unless the item was
- * re-created after the deletion, the same arbitration the corpus uses.
+ * adds another, and whichever envelope applies last drops the other. The
+ * remote snapshot's order comes first (so a peer's reordering is applied),
+ * with local-only items appended. Tombstoned ids are dropped unless the item
+ * was re-created after the deletion, the same arbitration the corpus uses.
+ *
+ * `maxLength` is the schema cap for that list: a union of two near-full tabs
+ * can exceed it, and an over-cap list would fail `sanitizeHydration` and take
+ * the whole envelope (entities included) down with it.
  */
 export const mergeSharedList = <T extends { id: string; createdAt?: string; updatedAt?: string }>(
   local: readonly T[] | undefined,
   remote: readonly T[],
   tombstones: ReadonlyMap<string, number>,
+  maxLength: number,
 ): T[] => {
   const merged = new Map<string, T>()
-  for (const item of local ?? []) merged.set(item.id, item)
   for (const item of remote) merged.set(item.id, item)
+  for (const item of local ?? []) {
+    if (!merged.has(item.id)) merged.set(item.id, item)
+  }
   for (const id of tombstones.keys()) {
     const item = merged.get(id)
     if (item && !updatedAfter(item, tombstones.get(id) ?? 0)) merged.delete(id)
   }
-  return [...merged.values()]
+  return [...merged.values()].slice(0, maxLength)
 }
 
 /** Drops items a deletion map says were removed, unless re-created after the tombstone. */

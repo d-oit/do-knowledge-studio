@@ -260,10 +260,11 @@ const applyRemoteMessage = (
   isApplyingRemoteUpdate = true
   try {
     useStudioStore.setState(buildStatePatch(current, merge, verdict.data))
-    // The registry the type lookup reads must match the store, or this tab
-    // keeps offering a type a peer deleted (plan 264 review).
+    // The registry the type lookup reads must match the merged store, not
+    // the raw remote payload: the store keeps a union, and syncing from the
+    // payload would unregister this tab's own types (plan 264 review).
     if (verdict.data.customEntityTypes !== undefined) {
-      syncTypeRegistry(verdict.data.customEntityTypes)
+      syncTypeRegistry(useStudioStore.getState().customEntityTypes)
     }
     return true
   } finally {

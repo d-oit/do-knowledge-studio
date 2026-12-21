@@ -18,9 +18,9 @@ import { jsonChanged, mergeSharedList, removedIds } from './cross-tab-merge'
 import { getListDeletions, recordListDeletions, type SharedListKind } from './cross-tab-tombstones'
 import { syncCustomEntityTypes } from './entity-types'
 import { toEntityTypeDef } from './custom-types'
-import type { SavedGraphView } from './graph-views'
-import type { SavedSearch } from './saved-searches'
-import type { CustomTypeDef } from './custom-types'
+import { MAX_SAVED_GRAPH_VIEWS, type SavedGraphView } from './graph-views'
+import { MAX_SAVED_SEARCHES, type SavedSearch } from './saved-searches'
+import { MAX_CUSTOM_TYPES, type CustomTypeDef } from './custom-types'
 
 
 
@@ -50,12 +50,22 @@ export const setSharedListsIfChanged = (
 ): void => {
   const savedSearches = remote.savedSearches
   if (savedSearches !== undefined) {
-    const merged = mergeSharedList(current.savedSearches, savedSearches, getListDeletions('savedSearches'))
+    const merged = mergeSharedList(
+      current.savedSearches,
+      savedSearches,
+      getListDeletions('savedSearches'),
+      MAX_SAVED_SEARCHES,
+    )
     if (jsonChanged(current.savedSearches, merged)) patch.savedSearches = merged
   }
   const graphViews = remote.graphViews
   if (graphViews !== undefined) {
-    const merged = mergeSharedList(current.graphViews, graphViews, getListDeletions('graphViews'))
+    const merged = mergeSharedList(
+      current.graphViews,
+      graphViews,
+      getListDeletions('graphViews'),
+      MAX_SAVED_GRAPH_VIEWS,
+    )
     if (jsonChanged(current.graphViews, merged)) patch.graphViews = merged
   }
   const customEntityTypes = remote.customEntityTypes
@@ -64,6 +74,7 @@ export const setSharedListsIfChanged = (
       current.customEntityTypes,
       customEntityTypes,
       getListDeletions('customEntityTypes'),
+      MAX_CUSTOM_TYPES,
     )
     if (jsonChanged(current.customEntityTypes, merged)) patch.customEntityTypes = merged
   }

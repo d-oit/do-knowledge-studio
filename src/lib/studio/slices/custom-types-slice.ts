@@ -51,7 +51,7 @@ export const createCustomTypesSlice: StudioSlice<CustomTypesSlice> = (set, get) 
       id = `${base}-${suffix}`
       suffix += 1
     }
-    const next = [...current, { id, label: trimmed, tone, fields: [] }]
+    const next = [...current, { id, label: trimmed, tone, fields: [], createdAt: new Date().toISOString() }]
     set({ customEntityTypes: next })
     sync(next)
     get().pushHistory()
