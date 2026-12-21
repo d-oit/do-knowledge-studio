@@ -10,6 +10,8 @@ setup() {
   cp "$SCRIPT_DIR/agent-surface.py" "$WORK/scripts/agent-surface.py"
   cp "$SCRIPT_DIR/agent_surface_generated.py" "$WORK/scripts/agent_surface_generated.py"
   cp "$SCRIPT_DIR/generate-skills-docs.py" "$WORK/scripts/generate-skills-docs.py"
+  mkdir -p "$WORK/packages/dks-core/src"
+  cp "$SCRIPT_DIR/../packages/dks-core/src/skill-rules.json" "$WORK/packages/dks-core/src/skill-rules.json"
 }
 
 write_fixture() {

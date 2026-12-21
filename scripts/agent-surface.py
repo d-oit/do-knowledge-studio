@@ -61,6 +61,17 @@ def validate_canonical_skills(repo_root: Path, manifest: dict) -> list[str]:
     return errors
 
 
+SHARED_SKILL_RULES = Path(__file__).resolve().parent.parent / "packages" / "dks-core" / "src" / "skill-rules.json"
+
+
+def skill_description_max_chars(repo_root: Path) -> int:
+    """Description budget from the shared config file (plan 264 #27)."""
+    rules_path = repo_root / "packages" / "dks-core" / "src" / "skill-rules.json"
+    if not rules_path.exists():
+        rules_path = SHARED_SKILL_RULES
+    return int(json.loads(rules_path.read_text(encoding="utf-8"))["descriptionMaxChars"])
+
+
 def validate_skill_frontmatter(repo_root: Path) -> list[str]:
     """Validate SKILL.md files have required YAML frontmatter."""
     import yaml
@@ -69,6 +80,7 @@ def validate_skill_frontmatter(repo_root: Path) -> list[str]:
     skills_dir = repo_root / ".agents" / "skills"
     if not skills_dir.exists():
         return errors
+    max_chars = skill_description_max_chars(repo_root)
 
     for skill_md in skills_dir.rglob("SKILL.md"):
         content = skill_md.read_text()
@@ -105,9 +117,9 @@ def validate_skill_frontmatter(repo_root: Path) -> list[str]:
                     f"{skill_md.relative_to(repo_root)}: description must be a single-line quoted string, not a block scalar (#1150)"
                 )
             description = frontmatter.get("description")
-            if isinstance(description, str) and len(description) > 300:
+            if isinstance(description, str) and len(description) > max_chars:
                 errors.append(
-                    f"{skill_md.relative_to(repo_root)}: description is {len(description)} chars, over the 300-char budget (#1150)"
+                    f"{skill_md.relative_to(repo_root)}: description is {len(description)} chars, over the {max_chars}-char budget (#1150)"
                 )
         except yaml.YAMLError as e:
             errors.append(f"{skill_md.relative_to(repo_root)}: invalid YAML: {e}")
