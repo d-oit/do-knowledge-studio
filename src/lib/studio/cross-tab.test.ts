@@ -14,6 +14,9 @@ import { STUDIO_STORAGE_KEY } from './hydration'
 import { AT_REST_MIGRATION_KEY } from './at-rest-session'
 import type { Entity, Claim } from './types'
 import { buildSavedGraphView } from './graph-views'
+import { MAX_SAVED_SEARCHES, SavedSearchesSchema } from './saved-searches'
+import { getEntityTypeDefs, syncCustomEntityTypes } from './entity-types'
+import { toEntityTypeDef } from './custom-types'
 
 const ENTITY_A: Entity = {
   id: 'ent-a',
@@ -296,6 +299,34 @@ describe('cross-tab store coordination', () => {
     expect(posted[0]).toMatchObject({ payload: { savedSearches: [savedSearch] } })
   })
 
+  it('broadcasts which shared list items were deleted', () => {
+    const posted: unknown[] = []
+    vi.stubGlobal('BroadcastChannel', class {
+      postMessage = (m: unknown) => { posted.push(m) }
+      close = () => undefined
+    })
+    initCrossTabSync()
+
+    const kept = {
+      id: 'search-kept',
+      name: 'Kept',
+      query: 'alpha',
+      mode: 'lexical' as const,
+      types: [],
+      tags: [],
+      claimStatus: [],
+      minConfidence: 0,
+      updatedWithinDays: 0,
+      hasConflictsOnly: false,
+      createdAt: '2026-01-01T00:00:00.000Z',
+    }
+    useStudioStore.setState({ savedSearches: [kept, { ...kept, id: 'search-doomed' }] })
+    useStudioStore.setState({ savedSearches: [kept] })
+
+    // Without the id list a receiving tab can only union, never remove.
+    expect(posted.at(-1)).toMatchObject({ deletedSavedSearches: ['search-doomed'] })
+  })
+
   it('applies list slices piggybacked on a corpus update', () => {
     useStudioStore.setState({ entities: [ENTITY_B], claims: [CLAIM_B], savedSearches: [] })
     const remoteSearch = {
@@ -345,6 +376,171 @@ describe('cross-tab store coordination', () => {
     expect(applied).toBe(true)
     expect(useStudioStore.getState().savedSearches).toEqual([remoteSearch])
     expect(useStudioStore.getState().graphViews).toHaveLength(1)
+  })
+
+  it('unions shared lists instead of replacing them, so a concurrent edit survives (plan 264 review)', () => {
+    const sharedSearch = {
+      id: 'search-shared',
+      name: 'Shared',
+      query: 'alpha',
+      mode: 'lexical' as const,
+      types: [],
+      tags: [],
+      claimStatus: [],
+      minConfidence: 0,
+      updatedWithinDays: 0,
+      hasConflictsOnly: false,
+      createdAt: '2026-01-01T00:00:00.000Z',
+    }
+    const localOnly = { ...sharedSearch, id: 'search-local', name: 'Made in tab B' }
+    const remoteOnly = { ...sharedSearch, id: 'search-remote', name: 'Made in tab A' }
+    useStudioStore.setState({ entities: [ENTITY_B], claims: [CLAIM_B], savedSearches: [sharedSearch, localOnly] })
+
+    const applied = applyRemoteEnvelope(
+      { entities: [ENTITY_B], claims: [CLAIM_B], savedSearches: [sharedSearch, remoteOnly] },
+      'tab-a-origin',
+    )
+
+    expect(applied).toBe(true)
+    // Whole-array replacement would drop "Made in tab B"; a union keeps both.
+    expect(useStudioStore.getState().savedSearches.map((search) => search.id).sort()).toEqual([
+      'search-local',
+      'search-remote',
+      'search-shared',
+    ])
+  })
+
+  it('drops a shared list item deleted by a peer, even from a stale snapshot that still holds it', () => {
+    const search = {
+      id: 'search-gone',
+      name: 'Deleted in A',
+      query: 'alpha',
+      mode: 'lexical' as const,
+      types: [],
+      tags: [],
+      claimStatus: [],
+      minConfidence: 0,
+      updatedWithinDays: 0,
+      hasConflictsOnly: false,
+      createdAt: '2026-01-01T00:00:00.000Z',
+    }
+    useStudioStore.setState({ entities: [ENTITY_B], claims: [CLAIM_B], savedSearches: [search] })
+
+    const capturedChannels: FakeBroadcastChannel[] = []
+    class FakeBroadcastChannel {
+      onmessage: ((event: MessageEvent) => void) | null = null
+      constructor() {
+        capturedChannels.push(this)
+      }
+      close = (): void => { this.onmessage = null }
+    }
+    vi.stubGlobal('BroadcastChannel', FakeBroadcastChannel)
+    initCrossTabSync()
+
+    // Tab A deleted the search, but a third tab's stale snapshot still
+    // contains it and arrives after the deletion broadcast.
+    capturedChannels[0]?.onmessage?.({
+      data: {
+        origin: 'tab-a-origin',
+        payload: { entities: [ENTITY_B], claims: [CLAIM_B], savedSearches: [search] },
+        deletedSavedSearches: [search.id],
+        timestamp: DELETE_BROADCAST_TIME,
+      },
+    } as MessageEvent)
+
+    // Without the tombstone a union merge resurrects the deleted search.
+    expect(useStudioStore.getState().savedSearches).toEqual([])
+    vi.unstubAllGlobals()
+  })
+
+  it('keeps a local custom type in the runtime registry when applying a peer list (plan 264 review)', () => {
+    const localType = { id: 'local-only', label: 'Local Only', tone: 'sky' as const, fields: [] }
+    const remoteType = { id: 'remote-only', label: 'Remote Only', tone: 'clay' as const, fields: [] }
+    useStudioStore.setState({
+      entities: [ENTITY_B],
+      claims: [CLAIM_B],
+      customEntityTypes: [localType],
+    })
+    syncCustomEntityTypes(useStudioStore.getState().customEntityTypes.map(toEntityTypeDef))
+
+    const applied = applyRemoteEnvelope(
+      { entities: [ENTITY_B], claims: [CLAIM_B], customEntityTypes: [remoteType] },
+      'tab-a-origin',
+    )
+
+    expect(applied).toBe(true)
+    expect(useStudioStore.getState().customEntityTypes.map((def) => def.id).sort()).toEqual([
+      'local-only',
+      'remote-only',
+    ])
+    // The runtime registry must contain the union, not only the peer's list:
+    // otherwise the locally created type loses its badge.
+    expect(getEntityTypeDefs().some((def) => def.id === 'local-only')).toBe(true)
+    expect(getEntityTypeDefs().some((def) => def.id === 'remote-only')).toBe(true)
+  })
+
+  it('caps a union-merged list at the schema maximum instead of invalidating the envelope', () => {
+    const makeSearch = (index: number, prefix: string) => ({
+      id: `${prefix}-${index}`,
+      name: `${prefix} ${index}`,
+      query: 'alpha',
+      mode: 'lexical' as const,
+      types: [],
+      tags: [],
+      claimStatus: [],
+      minConfidence: 0,
+      updatedWithinDays: 0,
+      hasConflictsOnly: false,
+      createdAt: '2026-01-01T00:00:00.000Z',
+    })
+    const local = Array.from({ length: MAX_SAVED_SEARCHES }, (_, i) => makeSearch(i, 'local'))
+    const remote = Array.from({ length: MAX_SAVED_SEARCHES }, (_, i) => makeSearch(i, 'remote'))
+    useStudioStore.setState({ entities: [ENTITY_B], claims: [CLAIM_B], savedSearches: local })
+
+    const applied = applyRemoteEnvelope(
+      { entities: [ENTITY_B], claims: [CLAIM_B], savedSearches: remote },
+      'tab-a-origin',
+    )
+
+    expect(applied).toBe(true)
+    expect(useStudioStore.getState().savedSearches.length).toBeLessThanOrEqual(MAX_SAVED_SEARCHES)
+    // The merged list must still pass the persisted schema the next hydrate uses.
+    expect(SavedSearchesSchema.safeParse(useStudioStore.getState().savedSearches).success).toBe(true)
+  })
+
+  it('keeps a re-created custom type that reuses a deleted id', () => {
+    const type = {
+      id: 'reused',
+      label: 'Reused',
+      tone: 'sky' as const,
+      fields: [],
+      createdAt: RECREATED_AFTER_DELETE_TIME,
+    }
+    useStudioStore.setState({ entities: [ENTITY_B], claims: [CLAIM_B], customEntityTypes: [type] })
+    const capturedChannels: FakeBroadcastChannel[] = []
+    class FakeBroadcastChannel {
+      onmessage: ((event: MessageEvent) => void) | null = null
+      constructor() {
+        capturedChannels.push(this)
+      }
+      close = (): void => { this.onmessage = null }
+    }
+    vi.stubGlobal('BroadcastChannel', FakeBroadcastChannel)
+    initCrossTabSync()
+
+    // A peer deleted "reused" earlier; a snapshot carrying a newly re-created
+    // definition arrives afterwards and must survive the tombstone.
+    capturedChannels[0]?.onmessage?.({
+      data: {
+        origin: 'tab-a-origin',
+        payload: { entities: [ENTITY_B], claims: [CLAIM_B], customEntityTypes: [type] },
+        deletedCustomEntityTypes: ['reused'],
+        timestamp: DELETE_BROADCAST_TIME,
+      },
+    } as MessageEvent)
+
+    expect(useStudioStore.getState().customEntityTypes.map((def) => def.id)).toEqual(['reused'])
+    vi.unstubAllGlobals()
   })
 
   it('keeps tab-local view state when lists arrive with a corpus update', () => {

@@ -76,6 +76,8 @@ export const CustomTypeDefSchema = z.object({
   tone: z.enum(CUSTOM_TYPE_TONES),
   /** Declared fields; defaulted so envelopes written before Slice 2 hydrate. */
   fields: z.array(CustomTypeFieldSchema).max(MAX_CUSTOM_TYPE_FIELDS).optional().default([]),
+  /** Creation time (ISO); absent on older data. Used by cross-tab delete arbitration. */
+  createdAt: z.string().optional(),
 })
 
 /** A persisted custom entity type. */
@@ -147,10 +149,16 @@ export const sanitizeCustomTypes = (value: unknown): CustomTypeDef[] => {
         : entry
     const parsed = CustomTypeDefSchema.safeParse(candidate)
     if (!parsed.success) continue
-    const { id, label, tone, fields } = parsed.data
+    const { id, label, tone, fields, createdAt } = parsed.data
     if (BUILT_IN_IDS.has(id) || seen.has(id)) continue
     seen.add(id)
-    result.push({ id, label: label.trim(), tone, fields: sanitizeCustomTypeFields(fields) })
+    result.push({
+      id,
+      label: label.trim(),
+      tone,
+      fields: sanitizeCustomTypeFields(fields),
+      ...(createdAt !== undefined ? { createdAt } : {}),
+    })
     if (result.length === MAX_CUSTOM_TYPES) break
   }
   return result
