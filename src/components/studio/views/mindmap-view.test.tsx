@@ -67,6 +67,10 @@ vi.mock('@/lib/i18n/messages/mindmap', async (importOriginal) => {
     'mindmap.tree.ariaLabel': 'CATALOG TREE LABEL',
     'mindmap.node.collapse': 'CATALOG COLLAPSE',
     'mindmap.node.expand': 'CATALOG EXPAND',
+    'mindmap.toolbar.rootOption': 'CATALOG ROOT OPTION',
+    'mindmap.hints.addChild': 'CATALOG ADD CHILD HINT',
+    'mindmap.hints.rename': 'CATALOG RENAME HINT',
+    'mindmap.hints.delete': 'CATALOG DELETE HINT',
   }
   return {
     ...actual,
@@ -148,6 +152,10 @@ describe('MindMapView', () => {
       expect(screen.getByRole('tree', { name: 'CATALOG TREE LABEL' })).toBeDefined()
       // The root is expanded, so its disclosure button shows the collapse label.
       expect(screen.getAllByLabelText('CATALOG COLLAPSE').length).toBeGreaterThan(0)
+      expect(screen.getAllByText('CATALOG ROOT OPTION').length).toBeGreaterThan(0)
+      expect(screen.getByText(/CATALOG ADD CHILD HINT/)).toBeDefined()
+      expect(screen.getByText(/CATALOG RENAME HINT/)).toBeDefined()
+      expect(screen.getByText(/CATALOG DELETE HINT/)).toBeDefined()
     } finally {
       labelSentinels.active = false
     }

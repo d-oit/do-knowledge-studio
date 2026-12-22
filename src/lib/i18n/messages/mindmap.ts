@@ -18,6 +18,14 @@ const messages = {
   'mindmap.node.expand': 'Expand',
   /** Accessible label of the root-entity picker in the toolbar. */
   'mindmap.toolbar.rootLabel': 'Root entity',
+  /** Visible root-entity option, with the entity name interpolated. */
+  'mindmap.toolbar.rootOption': (name: string) => `Root: ${name}`,
+  /** Keyboard hint copy; key names themselves remain platform key labels. */
+  'mindmap.hints.addChild': 'add child',
+  'mindmap.hints.rename': 'rename',
+  'mindmap.hints.delete': 'delete',
+  /** Default name assigned to a newly created child entity. */
+  'mindmap.node.newChild': 'New child',
   /** Visible label of the depth slider in the toolbar. */
   'mindmap.toolbar.depthLabel': 'Depth',
   /** Accessible label of the depth slider in the toolbar. */

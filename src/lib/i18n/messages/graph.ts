@@ -80,6 +80,38 @@ const messages = {
   /** Last-updated line in the right-panel inspector. */
   'graph.inspector.updated': (date: string) => `Updated ${date}`,
 
+  /** Accessible name of the graph toolbar. */
+  'graph.toolbar.ariaLabel': 'Graph controls',
+  /** Accessible name of the layout toggle group. */
+  'graph.toolbar.layout': 'Layout',
+  /** Visible layout names. */
+  'graph.toolbar.layout.force': 'force',
+  'graph.toolbar.layout.circular': 'circular',
+  'graph.toolbar.layout.hierarchical': 'hierarchical',
+  /** Focus-neighborhood action and help. */
+  'graph.toolbar.focus': 'Focus neighborhood',
+  'graph.toolbar.focusHelp': 'Show only the selected entity and its direct connections',
+  /** Snapshot actions and help. */
+  'graph.toolbar.saveSnapshot': 'Save snapshot',
+  'graph.toolbar.saveSnapshotHelp': 'Save the current layout, selection, focus mode, and viewport for later',
+  'graph.toolbar.restoreSnapshot': 'Restore snapshot',
+  'graph.toolbar.restoreSnapshotHelp': 'Return the canvas to the last saved snapshot',
+  'graph.toolbar.compareRevision': 'Compare revision',
+  'graph.toolbar.compareRevisionHelp': 'Compare live graph changes against the saved snapshot',
+  'graph.toolbar.clearSnapshot': 'Clear snapshot',
+  'graph.toolbar.clearSnapshotHelp': 'Discard the saved snapshot',
+  'graph.toolbar.noSnapshotHelp': 'No snapshot saved yet',
+  /** Disclosure and history actions. */
+  'graph.toolbar.more': 'More controls',
+  'graph.toolbar.undo': 'Undo',
+  'graph.toolbar.undoHelp': 'Step back through entity edits',
+  'graph.toolbar.redo': 'Redo',
+  'graph.toolbar.redoHelp': 'Reapply the last undone edit',
+  'graph.toolbar.exportPng': 'Export PNG',
+  'graph.toolbar.exportPngHelp': 'Download the current graph view as a PNG image',
+  /** Live corpus counts shown at the end of the toolbar. */
+  'graph.toolbar.counts': (nodes: string, edges: string) => `${nodes} nodes · ${edges} edges`,
+
   /** Toolbar label for the verified-only canvas filter (Plan 260). */
   'graph.verified.toggle': 'Verified only',
   /** Toolbar help for the verified-only canvas filter. */
