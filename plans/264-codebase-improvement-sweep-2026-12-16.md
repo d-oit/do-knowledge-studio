@@ -147,6 +147,16 @@ resolved on `main`; none of the findings below duplicate landed work.
   run; CI and the PR preview are the canary evidence for this payload-only
   change.
 
+- **Findings 13 and 25 / #1400 — PR #1433 (2026-12-22).** The shared abort
+  helpers and provider request builders landed in PR #1412; this PR adds the
+  remaining acceptance evidence without changing production code. New tests
+  cover late settlement, normal-error and normal-resolution listener cleanup,
+  and actual OpenRouter/Ollama adapter fixtures in both ordinary and streaming
+  modes. Verification: 137/137 related abort/provider/embedding/local-adapter
+  tests, test and app typechecks clean, and lint green. Existing embedding
+  coverage proves one shared model load across superseded queries, and provider
+  error tests preserve caller-specific AbortError and error-code mapping.
+
 ## Quality gates
 
 - Every wave: `pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run build` green, zero warnings.
