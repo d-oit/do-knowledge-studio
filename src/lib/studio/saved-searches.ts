@@ -7,28 +7,45 @@
  * thread in the UI).
  */
 import { z } from 'zod'
+import {
+  MAX_SAVED_SEARCHES,
+  SAVED_SEARCH_CLAIM_STATUSES,
+  SAVED_SEARCH_MODES,
+  SAVED_SEARCH_NAME_MAX_LENGTH,
+  SAVED_SEARCH_QUERY_MAX_LENGTH,
+  SAVED_SEARCH_TAGS_MAX,
+  SAVED_SEARCH_TYPES_MAX,
+  SAVED_SEARCH_UPDATED_WITHIN_DAYS_MAX,
+} from 'dks-core'
 import type { Entity, Claim } from './types'
 
-/** Hard cap on saved collections so the envelope cannot grow without bound. */
-export const MAX_SAVED_SEARCHES = 50
-
-/** Longest accepted collection name. */
-export const SAVED_SEARCH_NAME_MAX_LENGTH = 60
-
-/** Search modes mirrored from the search engine. */
-export const SAVED_SEARCH_MODES = ['lexical', 'semantic', 'hybrid'] as const
+/**
+ * The limits and vocabularies come from dks-core, the same constants its
+ * backup verifier checks, so the studio schema and the CLI can never
+ * disagree on a bound (plan 264 #3 / parity follow-up).
+ */
+export {
+  MAX_SAVED_SEARCHES,
+  SAVED_SEARCH_CLAIM_STATUSES,
+  SAVED_SEARCH_MODES,
+  SAVED_SEARCH_NAME_MAX_LENGTH,
+  SAVED_SEARCH_QUERY_MAX_LENGTH,
+  SAVED_SEARCH_TAGS_MAX,
+  SAVED_SEARCH_TYPES_MAX,
+  SAVED_SEARCH_UPDATED_WITHIN_DAYS_MAX,
+}
 
 /** Zod schema for one saved search collection. */
 export const SavedSearchSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1).max(SAVED_SEARCH_NAME_MAX_LENGTH),
-  query: z.string().max(500),
+  query: z.string().max(SAVED_SEARCH_QUERY_MAX_LENGTH),
   mode: z.enum(SAVED_SEARCH_MODES),
-  types: z.array(z.string()).max(20),
-  tags: z.array(z.string()).max(50),
-  claimStatus: z.array(z.enum(['unverified', 'verified', 'disputed'])),
+  types: z.array(z.string()).max(SAVED_SEARCH_TYPES_MAX),
+  tags: z.array(z.string()).max(SAVED_SEARCH_TAGS_MAX),
+  claimStatus: z.array(z.enum(SAVED_SEARCH_CLAIM_STATUSES)),
   minConfidence: z.number().min(0).max(1),
-  updatedWithinDays: z.number().int().min(0).max(3650),
+  updatedWithinDays: z.number().int().min(0).max(SAVED_SEARCH_UPDATED_WITHIN_DAYS_MAX),
   hasConflictsOnly: z.boolean(),
   createdAt: z.string().min(1),
 })

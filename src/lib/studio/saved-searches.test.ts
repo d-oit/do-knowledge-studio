@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest'
+import { MAX_SAVED_SEARCHES as CORE_MAX_SAVED_SEARCHES, SAVED_SEARCH_NAME_MAX_LENGTH as CORE_NAME_MAX_LENGTH } from 'dks-core'
 import {
   SavedSearchSchema,
+  MAX_SAVED_SEARCHES,
+  SAVED_SEARCH_NAME_MAX_LENGTH,
   createSavedSearch,
   entityMatchesSavedSearch,
   countMatchingClaims,
@@ -27,6 +30,10 @@ const makeEntity = (overrides: Partial<Entity> = {}): Entity => ({
 })
 
 describe('SavedSearchSchema', () => {
+  it('uses the same limits as the dks-core verifier', () => {
+    expect(MAX_SAVED_SEARCHES).toBe(CORE_MAX_SAVED_SEARCHES)
+    expect(SAVED_SEARCH_NAME_MAX_LENGTH).toBe(CORE_NAME_MAX_LENGTH)
+  })
   it('validates a created collection', () => {
     const saved = createSavedSearch({ name: 'Research', query: 'ai', ...EMPTY_SAVED_SEARCH_FILTER })
     expect(SavedSearchSchema.safeParse(saved).success).toBe(true)

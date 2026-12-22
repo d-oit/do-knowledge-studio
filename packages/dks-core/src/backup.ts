@@ -44,14 +44,24 @@ import {
   type BackupFailure,
 } from './backup-checks.js'
 
-/** Longest accepted saved-search name (ADR 060; mirrors the studio schema). */
+/**
+ * Saved-search limits and vocabularies (ADR 060). This is the single source
+ * both the studio's Zod schema and this verifier read, so the two can never
+ * drift apart on a bound (plan 264 #3 / parity follow-up).
+ */
 export const SAVED_SEARCH_NAME_MAX_LENGTH = 60
-/** Hard cap on saved-search collections (ADR 060; mirrors the studio schema). */
 export const MAX_SAVED_SEARCHES = 50
-/** Search modes a saved collection may carry (mirrors the studio schema). */
-const SAVED_SEARCH_MODES: ReadonlySet<string> = new Set(['lexical', 'semantic', 'hybrid'])
-/** Claim statuses a saved collection may filter on (mirrors the studio schema). */
-const CLAIM_STATUSES: ReadonlySet<string> = new Set(['unverified', 'verified', 'disputed'])
+export const SAVED_SEARCH_QUERY_MAX_LENGTH = 500
+export const SAVED_SEARCH_TYPES_MAX = 20
+export const SAVED_SEARCH_TAGS_MAX = 50
+export const SAVED_SEARCH_UPDATED_WITHIN_DAYS_MAX = 3650
+/** Search modes a saved collection may carry. */
+export const SAVED_SEARCH_MODES = ['lexical', 'semantic', 'hybrid'] as const
+/** Claim statuses a saved collection may filter on. */
+export const SAVED_SEARCH_CLAIM_STATUSES = ['unverified', 'verified', 'disputed'] as const
+/** Membership lookups over the shared vocabularies. */
+const SAVED_SEARCH_MODES_SET: ReadonlySet<string> = new Set(SAVED_SEARCH_MODES)
+const CLAIM_STATUSES: ReadonlySet<string> = new Set(SAVED_SEARCH_CLAIM_STATUSES)
 
 /** Tones a stored custom type definition may carry (mirrors the studio schema). */
 const CUSTOM_TYPE_TONES: ReadonlySet<string> = new Set(['saffron', 'sky', 'clay', 'sage'])
@@ -137,28 +147,52 @@ const checkSavedSearch = (value: unknown, index: number): string | null => {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return `${label}: not an object`
   const rec = value as Record<string, unknown>
   if (typeof rec.id !== 'string' || rec.id === '') return `${label}.id: invalid`
-  if (typeof rec.name !== 'string') return `${label}.name: invalid`
+  if (typeof rec.name !== 'string' || rec.name.length === 0) return `${label}.name: invalid`
   if (rec.name.length > SAVED_SEARCH_NAME_MAX_LENGTH) {
     return `${label}.name: exceeds ${SAVED_SEARCH_NAME_MAX_LENGTH} characters`
   }
-  if (typeof rec.query !== 'string' || rec.query.length > 500) return `${label}.query: invalid`
-  if (typeof rec.mode !== 'string' || !SAVED_SEARCH_MODES.has(rec.mode)) return `${label}.mode: invalid`
-  if (!Array.isArray(rec.types) || rec.types.length > 20) return `${label}.types: invalid`
-  if (!Array.isArray(rec.tags) || rec.tags.length > 50) return `${label}.tags: invalid`
+  if (typeof rec.query !== 'string' || rec.query.length > SAVED_SEARCH_QUERY_MAX_LENGTH) {
+    return `${label}.query: invalid`
+  }
+  if (typeof rec.mode !== 'string' || !SAVED_SEARCH_MODES_SET.has(rec.mode)) return `${label}.mode: invalid`
+  if (
+    !Array.isArray(rec.types) ||
+    rec.types.length > SAVED_SEARCH_TYPES_MAX ||
+    rec.types.some((entry) => typeof entry !== 'string')
+  ) {
+    return `${label}.types: invalid`
+  }
+  if (
+    !Array.isArray(rec.tags) ||
+    rec.tags.length > SAVED_SEARCH_TAGS_MAX ||
+    rec.tags.some((entry) => typeof entry !== 'string')
+  ) {
+    return `${label}.tags: invalid`
+  }
   if (
     !Array.isArray(rec.claimStatus) ||
     rec.claimStatus.some((s) => typeof s !== 'string' || !CLAIM_STATUSES.has(s))
   ) {
     return `${label}.claimStatus: invalid`
   }
-  if (typeof rec.minConfidence !== 'number' || rec.minConfidence < 0 || rec.minConfidence > 1) {
+  if (
+    typeof rec.minConfidence !== 'number' ||
+    !Number.isFinite(rec.minConfidence) ||
+    rec.minConfidence < 0 ||
+    rec.minConfidence > 1
+  ) {
     return `${label}.minConfidence: invalid`
   }
-  if (rec.updatedWithinDays !== undefined && (typeof rec.updatedWithinDays !== 'number' || rec.updatedWithinDays < 0)) {
+  if (
+    typeof rec.updatedWithinDays !== 'number' ||
+    !Number.isInteger(rec.updatedWithinDays) ||
+    rec.updatedWithinDays < 0 ||
+    rec.updatedWithinDays > SAVED_SEARCH_UPDATED_WITHIN_DAYS_MAX
+  ) {
     return `${label}.updatedWithinDays: invalid`
   }
   if (typeof rec.hasConflictsOnly !== 'boolean') return `${label}.hasConflictsOnly: invalid`
-  if (typeof rec.createdAt !== 'string') return `${label}.createdAt: invalid`
+  if (typeof rec.createdAt !== 'string' || rec.createdAt.length === 0) return `${label}.createdAt: invalid`
   return null
 }
 
