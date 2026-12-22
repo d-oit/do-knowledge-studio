@@ -7,6 +7,7 @@ import { useAnnouncer } from '@/lib/a11y/announcer'
 import { translate as announceT } from '@/lib/i18n/messages/announce'
 import { translate as graphT } from '@/lib/i18n/messages/graph'
 import { translate as mentionsT } from '@/lib/i18n/messages/mentions'
+import { DISPLAY_LOCALE } from '@/lib/i18n/locale'
 import {
   applyMentionBacklinks,
   extractMentionLinks,
@@ -26,6 +27,14 @@ import { EntitySearchPanel } from './entity-search-panel'
 
 /** Shared width for every right-panel aside — one value, no per-view reflow (#868). */
 const PANEL_WIDTH_CLASS = 'w-[320px]' as const
+
+/** Short calendar date for an entity's last update. Tolerates an unparseable `updatedAt`. */
+const formatUpdatedDate = (value: string): string =>
+  new Date(value).toLocaleDateString(DISPLAY_LOCALE, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  })
 
 /**
  * Dedupes an entity's links for rendering: the persisted schema permits
@@ -389,7 +398,7 @@ const InspectorPanel = ({ onClose }: { onClose: () => void }) => {
         )}
 
         <div className="mt-5 border-t border-border pt-3 text-label text-ink-faint">
-          Updated {new Date(entity.updatedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+          {graphT('graph.inspector.updated', formatUpdatedDate(entity.updatedAt))}
         </div>
       </div>
 
