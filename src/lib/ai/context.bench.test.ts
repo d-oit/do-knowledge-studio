@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildSystemPrompt } from './context'
+import { buildContextPrompt } from './context'
 import type { Entity, Claim } from '@/lib/studio/types'
 
 const INDEXED_LOOKUP_MS_CEILING = 500
@@ -29,7 +29,7 @@ describe('buildSystemPrompt benchmark', () => {
       }),
     )
     const start = performance.now()
-    const prompt = buildSystemPrompt('Topic 250', largeCorpus, NO_CLAIMS, true)
+    const prompt = buildContextPrompt('Topic 250', largeCorpus, NO_CLAIMS, true)
     const elapsed = performance.now() - start
 
     expect(prompt).toContain('Topic 250')

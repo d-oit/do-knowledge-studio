@@ -5,7 +5,7 @@ import {
   TOOL_SEARCH_LIMIT_DEFAULT,
   TOOL_SEARCH_LIMIT_MAX,
 } from './tools'
-import { buildSystemPrompt, buildMessages } from './context'
+import { buildContextPrompt, buildMessages } from './context'
 import type { Entity, Claim } from '@/lib/studio/types'
 
 const sampleEntities: Entity[] = [
@@ -186,7 +186,7 @@ describe('AI Tools Module', () => {
 
 describe('AI Context Budget Options', () => {
   it('respects maxResults and maxSnippetLength options', () => {
-    const prompt = buildSystemPrompt(
+    const prompt = buildContextPrompt(
       'TRIZ',
       sampleEntities,
       sampleClaims,
@@ -208,8 +208,10 @@ describe('AI Context Budget Options', () => {
       undefined,
       { maxResults: 2 },
     )
-    expect(messages).toHaveLength(2)
+    expect(messages).toHaveLength(3)
     expect(messages[0].role).toBe('system')
     expect(messages[1].role).toBe('user')
+    expect(messages[1].content).toContain('Relevant entities')
+    expect(messages[2]).toMatchObject({ role: 'user', content: 'Explain TRIZ' })
   })
 })
