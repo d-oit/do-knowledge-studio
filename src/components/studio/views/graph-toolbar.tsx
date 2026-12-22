@@ -26,11 +26,11 @@ import { translate as graphT } from '@/lib/i18n/messages/graph'
 /** Re-exported for callers that only need the layout union. */
 export type LayoutType = GraphLayout
 
-const LAYOUT_MESSAGE_KEYS = {
-  force: 'graph.toolbar.layout.force',
-  circular: 'graph.toolbar.layout.circular',
-  hierarchical: 'graph.toolbar.layout.hierarchical',
-} as const
+const translateLayout = (layout: LayoutType): string => {
+  if (layout === 'force') return graphT('graph.toolbar.layout.force')
+  if (layout === 'circular') return graphT('graph.toolbar.layout.circular')
+  return graphT('graph.toolbar.layout.hierarchical')
+}
 
 interface GraphToolbarProps {
   layout: LayoutType
@@ -114,7 +114,7 @@ export const GraphToolbar = ({
             {l === 'force' && <GitFork className="h-3 w-3" />}
             {l === 'circular' && <Circle className="h-3 w-3" />}
             {l === 'hierarchical' && <Layers className="h-3 w-3" />}
-            {graphT(LAYOUT_MESSAGE_KEYS[l])}
+            {translateLayout(l)}
           </button>
         ))}
       </ToggleButtonGroup>
