@@ -169,6 +169,19 @@ resolved on `main`; none of the findings below duplicate landed work.
   coverage proves one shared model load across superseded queries, and provider
   error tests preserve caller-specific AbortError and error-code mapping.
 
+- **Finding 24 / #1401 — PR #1434 (2026-12-22).** Prompt assembly now separates
+  trusted system instructions, delimited source data, and trusted citation
+  instructions in both sync and async builders. `buildSystemPrompt*` returns
+  trusted instructions only; `buildContextPrompt*` exposes source data, and
+  `buildMessages*` sends that data in a user-role context message. The new wire
+  tests failed 4/4 before the fix and now cover hostile titles, delimiter
+  injection, instruction-like content, the named 3000-character limit, failed
+  fetches, citations, and sync/async parity. Trusted-only system builders no
+  longer retrieve source data they would discard. Verification: 405 AI/search
+  tests passed (3 existing model-eval skips), context benchmark passed, app/test
+  typechecks and lint clean. Callers needing retrieved text must use the context
+  or complete-message builders; this API migration is recorded in the PR.
+
 ## Quality gates
 
 - Every wave: `pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run build` green, zero warnings.
