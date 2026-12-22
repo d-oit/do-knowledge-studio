@@ -48,12 +48,15 @@ const overlap = (a: ReadonlySet<string>, b: ReadonlySet<string>): number => {
   return shared
 }
 
+/** Reason codes a suggestion matched on; the inspector maps them to copy. */
+export type RelatedReason = 'alias' | 'tag' | 'linked' | 'wording'
+
 /** A suggestion the inspector can render. */
 export interface RelatedEntity {
   entity: Entity
   score: number
-  /** Human-readable reason, strongest first ("shared alias", "shared tag", …). */
-  reason: string
+  /** Matching signals, strongest first; the view owns the localized labels. */
+  reasons: RelatedReason[]
 }
 
 const linkedIds = (entity: Entity): Set<string> =>
@@ -78,15 +81,15 @@ export const findRelatedEntities = (
   for (const candidate of entities) {
     if (candidate.id === entity.id) continue
     let score = 0
-    const reasons: string[] = []
+    const reasons: RelatedReason[] = []
 
     if (overlap(aliases, normalize(candidate.aliases ?? [])) > 0) {
       score += ALIAS_WEIGHT
-      reasons.push('shared alias')
+      reasons.push('alias')
     }
     if (overlap(tags, normalize(candidate.tags)) > 0) {
       score += TAG_WEIGHT
-      reasons.push('shared tag')
+      reasons.push('tag')
     }
     if (links.has(candidate.id) || linkedIds(candidate).has(entity.id)) {
       score += LINK_WEIGHT
@@ -95,10 +98,10 @@ export const findRelatedEntities = (
     const sharedTerms = overlap(terms, termsOf(candidate))
     if (sharedTerms > 0) {
       score += sharedTerms * TERM_WEIGHT
-      reasons.push('similar wording')
+      reasons.push('wording')
     }
 
-    if (score > 0) scored.push({ entity: candidate, score, reason: reasons.join(' · ') })
+    if (score > 0) scored.push({ entity: candidate, score, reasons })
   }
 
   return scored
