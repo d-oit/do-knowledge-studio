@@ -140,8 +140,8 @@ resolved on `main`; none of the findings below duplicate landed work.
   omitted from BroadcastChannel payloads. The inbound patch already ignored
   those local-only fields, and a new storage-event regression proves a stale
   whole-state snapshot cannot overwrite them. Verification: `cross-tab.test.ts`
-  33/33, related cross-tab/hydration suites 57/57 before the final regression
-  was added, `tsc --noEmit -p tsconfig.test.json` clean, and the pre-commit
+  33/33, related cross-tab/hydration suites 58/58, `tsc --noEmit -p tsconfig.test.json`
+  clean, and the pre-commit
   quality gate green. Existing union/tombstone tests cover concurrent shared
   list edits and stale deletion replay. No separate production canary was
   run; CI and the PR preview are the canary evidence for this payload-only

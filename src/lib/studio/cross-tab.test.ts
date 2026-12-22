@@ -311,7 +311,7 @@ describe('cross-tab store coordination', () => {
       entities: [ENTITY_A],
       claims: [CLAIM_A],
       chat: [{ id: 'c1', role: 'user', content: 'tab-local conversation', timestamp: new Date().toISOString() }],
-      proposals: [{ id: 'p1' } as never],
+      proposals: [],
       currentView: 'graph',
       typeFilter: 'concept',
       sortBy: 'name',
