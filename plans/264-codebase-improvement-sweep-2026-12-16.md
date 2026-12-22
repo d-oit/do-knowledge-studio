@@ -198,6 +198,20 @@ resolved on `main`; none of the findings below duplicate landed work.
   in the PR. Codacy's dynamic message-lookup finding was removed with an
   explicit layout translation helper.
 
+- **Findings 26 and 27 / #1403 — PR #1436 (2026-12-22).** The public/dynamic
+  audit confirms hydration wrappers are confined to `src/test/hydration-helpers.ts`;
+  `STUDIO_AI_TOOLS` and `executeStudioTool` have no production or dynamic
+  importers and are not exported from `src/lib/ai/index.ts`. They remain
+  available pending the tool-calling roadmap decision, with their 12 supported
+  behavior tests retained. Existing whole-object seed cloning and mutation
+  isolation, `RECENT_ENTITIES_LIMIT`, PBKDF2-derived reader copy, and shared
+  CLI/Python skill-boundary fixtures were verified rather than reimplemented.
+  `check-doc-consistency.mjs` now also compares CLI name/version and MCP version
+  with their package manifests. Intentional `0.0.0` CLI and MCP mutations each
+  exited 1 with the expected drift message; restored sources passed again.
+  Verification: 85 focused root/CLI/MCP tests, app/test/E2E typechecks, lint,
+  docs consistency, and the pre-commit quality gate green.
+
 ## Quality gates
 
 - Every wave: `pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run build` green, zero warnings.
