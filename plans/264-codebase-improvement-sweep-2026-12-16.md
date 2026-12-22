@@ -147,6 +147,18 @@ resolved on `main`; none of the findings below duplicate landed work.
   run; CI and the PR preview are the canary evidence for this payload-only
   change.
 
+- **Finding 24 / #1401 — PR #1434 (2026-12-22).** Prompt assembly now separates
+  trusted system instructions, delimited source data, and trusted citation
+  instructions in both sync and async builders. `buildSystemPrompt*` returns
+  trusted instructions only; `buildContextPrompt*` exposes source data, and
+  `buildMessages*` sends that data in a user-role context message. The new wire
+  tests failed 4/4 before the fix and now cover hostile titles, delimiter
+  injection, instruction-like content, the named 3000-character limit, failed
+  fetches, citations, and sync/async parity. Verification: 396 AI/search tests
+  passed (3 existing model-eval skips), context benchmark passed, app/test
+  typechecks and lint clean. Callers needing retrieved text must use the context
+  or complete-message builders; this API migration is recorded in the PR.
+
 ## Quality gates
 
 - Every wave: `pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run build` green, zero warnings.
