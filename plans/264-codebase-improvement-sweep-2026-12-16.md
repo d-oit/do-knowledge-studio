@@ -147,6 +147,18 @@ resolved on `main`; none of the findings below duplicate landed work.
   run; CI and the PR preview are the canary evidence for this payload-only
   change.
 
+- **Finding 7 / #1397 — PR #1432 (2026-12-22).** Worker requests and replies
+  now carry `corpusRevision`; changed corpus references invalidate older
+  queries, reset/lock clears both retrieval caches, and worker errors force a
+  re-seed. Chat fallback reads the latest store corpus. Verification: 80/80
+  focused worker/revision/chat/store tests, app/test/E2E typechecks and lint
+  clean, and the retrieval benchmark passed (339 ms test wall time; cold-build,
+  cached-latency and speedup thresholds). Transfer assertions cover repeated
+  references and an edited claim; the benchmark measures one cold build plus 30
+  cached queries. A local Chromium canary was attempted but the Playwright
+  browser binary is absent, so no local browser pass is claimed; CI E2E is the
+  remaining browser evidence.
+
 ## Quality gates
 
 - Every wave: `pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run build` green, zero warnings.
