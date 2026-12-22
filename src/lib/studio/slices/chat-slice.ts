@@ -7,8 +7,8 @@
  * in-flight request is owned across action boundaries, not per-caller.
  */
 import { isAbortError } from '@/lib/abort'
-import { search, resetSearchCache, type SearchResult } from '@/lib/search/retrieval'
-import { searchAsync, searchSemantic } from '@/lib/search/search-worker-client'
+import { search, resetSearchCache as resetLexicalSearchCache, type SearchResult } from '@/lib/search/retrieval'
+import { searchAsync, searchSemantic, resetSearchWorker } from '@/lib/search/search-worker-client'
 import type { ChatMessage, Claim, Entity } from '../types'
 import type { StudioState } from '../store-types'
 import { generateId } from './claims-slice'
@@ -284,12 +284,13 @@ export const createChatSlice: StudioSlice<ChatSlice> = (set, get) => ({
         // load, etc.). Fall back to the synchronous engine so the local-
         // first chat still answers instead of hanging on the indicator.
         let results: SearchResult[] = []
+        const current = get()
         try {
-          results = search(entities, claims, content, CHAT_RESULT_LIMIT)
+          results = search(current.entities, current.claims, content, CHAT_RESULT_LIMIT)
         } catch (fallbackErr) {
           log.error('Local chat synchronous fallback failed', { error: fallbackErr })
         }
-        const reply = buildLocalChatReply(results, content, entities, claims)
+        const reply = buildLocalChatReply(results, content, current.entities, current.claims)
         set((state) => ({ chat: [...state.chat, reply], chatLoading: false }))
       })
   },
@@ -300,5 +301,8 @@ export const createChatSlice: StudioSlice<ChatSlice> = (set, get) => ({
   },
 })
 
-/** Drops the cached search index. Exported so import/reset can share it. */
-export { resetSearchCache }
+/** Drops both the main-thread index and the worker corpus on import/reset/lock. */
+export const resetSearchCache = (): void => {
+  resetLexicalSearchCache()
+  resetSearchWorker()
+}

@@ -42,6 +42,7 @@ const generateTransactionId = (): string => {
 interface PendingRequest {
   resolve: (results: SearchResult[]) => void
   reject: (error: Error) => void
+  corpusRevision: number
   /** Detach the abort listener; invoked once the request settles. */
   cleanup?: () => void
   /** Timer that bounds the request; cleared once it settles. */
@@ -70,7 +71,8 @@ export class SearchWorkerClient {
    * Corpus last posted to the worker, by reference. The worker keeps its own
    * copy, so an unchanged corpus is never re-cloned per query (plan 264 #7).
    */
-  private postedCorpus: { entities: Entity[]; claims: Claim[] } | null = null
+  private postedCorpus: { entities: Entity[]; claims: Claim[]; corpusRevision: number } | null = null
+  private corpusRevision = 0
 
   constructor(customWorker?: Worker) {
     if (customWorker) {
@@ -128,7 +130,12 @@ export class SearchWorkerClient {
 
     this.worker.onmessage = (e: MessageEvent<SearchWorkerResponse>) => {
       const data = e.data
-      if (!this.pendingRequests.has(data.id)) return
+      const pending = this.pendingRequests.get(data.id)
+      if (!pending) return
+      if (data.corpusRevision !== pending.corpusRevision) {
+        this.settle(data.id, new Error('Search corpus changed before the reply arrived'))
+        return
+      }
       if (data.type === 'SUCCESS') {
         this.resolvePending(data.id, data.results)
       } else if (data.type === 'ERROR') {
@@ -140,6 +147,8 @@ export class SearchWorkerClient {
 
     this.worker.onerror = (e: ErrorEvent) => {
       log.error('Search worker encountered unhandled error', { message: e.message })
+      this.postedCorpus = null
+      this.corpusRevision += 1
       for (const id of Array.from(this.pendingRequests.keys())) {
         this.settle(id, new Error(`Worker error: ${e.message}`))
       }
@@ -164,12 +173,6 @@ export class SearchWorkerClient {
     }
 
     const id = generateTransactionId()
-    const request: SearchWorkerRequest = {
-      id,
-      type: 'SEARCH',
-      query,
-      limit,
-    }
 
     return new Promise<SearchResult[]>((resolve, reject) => {
       const cleanup = SearchWorkerClient.wireAbort(signal, () => this.settle(id, abortError(SEARCH_ABORTED_MESSAGE)))
@@ -178,13 +181,23 @@ export class SearchWorkerClient {
       const timer = setTimeout(() => {
         this.settle(id, timeoutError())
       }, SEARCH_WORKER_TIMEOUT_MS)
-      this.pendingRequests.set(id, { resolve, reject, cleanup, timer })
+      this.pendingRequests.set(id, { resolve, reject, cleanup, timer, corpusRevision: this.corpusRevision })
       if (signal?.aborted) {
         this.settle(id, abortError(SEARCH_ABORTED_MESSAGE))
         return
       }
       try {
-        this.postCorpusIfChanged(entities, claims)
+        const corpusRevision = this.postCorpusIfChanged(entities, claims, id)
+        const pending = this.pendingRequests.get(id)
+        if (!pending) return
+        pending.corpusRevision = corpusRevision
+        const request: SearchWorkerRequest = {
+          id,
+          type: 'SEARCH',
+          corpusRevision,
+          query,
+          limit,
+        }
         this.worker?.postMessage(request)
       } catch (err) {
         this.settle(id, err instanceof Error ? err : new Error('Failed to post message to worker'))
@@ -217,17 +230,43 @@ export class SearchWorkerClient {
   }
 
   /** Sends the corpus to the worker only when its references changed. */
-  private postCorpusIfChanged(entities: Entity[], claims: Claim[]): void {
+  private postCorpusIfChanged(entities: Entity[], claims: Claim[], requestId: string): number {
     const posted = this.postedCorpus
-    if (posted?.entities === entities && posted.claims === claims) return
+    if (posted?.entities === entities && posted.claims === claims) return posted.corpusRevision
+
+    const corpusRevision = ++this.corpusRevision
+    for (const [id, pending] of Array.from(this.pendingRequests.entries())) {
+      if (id !== requestId && pending.corpusRevision !== corpusRevision) {
+        this.settle(id, new Error('Search corpus changed before the reply arrived'))
+      }
+    }
     const message: SearchWorkerRequest = {
       id: generateTransactionId(),
       type: 'SET_CORPUS',
+      corpusRevision,
       entities,
       claims,
     }
     this.worker?.postMessage(message)
-    this.postedCorpus = { entities, claims }
+    this.postedCorpus = { entities, claims, corpusRevision }
+    return corpusRevision
+  }
+
+  /** Clear the worker corpus and invalidate every in-flight query. */
+  reset(): void {
+    const corpusRevision = ++this.corpusRevision
+    this.postedCorpus = null
+    for (const id of Array.from(this.pendingRequests.keys())) {
+      this.settle(id, new Error('Search worker was reset'))
+    }
+    if (!this.worker) return
+    try {
+      this.worker.postMessage({ id: generateTransactionId(), type: 'RESET', corpusRevision })
+    } catch (err) {
+      log.error('Failed to reset search worker, falling back to main-thread search', { error: err })
+      this.worker.terminate()
+      this.worker = null
+    }
   }
 
   /** Terminate the underlying Web Worker and reject pending requests. */
@@ -238,6 +277,7 @@ export class SearchWorkerClient {
     }
     // A recreated worker starts with an empty corpus and must be re-seeded.
     this.postedCorpus = null
+    this.corpusRevision += 1
     for (const id of Array.from(this.pendingRequests.keys())) {
       this.settle(id, new Error('Search worker was terminated'))
     }
@@ -246,6 +286,11 @@ export class SearchWorkerClient {
 
 /** Default singleton instance of the search worker client. */
 export const defaultSearchWorkerClient = new SearchWorkerClient()
+
+/** Clear the default worker corpus when a workspace is reset or locked. */
+export const resetSearchWorker = (): void => {
+  defaultSearchWorkerClient.reset()
+}
 
 /**
  * Convenient standalone async search helper using the default worker client.
