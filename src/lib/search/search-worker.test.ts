@@ -84,12 +84,13 @@ describe('Search Worker Handler', () => {
     const postReply = vi.fn()
     // The corpus travels once (SET_CORPUS); the query is query-only.
     handleWorkerMessage(
-      { id: 'corpus-0', type: 'SET_CORPUS', entities: testEntities, claims: testClaims },
+      { id: 'corpus-0', type: 'SET_CORPUS', corpusRevision: 1, entities: testEntities, claims: testClaims },
       postReply,
     )
     const req: SearchWorkerRequest = {
       id: 'req-1',
       type: 'SEARCH',
+      corpusRevision: 1,
       query: 'segmentation',
       limit: 5,
     }
@@ -108,15 +109,15 @@ describe('Search Worker Handler', () => {
   })
 
   it('applies a SET_CORPUS request and reuses it for later SEARCH requests', () => {
-    const corpus = { id: 'corpus-1', type: 'SET_CORPUS' as const, entities: testEntities, claims: testClaims }
+    const corpus = { id: 'corpus-1', type: 'SET_CORPUS' as const, corpusRevision: 2, entities: testEntities, claims: testClaims }
     const corpusReply = vi.fn()
     handleWorkerMessage(corpus, corpusReply)
-    expect(corpusReply).toHaveBeenCalledWith({ id: 'corpus-1', type: 'CORPUS_SET' })
+    expect(corpusReply).toHaveBeenCalledWith({ id: 'corpus-1', type: 'CORPUS_SET', corpusRevision: 2 })
 
     // A query-only SEARCH has no corpus of its own: it must search the one
     // the worker was given, not an empty fallback.
     const postReply = vi.fn()
-    handleWorkerMessage({ id: 'req-q', type: 'SEARCH', query: 'segmentation', limit: 5 }, postReply)
+    handleWorkerMessage({ id: 'req-q', type: 'SEARCH', corpusRevision: 2, query: 'segmentation', limit: 5 }, postReply)
     expect(postReply).toHaveBeenCalledWith(
       expect.objectContaining({
         id: 'req-q',
@@ -128,8 +129,8 @@ describe('Search Worker Handler', () => {
 
   it('searches an empty corpus before any SET_CORPUS arrives', () => {
     const postReply = vi.fn()
-    handleWorkerMessage({ id: 'req-empty', type: 'SEARCH', query: 'anything' }, postReply)
-    expect(postReply).toHaveBeenCalledWith({ id: 'req-empty', type: 'SUCCESS', results: [] })
+    handleWorkerMessage({ id: 'req-empty', type: 'SEARCH', corpusRevision: 2, query: 'anything' }, postReply)
+    expect(postReply).toHaveBeenCalledWith({ id: 'req-empty', type: 'SUCCESS', corpusRevision: 2, results: [] })
   })
 
   it('handles RESET request cleanly', () => {
@@ -137,6 +138,7 @@ describe('Search Worker Handler', () => {
     const req: SearchWorkerRequest = {
       id: 'req-2',
       type: 'RESET',
+      corpusRevision: 3,
     }
 
     handleWorkerMessage(req, postReply)
@@ -144,6 +146,7 @@ describe('Search Worker Handler', () => {
     expect(postReply).toHaveBeenCalledWith({
       id: 'req-2',
       type: 'RESET_SUCCESS',
+      corpusRevision: 3,
     })
   })
 })
@@ -179,6 +182,7 @@ describe('SearchWorkerClient', () => {
               data: {
                 id: req.id,
                 type: 'SUCCESS',
+                corpusRevision: req.corpusRevision,
                 results: [{ id: 'mock-1', name: 'Mock Result', type: 'entity', score: 1, snippet: '' }],
               },
             } as MessageEvent)
@@ -295,6 +299,7 @@ describe('SearchWorkerClient', () => {
               data: {
                 id: req.id,
                 type: 'SUCCESS',
+                corpusRevision: req.corpusRevision,
                 results: [{ id: 'mock-2', name: 'Mock Result', type: 'entity', score: 1, snippet: '' }],
               },
             } as MessageEvent)
