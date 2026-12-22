@@ -156,8 +156,8 @@ resolved on `main`; none of the findings below duplicate landed work.
   cached-latency and speedup thresholds). Transfer assertions cover repeated
   references and an edited claim; the benchmark measures one cold build plus 30
   cached queries. A local Chromium canary was attempted but the Playwright
-  browser binary is absent, so no local browser pass is claimed; CI E2E is the
-  remaining browser evidence.
+  browser binary is absent, so no local browser pass is claimed. CI E2E passed
+  in 9m8s, including the revisioned worker probe and the browser suites.
 
 ## Quality gates
 
