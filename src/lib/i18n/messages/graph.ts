@@ -77,6 +77,8 @@ const messages = {
   'graph.comparison.closeAria': 'Close comparison dialog',
   /** Inbound-link group heading in the right-panel inspector. */
   'graph.inspector.referencedBy': (count: string) => `Referenced by (${count})`,
+  /** Last-updated line in the right-panel inspector. */
+  'graph.inspector.updated': (date: string) => `Updated ${date}`,
 
   /** Accessible name of the graph toolbar. */
   'graph.toolbar.ariaLabel': 'Graph controls',

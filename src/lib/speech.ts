@@ -1,3 +1,5 @@
+import { DISPLAY_LOCALE } from '@/lib/i18n/locale'
+
 /** Result from a speech recognition event. */
 export interface SpeechRecognitionResult {
   transcript: string
@@ -58,7 +60,7 @@ export function createSpeechRecognition(
   if (!SpeechRecognitionConstructor) return null
 
   const recognition = new SpeechRecognitionConstructor()
-  recognition.lang = options.lang ?? 'en-US'
+  recognition.lang = options.lang ?? DISPLAY_LOCALE
   recognition.continuous = options.continuous ?? true
   recognition.interimResults = options.interimResults ?? true
 
