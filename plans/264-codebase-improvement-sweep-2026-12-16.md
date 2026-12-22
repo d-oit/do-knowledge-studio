@@ -182,6 +182,22 @@ resolved on `main`; none of the findings below duplicate landed work.
   typechecks and lint clean. Callers needing retrieved text must use the context
   or complete-message builders; this API migration is recorded in the PR.
 
+- **Findings 21–23 / #1402 — PR #1435 (2026-12-22).** Graph-toolbar and
+  remaining mind-map copy now use message catalogs with default-English
+  compatibility and catalog-sentinel coverage. Home/right-panel/relative-time
+  locale policy landed independently in PR #1430 (`008823d`), which is merged
+  into this branch rather than duplicated. Existing stable send-callback and
+  memoized-node implementations are retained: a new immediate-retry test proves
+  current history before the first render commits, and the node profile records
+  one initial render, zero for unrelated selection churn, and one more when the
+  row becomes selected. Verification: 148 focused graph/mind-map/chat tests,
+  app/test/E2E typechecks, lint, and the pre-commit quality gate green. Targeted
+  local E2E across all configured browser/device projects passed 40 tests with
+  2 existing skips in 1.6m, covering accessible names, keyboard navigation,
+  selection, focus restoration, and frame timing; final CI evidence is recorded
+  in the PR. Codacy's dynamic message-lookup finding was removed with an
+  explicit layout translation helper.
+
 ## Quality gates
 
 - Every wave: `pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run build` green, zero warnings.
