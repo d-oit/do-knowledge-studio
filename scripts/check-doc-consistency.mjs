@@ -36,7 +36,8 @@
  *   `packages/dks-mcp/README.md` (Issue #1161);
  * - every repository skill directory appears in the skills catalog and the
  *   skills README (Issue #1161);
- * - `VERSION` matches the `package.json` version;
+ * - `VERSION` matches the `package.json` version, and CLI/MCP constants match
+ *   their respective package manifests;
  * - README, `LICENSE` and `NOTICE` agree on the MIT license and name the
  *   project owner rather than the template's placeholder holder.
  *
@@ -81,6 +82,16 @@ const isRegularFile = (entries, name) => {
 const fail = (message) => {
   console.error(`✗ ${message}`)
   process.exitCode = 1
+}
+
+const readExportedString = (path, name) => {
+  const source = readFileSync(path, 'utf8')
+  const match = source.match(new RegExp(`export const ${name} = ['"]([^'"]+)['"]`))
+  if (match === null) {
+    fail(`could not read ${name} from ${path}`)
+    return null
+  }
+  return match[1]
 }
 
 const packageJson = JSON.parse(readFileSync('package.json', 'utf8'))
@@ -233,6 +244,21 @@ if (versionFile !== packageJson.version) {
   fail(
     `VERSION (${versionFile}) does not match package.json version (${packageJson.version})`,
   )
+}
+
+const cliManifest = JSON.parse(readFileSync('packages/dks-cli/package.json', 'utf8'))
+const mcpManifest = JSON.parse(readFileSync('packages/dks-mcp/package.json', 'utf8'))
+const cliName = readExportedString('packages/dks-cli/src/version.ts', 'CLI_NAME')
+const cliVersion = readExportedString('packages/dks-cli/src/version.ts', 'CLI_VERSION')
+const mcpVersion = readExportedString('packages/dks-mcp/src/server.ts', 'SERVER_VERSION')
+if (cliName !== cliManifest.name) {
+  fail(`dks-cli name (${String(cliName)}) does not match packages/dks-cli/package.json name (${cliManifest.name})`)
+}
+if (cliVersion !== cliManifest.version) {
+  fail(`dks-cli version (${String(cliVersion)}) does not match packages/dks-cli/package.json version (${cliManifest.version})`)
+}
+if (mcpVersion !== mcpManifest.version) {
+  fail(`dks-mcp version (${String(mcpVersion)}) does not match packages/dks-mcp/package.json version (${mcpManifest.version})`)
 }
 
 const licenseSectionStart = readme.indexOf('## License')
