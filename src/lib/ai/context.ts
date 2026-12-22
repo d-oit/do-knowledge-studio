@@ -135,23 +135,13 @@ const buildPromptSections = (
 
 /** Builds trusted instructions only; source data is exposed separately. */
 export const buildSystemPrompt = (
-  query: string,
-  entities: Entity[],
-  claims: Claim[],
-  augmentWithLocal: boolean,
+  _query: string,
+  _entities: Entity[],
+  _claims: Claim[],
+  _augmentWithLocal: boolean,
   researchResults?: ResearchResult[],
-  options?: ContextBudgetOptions,
-): string => {
-  const { system, suffix } = buildPromptSections(
-    query,
-    entities,
-    claims,
-    augmentWithLocal,
-    researchResults,
-    options,
-  )
-  return `${system}${suffix}`
-}
+  _options?: ContextBudgetOptions,
+): string => `${SYSTEM_PROMPT_BASE}${formatResearchSections(researchResults).suffix}`
 
 /** Builds only the delimited, untrusted source-data section. */
 export const buildContextPrompt = (
@@ -171,10 +161,9 @@ export const buildContextPrompt = (
 ).context
 
 /**
- * Asynchronous variant of {@link buildSystemPrompt} that offloads the BM25
- * retrieval to the search Web Worker (falling back to synchronous search in
- * environments without worker support). Throws an AbortError when the signal
- * fires mid-retrieval.
+ * Builds every prompt section, offloading BM25 retrieval to the search Web
+ * Worker (falling back to synchronous search in environments without worker
+ * support). Throws an AbortError when the signal fires mid-retrieval.
  */
 const buildPromptSectionsAsync = async (
   query: string,
@@ -214,26 +203,18 @@ const buildPromptSectionsAsync = async (
   }
 }
 
-/** Builds trusted instructions asynchronously without source data. */
+/** Builds trusted instructions asynchronously without retrieving source data. */
 export const buildSystemPromptAsync = async (
-  query: string,
-  entities: Entity[],
-  claims: Claim[],
-  augmentWithLocal: boolean,
+  _query: string,
+  _entities: Entity[],
+  _claims: Claim[],
+  _augmentWithLocal: boolean,
   researchResults?: ResearchResult[],
-  options?: ContextBudgetOptions,
+  _options?: ContextBudgetOptions,
   signal?: AbortSignal,
 ): Promise<string> => {
-  const { system, suffix } = await buildPromptSectionsAsync(
-    query,
-    entities,
-    claims,
-    augmentWithLocal,
-    researchResults,
-    options,
-    signal,
-  )
-  return `${system}${suffix}`
+  throwIfAborted(signal, BUILD_ABORTED_MESSAGE)
+  return `${SYSTEM_PROMPT_BASE}${formatResearchSections(researchResults).suffix}`
 }
 
 /** Builds only the delimited source-data section asynchronously. */
