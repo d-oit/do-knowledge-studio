@@ -191,10 +191,12 @@ resolved on `main`; none of the findings below duplicate landed work.
   current history before the first render commits, and the node profile records
   one initial render, zero for unrelated selection churn, and one more when the
   row becomes selected. Verification: 148 focused graph/mind-map/chat tests,
-  app/test/E2E typechecks, lint, and the pre-commit quality gate green. CI E2E
-  covers accessible names, keyboard navigation, selection, focus restoration,
-  and frame timing; final evidence is recorded in the PR. Codacy's dynamic
-  message-lookup finding was removed with an explicit layout translation helper.
+  app/test/E2E typechecks, lint, and the pre-commit quality gate green. Targeted
+  local E2E across all configured browser/device projects passed 40 tests with
+  2 existing skips in 1.6m, covering accessible names, keyboard navigation,
+  selection, focus restoration, and frame timing; final CI evidence is recorded
+  in the PR. Codacy's dynamic message-lookup finding was removed with an
+  explicit layout translation helper.
 
 ## Quality gates
 
