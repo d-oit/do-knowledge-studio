@@ -22,12 +22,11 @@ import { EntityIcon } from '../entity-type-icon'
 import { ViewEmptyState, ViewHeader, VIEW_CONTAINER_CLASS } from '../ui/shared-primitives'
 import { translate as homeT } from '@/lib/i18n/messages/home'
 import { translate as navT } from '@/lib/i18n/messages/nav'
+import { DISPLAY_LOCALE } from '@/lib/i18n/locale'
 import { ResumeDraftsSection } from './resume-drafts-section'
 import { formatRelativeTime } from './relative-time'
 
-const LOCALE = 'en-US'
-
-const dateFormatter = new Intl.DateTimeFormat(LOCALE, {
+const dateFormatter = new Intl.DateTimeFormat(DISPLAY_LOCALE, {
   weekday: 'long',
   month: 'long',
   day: 'numeric',

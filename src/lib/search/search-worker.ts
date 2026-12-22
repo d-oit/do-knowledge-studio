@@ -18,37 +18,44 @@ export type SearchWorkerRequest =
   | {
       id: string
       type: 'SET_CORPUS'
+      corpusRevision: number
       entities: Entity[]
       claims: Claim[]
     }
   | {
       id: string
       type: 'SEARCH'
+      corpusRevision: number
       query: string
       limit?: number
     }
   | {
       id: string
       type: 'RESET'
+      corpusRevision: number
     }
 
 export type SearchWorkerResponse =
   | {
       id: string
       type: 'SUCCESS'
+      corpusRevision: number
       results: SearchResult[]
     }
   | {
       id: string
       type: 'CORPUS_SET'
+      corpusRevision: number
     }
   | {
       id: string
       type: 'RESET_SUCCESS'
+      corpusRevision: number
     }
   | {
       id: string
       type: 'ERROR'
+      corpusRevision: number
       error: string
     }
 
@@ -58,6 +65,7 @@ export type SearchWorkerResponse =
  * nothing while a changed corpus rebuilds only what changed.
  */
 let workerCorpus: { entities: Entity[]; claims: Claim[] } = { entities: [], claims: [] }
+let workerCorpusRevision = 0
 
 /**
  * Synchronous handler for SET_CORPUS/SEARCH/RESET requests; errors are
@@ -66,35 +74,59 @@ let workerCorpus: { entities: Entity[]; claims: Claim[] } = { entities: [], clai
  *
  * The corpus travels once per change instead of with every query: shipping it
  * on each SEARCH made the structured clone (and the cache-defeating copy) the
- * dominant cost of a keystroke.
+ * dominant cost of a keystroke. Every message carries its corpus revision so
+ * a late reply cannot be mistaken for a result from the current corpus.
  */
 export const handleWorkerMessage = (
   data: SearchWorkerRequest,
   postReply: (msg: SearchWorkerResponse) => void,
 ): void => {
   try {
+    if (data.corpusRevision < workerCorpusRevision) {
+      postReply({
+        id: data.id,
+        type: 'ERROR',
+        corpusRevision: data.corpusRevision,
+        error: 'Search corpus revision is stale',
+      })
+      return
+    }
+
     if (data.type === 'SET_CORPUS') {
+      if (data.corpusRevision !== workerCorpusRevision) resetSearchCache()
       workerCorpus = { entities: data.entities, claims: data.claims }
-      postReply({ id: data.id, type: 'CORPUS_SET' })
+      workerCorpusRevision = data.corpusRevision
+      postReply({ id: data.id, type: 'CORPUS_SET', corpusRevision: data.corpusRevision })
       return
     }
 
     if (data.type === 'RESET') {
       workerCorpus = { entities: [], claims: [] }
+      workerCorpusRevision = data.corpusRevision
       resetSearchCache()
-      postReply({ id: data.id, type: 'RESET_SUCCESS' })
+      postReply({ id: data.id, type: 'RESET_SUCCESS', corpusRevision: data.corpusRevision })
       return
     }
 
     if (data.type === 'SEARCH') {
+      if (data.corpusRevision !== workerCorpusRevision) {
+        postReply({
+          id: data.id,
+          type: 'ERROR',
+          corpusRevision: data.corpusRevision,
+          error: 'Search corpus revision is stale',
+        })
+        return
+      }
       const results = search(workerCorpus.entities, workerCorpus.claims, data.query, data.limit)
-      postReply({ id: data.id, type: 'SUCCESS', results })
+      postReply({ id: data.id, type: 'SUCCESS', corpusRevision: data.corpusRevision, results })
       return
     }
   } catch (err) {
     postReply({
       id: data.id,
       type: 'ERROR',
+      corpusRevision: data.corpusRevision,
       error: err instanceof Error ? err.message : 'Unknown search worker error',
     })
   }
