@@ -84,16 +84,6 @@ const fail = (message) => {
   process.exitCode = 1
 }
 
-const readExportedString = (path, name) => {
-  const source = readFileSync(path, 'utf8')
-  const match = source.match(new RegExp(`export const ${name} = ['"]([^'"]+)['"]`))
-  if (match === null) {
-    fail(`could not read ${name} from ${path}`)
-    return null
-  }
-  return match[1]
-}
-
 const packageJson = JSON.parse(readFileSync('package.json', 'utf8'))
 const scripts = new Set(Object.keys(packageJson.scripts ?? {}))
 const scriptFiles = new Set(readdirSync('scripts'))
@@ -248,9 +238,11 @@ if (versionFile !== packageJson.version) {
 
 const cliManifest = JSON.parse(readFileSync('packages/dks-cli/package.json', 'utf8'))
 const mcpManifest = JSON.parse(readFileSync('packages/dks-mcp/package.json', 'utf8'))
-const cliName = readExportedString('packages/dks-cli/src/version.ts', 'CLI_NAME')
-const cliVersion = readExportedString('packages/dks-cli/src/version.ts', 'CLI_VERSION')
-const mcpVersion = readExportedString('packages/dks-mcp/src/server.ts', 'SERVER_VERSION')
+const cliVersionSource = readFileSync('packages/dks-cli/src/version.ts', 'utf8')
+const mcpServerSource = readFileSync('packages/dks-mcp/src/server.ts', 'utf8')
+const cliName = cliVersionSource.match(/export const CLI_NAME = ['"]([^'"]+)['"]/)?.[1]
+const cliVersion = cliVersionSource.match(/export const CLI_VERSION = ['"]([^'"]+)['"]/)?.[1]
+const mcpVersion = mcpServerSource.match(/export const SERVER_VERSION = ['"]([^'"]+)['"]/)?.[1]
 if (cliName !== cliManifest.name) {
   fail(`dks-cli name (${String(cliName)}) does not match packages/dks-cli/package.json name (${cliManifest.name})`)
 }
