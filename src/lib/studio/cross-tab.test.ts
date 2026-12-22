@@ -772,6 +772,83 @@ describe('cross-tab store coordination', () => {
     addEventListenerSpy.mockRestore()
   })
 
+  it('does not apply tab-local fields from a stale whole-state storage snapshot', () => {
+    const localChat = [{ id: 'local-chat', role: 'assistant' as const, content: 'Keep this tab', timestamp: '2026-01-01T00:00:00.000Z' }]
+    const localProposal = {
+      kind: 'claim' as const,
+      id: 'local-proposal',
+      noteId: 'ent-b',
+      noteName: 'Entity B from Tab B',
+      statement: 'Keep this review',
+      entityName: null,
+      evidence: '',
+      confidence: 0.5,
+      model: 'test-model',
+      provider: 'local',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      status: 'pending' as const,
+      duplicateOf: null,
+    }
+    useStudioStore.setState({
+      entities: [ENTITY_B],
+      claims: [],
+      chat: localChat,
+      proposals: [localProposal],
+      currentView: 'graph',
+      typeFilter: 'concept',
+      sortBy: 'name',
+      sortDir: 'asc',
+      tagQuery: 'local',
+      hasDescriptionOnly: true,
+      viewMode: 'list',
+      showAll: true,
+      rightPanelOpen: false,
+    })
+
+    let storageHandler: ((e: StorageEvent) => void) | null = null
+    const addEventListenerSpy = vi.spyOn(window, 'addEventListener').mockImplementation((event, handler) => {
+      if (event === 'storage') storageHandler = handler as (e: StorageEvent) => void
+    })
+    initCrossTabSync()
+
+    storageHandler!(new StorageEvent('storage', {
+      key: STUDIO_STORAGE_KEY,
+      newValue: JSON.stringify({
+        state: {
+          entities: [ENTITY_A],
+          claims: [],
+          chat: [{ id: 'remote-chat', role: 'user', content: 'Do not apply', timestamp: '2026-01-02T00:00:00.000Z' }],
+          proposals: [],
+          currentView: 'home',
+          typeFilter: 'all',
+          sortBy: 'updated',
+          sortDir: 'desc',
+          tagQuery: 'remote',
+          hasDescriptionOnly: false,
+          viewMode: 'grid',
+          showAll: false,
+          rightPanelOpen: true,
+        },
+        version: 5,
+      }),
+    }))
+
+    const state = useStudioStore.getState()
+    expect(state.entities.map((entity) => entity.id).sort()).toEqual(['ent-a', 'ent-b'])
+    expect(state.chat).toEqual(localChat)
+    expect(state.proposals).toEqual([localProposal])
+    expect(state.currentView).toBe('graph')
+    expect(state.typeFilter).toBe('concept')
+    expect(state.sortBy).toBe('name')
+    expect(state.sortDir).toBe('asc')
+    expect(state.tagQuery).toBe('local')
+    expect(state.hasDescriptionOnly).toBe(true)
+    expect(state.viewMode).toBe('list')
+    expect(state.showAll).toBe(true)
+    expect(state.rightPanelOpen).toBe(false)
+    addEventListenerSpy.mockRestore()
+  })
+
   it('propagates deletions broadcast by another tab', () => {
     useStudioStore.setState({ entities: [ENTITY_A, ENTITY_B], claims: [CLAIM_A, CLAIM_B] })
 

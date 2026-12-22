@@ -132,6 +132,21 @@ resolved on `main`; none of the findings below duplicate landed work.
    and recorded in [Plan 271](271-storage-write-queue-tests-2026-12-21.md).
 5. **Wave 5 — P3 polish** in opportunistic batches alongside touching files.
 
+### Issue implementation records
+
+- **Finding 8 / #1396 — PR #1431 (2026-12-22).** Cross-tab broadcasts now use
+  `partializeCrossTabState`: corpus, canvas and shared lists remain synced;
+  chat, proposals and per-tab view fields remain persisted locally but are
+  omitted from BroadcastChannel payloads. The inbound patch already ignored
+  those local-only fields, and a new storage-event regression proves a stale
+  whole-state snapshot cannot overwrite them. Verification: `cross-tab.test.ts`
+  33/33, related cross-tab/hydration suites 57/57 before the final regression
+  was added, `tsc --noEmit -p tsconfig.test.json` clean, and the pre-commit
+  quality gate green. Existing union/tombstone tests cover concurrent shared
+  list edits and stale deletion replay. No separate production canary was
+  run; CI and the PR preview are the canary evidence for this payload-only
+  change.
+
 ## Quality gates
 
 - Every wave: `pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run build` green, zero warnings.
