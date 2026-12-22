@@ -299,6 +299,57 @@ describe('cross-tab store coordination', () => {
     expect(posted[0]).toMatchObject({ payload: { savedSearches: [savedSearch] } })
   })
 
+  it('omits tab-local fields from the broadcast payload (plan 264 #8)', () => {
+    const posted: unknown[] = []
+    vi.stubGlobal('BroadcastChannel', class {
+      postMessage = (m: unknown) => { posted.push(m) }
+      close = () => undefined
+    })
+    initCrossTabSync()
+
+    useStudioStore.setState({
+      entities: [ENTITY_A],
+      claims: [CLAIM_A],
+      chat: [{ id: 'c1', role: 'user', content: 'tab-local conversation', timestamp: new Date().toISOString() }],
+      proposals: [{ id: 'p1' } as never],
+      currentView: 'graph',
+      typeFilter: 'concept',
+      sortBy: 'name',
+      sortDir: 'asc',
+      tagQuery: 'important',
+      hasDescriptionOnly: true,
+      viewMode: 'list',
+      showAll: true,
+      rightPanelOpen: false,
+    })
+
+    expect(posted.length).toBeGreaterThan(0)
+    const payload = (posted[0] as { payload: Record<string, unknown> }).payload
+    // Synced fields are present.
+    expect(payload).toHaveProperty('entities')
+    expect(payload).toHaveProperty('claims')
+    expect(payload).toHaveProperty('graph')
+    expect(payload).toHaveProperty('mindMap')
+    expect(payload).toHaveProperty('links')
+    expect(payload).toHaveProperty('tags')
+    expect(payload).toHaveProperty('savedSearches')
+    expect(payload).toHaveProperty('graphViews')
+    expect(payload).toHaveProperty('customEntityTypes')
+    // Tab-local fields are absent: broadcasting them would pay serialization
+    // cost for data the receiving tab deliberately never applies.
+    expect(payload).not.toHaveProperty('chat')
+    expect(payload).not.toHaveProperty('proposals')
+    expect(payload).not.toHaveProperty('currentView')
+    expect(payload).not.toHaveProperty('typeFilter')
+    expect(payload).not.toHaveProperty('sortBy')
+    expect(payload).not.toHaveProperty('sortDir')
+    expect(payload).not.toHaveProperty('tagQuery')
+    expect(payload).not.toHaveProperty('hasDescriptionOnly')
+    expect(payload).not.toHaveProperty('viewMode')
+    expect(payload).not.toHaveProperty('showAll')
+    expect(payload).not.toHaveProperty('rightPanelOpen')
+  })
+
   it('broadcasts which shared list items were deleted', () => {
     const posted: unknown[] = []
     vi.stubGlobal('BroadcastChannel', class {
