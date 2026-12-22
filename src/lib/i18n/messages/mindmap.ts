@@ -18,6 +18,16 @@ const messages = {
   'mindmap.node.expand': 'Expand',
   /** Accessible label of the root-entity picker in the toolbar. */
   'mindmap.toolbar.rootLabel': 'Root entity',
+  /** Option label of the root-entity picker; entity name interpolated. */
+  'mindmap.toolbar.rootOption': (name: string) => `Root: ${name}`,
+  /** Keyboard hint bar: add-child shortcut. */
+  'mindmap.hint.addChild': 'add child',
+  /** Keyboard hint bar: rename shortcut. */
+  'mindmap.hint.rename': 'rename',
+  /** Keyboard hint bar: delete shortcut. */
+  'mindmap.hint.delete': 'delete',
+  /** Default name of a child entity created from a mind map node. */
+  'mindmap.entity.newChild': 'New child',
   /** Visible label of the depth slider in the toolbar. */
   'mindmap.toolbar.depthLabel': 'Depth',
   /** Accessible label of the depth slider in the toolbar. */

@@ -10,6 +10,44 @@ import { makeT } from '@/lib/i18n/t'
 const messages = {
   /** Hero header subtitle of the graph view. */
   'graph.subtitle': 'See how your entities connect, and reshape the layout around them.',
+  /** Accessible name of the graph toolbar. */
+  'graph.toolbar.ariaLabel': 'Graph controls',
+  /** Accessible label of the layout toggle group. */
+  'graph.toolbar.layoutGroup': 'Layout',
+  /** Layout toggle labels. */
+  'graph.layout.force': 'force',
+  'graph.layout.circular': 'circular',
+  'graph.layout.hierarchical': 'hierarchical',
+  /** Focus-neighborhood toolbar action. */
+  'graph.toolbar.focus.label': 'Focus neighborhood',
+  'graph.toolbar.focus.help': 'Show only the selected entity and its direct connections',
+  /** Save-snapshot toolbar action. */
+  'graph.toolbar.save.label': 'Save snapshot',
+  'graph.toolbar.save.help': 'Save the current layout, selection, focus mode, and viewport for later',
+  /** Restore-snapshot toolbar action. */
+  'graph.toolbar.restore.label': 'Restore snapshot',
+  'graph.toolbar.restore.help': 'Return the canvas to the last saved snapshot',
+  /** Compare-revision toolbar action. */
+  'graph.toolbar.compare.label': 'Compare revision',
+  'graph.toolbar.compare.help': 'Compare live graph changes against the saved snapshot',
+  /** Clear-snapshot toolbar action. */
+  'graph.toolbar.clear.label': 'Clear snapshot',
+  'graph.toolbar.clear.help': 'Discard the saved snapshot',
+  /** Help shown by snapshot actions when no snapshot is stored. */
+  'graph.toolbar.noSnapshot': 'No snapshot saved yet',
+  /** More-controls disclosure. */
+  'graph.toolbar.more.label': 'More controls',
+  /** Undo toolbar action behind the disclosure. */
+  'graph.toolbar.undo.label': 'Undo',
+  'graph.toolbar.undo.help': 'Step back through entity edits',
+  /** Redo toolbar action behind the disclosure. */
+  'graph.toolbar.redo.label': 'Redo',
+  'graph.toolbar.redo.help': 'Reapply the last undone edit',
+  /** Export PNG toolbar action behind the disclosure. */
+  'graph.toolbar.exportPng.label': 'Export PNG',
+  'graph.toolbar.exportPng.help': 'Download the current graph view as a PNG image',
+  /** Live node and edge counts at the end of the toolbar. */
+  'graph.toolbar.counts': (nodes: string, edges: string) => `${nodes} nodes · ${edges} edges`,
   /** Accessible name and keyboard help for the focusable graph canvas. */
   'graph.canvas.ariaLabel':
     'Graph canvas — use arrow keys to pan, +/- to zoom, Home to reset, Delete to remove selected entity',

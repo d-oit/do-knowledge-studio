@@ -27,7 +27,7 @@ import { translate as graphT } from '@/lib/i18n/messages/graph'
 export type LayoutType = GraphLayout
 
 
-interface GraphToolbarProps {
+export interface GraphToolbarProps {
   layout: LayoutType
   onLayoutChange: (layout: LayoutType) => void
   focusMode: boolean
@@ -89,9 +89,9 @@ export const GraphToolbar = ({
     <div
       className="flex flex-wrap items-center gap-1.5 border-b border-border bg-card/50 px-5 py-2.5"
       role="toolbar"
-      aria-label="Graph controls"
+      aria-label={graphT('graph.toolbar.ariaLabel')}
     >
-      <ToggleButtonGroup label="Layout">
+      <ToggleButtonGroup label={graphT('graph.toolbar.layoutGroup')}>
         {(['force', 'circular', 'hierarchical'] as LayoutType[]).map((l) => (
           <button
             key={l}
@@ -109,7 +109,7 @@ export const GraphToolbar = ({
             {l === 'force' && <GitFork className="h-3 w-3" />}
             {l === 'circular' && <Circle className="h-3 w-3" />}
             {l === 'hierarchical' && <Layers className="h-3 w-3" />}
-            {l}
+            {graphT(`graph.layout.${l}`)}
           </button>
         ))}
       </ToggleButtonGroup>
@@ -126,8 +126,8 @@ export const GraphToolbar = ({
       />
       <ToolbarBtn
         icon={Focus}
-        label="Focus neighborhood"
-        help="Show only the selected entity and its direct connections"
+        label={graphT('graph.toolbar.focus.label')}
+        help={graphT('graph.toolbar.focus.help')}
         active={focusMode}
         onClick={onToggleFocusMode}
       />
@@ -140,35 +140,35 @@ export const GraphToolbar = ({
       />
       <ToolbarBtn
         icon={Camera}
-        label="Save snapshot"
-        help="Save the current layout, selection, focus mode, and viewport for later"
+        label={graphT('graph.toolbar.save.label')}
+        help={graphT('graph.toolbar.save.help')}
         onClick={onSaveSnapshot}
       />
       <ToolbarBtn
         icon={History}
-        label="Restore snapshot"
-        help={hasSnapshot ? 'Return the canvas to the last saved snapshot' : 'No snapshot saved yet'}
+        label={graphT('graph.toolbar.restore.label')}
+        help={graphT(hasSnapshot ? 'graph.toolbar.restore.help' : 'graph.toolbar.noSnapshot')}
         disabled={!hasSnapshot}
         onClick={onRestoreSnapshot}
       />
       <ToolbarBtn
         icon={GitCompare}
-        label="Compare revision"
-        help={hasSnapshot ? 'Compare live graph changes against the saved snapshot' : 'No snapshot saved yet'}
+        label={graphT('graph.toolbar.compare.label')}
+        help={graphT(hasSnapshot ? 'graph.toolbar.compare.help' : 'graph.toolbar.noSnapshot')}
         disabled={!hasSnapshot}
         onClick={onCompareSnapshot}
       />
       <ToolbarBtn
         icon={Trash2}
-        label="Clear snapshot"
-        help={hasSnapshot ? 'Discard the saved snapshot' : 'No snapshot saved yet'}
+        label={graphT('graph.toolbar.clear.label')}
+        help={graphT(hasSnapshot ? 'graph.toolbar.clear.help' : 'graph.toolbar.noSnapshot')}
         disabled={!hasSnapshot}
         onClick={onClearSnapshot}
       />
 
       <ToolbarBtn
         icon={MoreHorizontal}
-        label="More controls"
+        label={graphT('graph.toolbar.more.label')}
         active={showMore}
         ariaExpanded={showMore}
         ariaControls={showMore ? moreControlsId : undefined}
@@ -181,22 +181,22 @@ export const GraphToolbar = ({
         >
           <ToolbarBtn
             icon={RotateCcw}
-            label="Undo"
-            help="Step back through entity edits"
+            label={graphT('graph.toolbar.undo.label')}
+            help={graphT('graph.toolbar.undo.help')}
             disabled={!canUndo}
             onClick={onUndo}
           />
           <ToolbarBtn
             icon={RotateCw}
-            label="Redo"
-            help="Reapply the last undone edit"
+            label={graphT('graph.toolbar.redo.label')}
+            help={graphT('graph.toolbar.redo.help')}
             disabled={!canRedo}
             onClick={onRedo}
           />
           <ToolbarBtn
             icon={Download}
-            label="Export PNG"
-            help="Download the current graph view as a PNG image"
+            label={graphT('graph.toolbar.exportPng.label')}
+            help={graphT('graph.toolbar.exportPng.help')}
             onClick={onExportPng}
           />
         </div>
@@ -205,7 +205,7 @@ export const GraphToolbar = ({
       <div className="flex-1" />
 
       <span className="hidden text-label text-ink-faint sm:inline">
-        {nodeCount} nodes · {edgeCount} edges
+        {graphT('graph.toolbar.counts', String(nodeCount), String(edgeCount))}
       </span>
     </div>
   )

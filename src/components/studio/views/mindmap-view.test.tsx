@@ -67,6 +67,11 @@ vi.mock('@/lib/i18n/messages/mindmap', async (importOriginal) => {
     'mindmap.tree.ariaLabel': 'CATALOG TREE LABEL',
     'mindmap.node.collapse': 'CATALOG COLLAPSE',
     'mindmap.node.expand': 'CATALOG EXPAND',
+    'mindmap.toolbar.rootOption': 'CATALOG ROOT OPTION',
+    'mindmap.hint.addChild': 'CATALOG HINT ADD',
+    'mindmap.hint.rename': 'CATALOG HINT RENAME',
+    'mindmap.hint.delete': 'CATALOG HINT DELETE',
+    'mindmap.entity.newChild': 'CATALOG NEW CHILD',
   }
   return {
     ...actual,
@@ -148,6 +153,26 @@ describe('MindMapView', () => {
       expect(screen.getByRole('tree', { name: 'CATALOG TREE LABEL' })).toBeDefined()
       // The root is expanded, so its disclosure button shows the collapse label.
       expect(screen.getAllByLabelText('CATALOG COLLAPSE').length).toBeGreaterThan(0)
+    } finally {
+      labelSentinels.active = false
+    }
+  })
+
+  it('takes the root option, keyboard hints and new-child name from the catalog (plan 264 #21)', () => {
+    labelSentinels.active = true
+    try {
+      render(<MindMapView />)
+      expect(screen.getAllByText(/CATALOG ROOT OPTION/).length).toBeGreaterThan(0)
+      expect(screen.getByText(/CATALOG HINT ADD/)).toBeDefined()
+      expect(screen.getByText(/CATALOG HINT RENAME/)).toBeDefined()
+      expect(screen.getByText(/CATALOG HINT DELETE/)).toBeDefined()
+      const item = screen.getByRole('treeitem', { name: /Root Entity/ })
+      fireEvent.focus(item)
+      fireEvent.keyDown(item, { key: 'Enter', ctrlKey: true })
+      expect(mockCommitEntities).toHaveBeenCalledWith([
+        expect.objectContaining({ name: 'CATALOG NEW CHILD' }),
+        expect.anything(),
+      ])
     } finally {
       labelSentinels.active = false
     }

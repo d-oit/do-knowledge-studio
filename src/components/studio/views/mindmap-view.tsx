@@ -63,7 +63,7 @@ export const MindMapView = () => {
     const childId = crypto.randomUUID()
     const childEntity = {
       id: childId,
-      name: 'New child',
+      name: t('mindmap.entity.newChild'),
       type: 'note' as const,
       description: '',
       content: '',
@@ -285,7 +285,7 @@ export const MindMapView = () => {
         >
           {entities.map((e) => (
             <option key={e.id} value={e.id}>
-              Root: {e.name}
+              {t('mindmap.toolbar.rootOption', e.name)}
             </option>
           ))}
         </select>
@@ -328,9 +328,9 @@ export const MindMapView = () => {
 
       {/* Hint */}
       <div className="border-b border-border bg-muted/30 px-5 py-1.5 text-label text-ink-faint">
-        <kbd className="rounded border border-border bg-background px-1 font-mono">Ctrl+Enter</kbd> add child ·{' '}
-        <kbd className="rounded border border-border bg-background px-1 font-mono">F2</kbd> rename ·{' '}
-        <kbd className="rounded border border-border bg-background px-1 font-mono">Del</kbd> delete
+        <kbd className="rounded border border-border bg-background px-1 font-mono">Ctrl+Enter</kbd> {t('mindmap.hint.addChild')} ·{' '}
+        <kbd className="rounded border border-border bg-background px-1 font-mono">F2</kbd> {t('mindmap.hint.rename')} ·{' '}
+        <kbd className="rounded border border-border bg-background px-1 font-mono">Del</kbd> {t('mindmap.hint.delete')}
       </div>
 
       {/* Canvas */}
