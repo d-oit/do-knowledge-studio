@@ -19,11 +19,16 @@
  * explicit "cleared" sentinel: Zod strips `undefined` optional keys during
  * sanitization, which would otherwise make a reset/import clear
  * indistinguishable from an omitted field.
+ *
+ * Field ownership (plan 264 #8): the broadcast payload carries only the
+ * synced subset — corpus, canvas, shared lists. Tab-local persisted fields
+ * (chat, proposals, view state) stay in localStorage but are never broadcast;
+ * see `partializeCrossTabState` in hydration.ts for the full list.
  */
 
 import { useStudioStore } from './store'
 import { isAtRestEncryptionEnabled } from './at-rest-session'
-import { STUDIO_STORAGE_KEY, sanitizeHydration, partializePersistedState } from './hydration'
+import { STUDIO_STORAGE_KEY, sanitizeHydration, partializeCrossTabState } from './hydration'
 import { recordDeletions, getDeletions, resetDeletions } from './cross-tab-tombstones'
 import { jsonChanged, mergeCorpus, removedIds, type CorpusMerge } from './cross-tab-merge'
 import {
@@ -305,9 +310,10 @@ const broadcastLocalStoreChange = (
   try {
     const message: CrossTabMessage = {
       origin: TAB_ORIGIN_ID,
-      // partializePersistedState already encodes cleared canvas fields as the
-      // `null` sentinel, so the raw persisted slice is the broadcast payload.
-      payload: partializePersistedState(state),
+      // partializeCrossTabState encodes cleared canvas fields as the `null`
+      // sentinel and omits tab-local fields (chat, proposals, view state)
+      // that the receiving tab deliberately never applies (plan 264 #8).
+      payload: partializeCrossTabState(state),
       timestamp: Date.now(),
       deletedEntityIds: [...deleted.deletedEntityIds],
       deletedClaimIds: [...deleted.deletedClaimIds],
