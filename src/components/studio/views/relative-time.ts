@@ -3,14 +3,14 @@
  * draft rows (#1340). Extracted from home-view so both surfaces render the
  * same "3 hours ago" style from one implementation.
  */
-const LOCALE = 'en-US'
+import { DISPLAY_LOCALE } from '@/lib/i18n/locale'
 
-const shortDateFormatter = new Intl.DateTimeFormat(LOCALE, {
+const shortDateFormatter = new Intl.DateTimeFormat(DISPLAY_LOCALE, {
   month: 'short',
   day: 'numeric',
 })
 
-const relativeTimeFormatter = new Intl.RelativeTimeFormat(LOCALE, {
+const relativeTimeFormatter = new Intl.RelativeTimeFormat(DISPLAY_LOCALE, {
   numeric: 'auto',
 })
 

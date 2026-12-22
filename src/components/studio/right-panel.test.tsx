@@ -90,6 +90,20 @@ vi.mock('@/lib/studio/store', () => ({
   useFilteredEntities: () => (searchQuery ? [] : mockEntities),
 }))
 
+vi.mock('@/lib/i18n/locale', () => ({ DISPLAY_LOCALE: 'de-DE' }))
+
+vi.mock('@/lib/i18n/messages/graph', async (importOriginal) => {
+  const actual = await importOriginal<
+    typeof import('@/lib/i18n/messages/graph')
+  >()
+  return {
+    translate: (key: string, ...args: string[]) =>
+      key === 'graph.inspector.updated'
+        ? `CATALOG UPDATED ${args.join(' ')}`
+        : actual.translate(key as Parameters<typeof actual.translate>[0], ...args),
+  }
+})
+
 import { RightPanel } from './right-panel'
 
 describe('RightPanel', () => {
@@ -233,6 +247,28 @@ describe('RightPanel', () => {
     render(<RightPanel />)
     expect(screen.getByText('#test')).toBeDefined()
     expect(screen.getByText('#concept')).toBeDefined()
+  })
+
+  it('renders an invalid updatedAt without throwing', () => {
+    currentEntities = [{ ...mockEntities[0], updatedAt: '' }]
+    rightPanelOpen = true
+    currentView = 'graph'
+    render(<RightPanel />)
+    expect(screen.getByText('CATALOG UPDATED Invalid Date')).toBeDefined()
+  })
+
+  it('shows the updated date from the catalog in the display locale (plan 264 #21)', () => {
+    const stamp = '2026-12-19T12:00:00.000Z'
+    currentEntities = [{ ...mockEntities[0], updatedAt: stamp }]
+    rightPanelOpen = true
+    currentView = 'graph'
+    render(<RightPanel />)
+    const expected = new Intl.DateTimeFormat('de-DE', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    }).format(new Date(stamp))
+    expect(screen.getByText(`CATALOG UPDATED ${expected}`)).toBeDefined()
   })
 
   it('shows connections in inspector', () => {
