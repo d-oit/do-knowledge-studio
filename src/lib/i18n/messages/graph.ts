@@ -75,6 +75,22 @@ const messages = {
   'graph.comparison.close': 'Close',
   /** Accessible name of the header dismiss control. */
   'graph.comparison.closeAria': 'Close comparison dialog',
+  /** Heading of the right-panel inspector. */
+  'graph.inspector.title': 'Inspector',
+  /** Inspector body when there is no entity to inspect. */
+  'graph.inspector.empty': 'Select a node to inspect.',
+  /** Connections section heading in the right-panel inspector. */
+  'graph.inspector.connections': (count: string) => `Connections (${count})`,
+  /** Related-entities section heading in the right-panel inspector. */
+  'graph.inspector.related': 'Related',
+  /** Inspector actions. */
+  'graph.inspector.edit': 'Edit',
+  'graph.inspector.delete': 'Delete',
+  /** Why a suggestion is related, strongest signal first. */
+  'graph.inspector.reason.alias': 'shared alias',
+  'graph.inspector.reason.tag': 'shared tag',
+  'graph.inspector.reason.linked': 'linked',
+  'graph.inspector.reason.wording': 'similar wording',
   /** Inbound-link group heading in the right-panel inspector. */
   'graph.inspector.referencedBy': (count: string) => `Referenced by (${count})`,
   /** Last-updated line in the right-panel inspector. */

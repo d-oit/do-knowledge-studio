@@ -6,6 +6,7 @@ import { buildEntityIndex } from '@/lib/studio/graph-index'
 import { useAnnouncer } from '@/lib/a11y/announcer'
 import { translate as announceT } from '@/lib/i18n/messages/announce'
 import { translate as graphT } from '@/lib/i18n/messages/graph'
+import { translate as panelT } from '@/lib/i18n/messages/panel'
 import { translate as mentionsT } from '@/lib/i18n/messages/mentions'
 import { DISPLAY_LOCALE } from '@/lib/i18n/locale'
 import {
@@ -67,7 +68,7 @@ const SearchPanel = ({
     <aside className={`hidden h-full ${PANEL_WIDTH_CLASS} shrink-0 flex-col border-l border-border bg-background wide:flex`}>
       <div className="border-b border-border px-4 py-3">
         <div className="flex items-center justify-between">
-          <h2 className="font-serif text-body font-semibold text-ink">Search</h2>
+          <h2 className="font-serif text-body font-semibold text-ink">{panelT('panel.search.title')}</h2>
           <PanelCloseButton onClose={onClose} />
         </div>
       </div>
@@ -249,11 +250,11 @@ const InspectorPanel = ({ onClose }: { onClose: () => void }) => {
     return (
       <aside className={`hidden h-full ${PANEL_WIDTH_CLASS} shrink-0 flex-col border-l border-border bg-background wide:flex`}>
         <div className="flex items-center justify-between border-b border-border px-4 py-3">
-          <h2 className="font-serif text-body font-semibold text-ink">Inspector</h2>
+          <h2 className="font-serif text-body font-semibold text-ink">{panelT('panel.inspector.title')}</h2>
           <PanelCloseButton onClose={onClose} />
         </div>
         <div className="flex h-full flex-1 items-center justify-center p-6 text-center text-label-lg text-ink-mute">
-          Select a node to inspect.
+          {panelT('panel.inspector.empty')}
         </div>
       </aside>
     )
@@ -274,7 +275,7 @@ const InspectorPanel = ({ onClose }: { onClose: () => void }) => {
   return (
     <aside className={`hidden h-full ${PANEL_WIDTH_CLASS} shrink-0 flex-col border-l border-border bg-background wide:flex`}>
       <div className="flex items-center justify-between border-b border-border px-4 py-3">
-        <h2 className="font-serif text-body font-semibold text-ink">Inspector</h2>
+        <h2 className="font-serif text-body font-semibold text-ink">{panelT('panel.inspector.title')}</h2>
         <PanelCloseButton onClose={onClose} />
       </div>
 
@@ -302,7 +303,7 @@ const InspectorPanel = ({ onClose }: { onClose: () => void }) => {
         {entity.links.length > 0 && (
           <div className="mt-5">
             <h4 className="mb-2 text-caption font-semibold uppercase tracking-[0.14em] text-ink-faint">
-              Connections ({dedupeLinks(entity.links).length})
+              {graphT('graph.inspector.connections', String(dedupeLinks(entity.links).length))}
             </h4>
             {/* ConnectionList renders its own <ul>; a wrapper <ul> here would nest
                 lists directly (axe `list` violation), so use a plain <div>. */}
@@ -347,15 +348,15 @@ const InspectorPanel = ({ onClose }: { onClose: () => void }) => {
           <div className="mt-5">
             <h4 className="mb-2 flex items-center gap-1 text-caption font-semibold uppercase tracking-[0.14em] text-ink-faint">
               <Sparkles className="h-3 w-3" />
-              Related
+              {graphT('graph.inspector.related')}
             </h4>
             <ul className="space-y-1">
-              {related.map(({ entity: candidate, reason }) => (
+              {related.map(({ entity: candidate, reasons }) => (
                 <EntityRow
                   key={candidate.id}
                   icon={Sparkles}
                   name={candidate.name}
-                  relation={reason}
+                  relation={reasons.map((reason) => graphT(`graph.inspector.reason.${reason}`)).join(' · ')}
                   onSelect={() => {
                     selectEntity(candidate.id)
                     announce(announceT('announce.entitySelected', candidate.name))
@@ -407,13 +408,13 @@ const InspectorPanel = ({ onClose }: { onClose: () => void }) => {
           onClick={() => startEdit(entity.id)}
           className="flex-1 rounded-md bg-primary px-3 py-1.5 text-label-lg font-semibold text-primary-foreground transition-opacity hover:opacity-90 press-scale focus-ring min-h-touch"
         >
-          Edit
+          {panelT('panel.inspector.edit')}
         </button>
         <button
           onClick={() => { setShowDeleteConfirm(true) }}
           className="rounded-md border border-border px-3 py-1.5 text-label-lg font-medium text-ink-soft transition-colors hover:border-red-300 hover:text-red-600 focus-ring min-h-touch"
         >
-          Delete
+          {panelT('panel.inspector.delete')}
         </button>
       </div>
 
