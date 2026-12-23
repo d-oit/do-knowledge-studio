@@ -42,6 +42,23 @@ const messages = {
   'claims.added': (n: string) => `Added ${n} ${n === '1' ? 'claim' : 'claims'}`,
   'claims.skipped': (n: string) => `Skipped ${n} ${n === '1' ? 'duplicate' : 'duplicates'}`,
   'claims.noneFound': 'No extractable assertions found in this note.',
+  /** Title of the dashboard review queue. */
+  'claims.review.title': 'Review queue',
+  /** Due-count badge; count interpolated. */
+  'claims.review.due': (n: string) => `${n} due`,
+  /** Inline action that verifies a claim. */
+  'claims.review.verify': 'Verify',
+  /** Inline action that disputes a claim. */
+  'claims.review.dispute': 'Dispute',
+  /** Toggle that collapses the expanded queue. */
+  'claims.review.showFewer': 'Show fewer',
+  /** Toggle that expands the due queue; count interpolated. */
+  'claims.review.showAll': (n: string) => `Show all ${n}`,
+  /** Fallback name when the claim's owning entity no longer exists. */
+  'claims.review.unknownEntity': 'Unknown entity',
+  /** Count of due claims hidden while collapsed; count interpolated. */
+  'claims.review.moreDue': (n: string) =>
+    `${n} more ${n === '1' ? 'claim' : 'claims'} due.`,
 } as const
 
 export const translate = makeT(messages)

@@ -1,6 +1,29 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 
+const voiceCaptureSentinels = vi.hoisted(() => ({ active: false }))
+vi.mock('@/lib/i18n/messages/voice-capture', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/i18n/messages/voice-capture')>()
+  const overrides: Record<string, string | ((...args: string[]) => string)> = {
+    'voice-capture.start': 'CATALOG START',
+    'voice-capture.recording': 'CATALOG RECORDING',
+    'voice-capture.namePlaceholder': 'CATALOG NAME',
+    'voice-capture.descriptionPlaceholder': 'CATALOG DESCRIPTION',
+    'voice-capture.confirm': 'CATALOG CONFIRM',
+    'voice-capture.dismiss': 'CATALOG DISMISS',
+    'voice-capture.created': (type: string, name: string) => `CATALOG CREATED ${type}: ${name}`,
+  }
+  return {
+    ...actual,
+    translate: (key: string, ...args: string[]) => {
+      const override = voiceCaptureSentinels.active ? Object.entries(overrides).find(([k]) => k === key)?.[1] : undefined
+      if (typeof override === 'function') return override(...args)
+      if (override !== undefined) return override
+      return actual.translate(key as never, ...args)
+    },
+  }
+})
+
 vi.mock('lucide-react', () => {
   const Icon = ({ className }: { className?: string }) => (
     <span data-testid="icon" className={className} />
@@ -200,5 +223,33 @@ describe('VoiceCapture', () => {
     const descInput = screen.getByPlaceholderText('Description (optional)')
     fireEvent.change(descInput, { target: { value: 'Custom description' } })
     expect(descInput).toHaveValue('Custom description')
+  })
+
+  it('reads voice capture copy from its catalog (plan 264 #21)', () => {
+    voiceCaptureSentinels.active = true
+    try {
+      render(<VoiceCapture />)
+      expect(screen.getByLabelText('CATALOG START')).toBeDefined()
+      transcript = 'Create TRIZ methodology'
+      render(<VoiceCapture />)
+      expect(screen.getByPlaceholderText('CATALOG NAME')).toBeDefined()
+      expect(screen.getByPlaceholderText('CATALOG DESCRIPTION')).toBeDefined()
+      expect(screen.getByText('CATALOG CONFIRM')).toBeDefined()
+      expect(screen.getByText('CATALOG DISMISS')).toBeDefined()
+      fireEvent.click(screen.getByText('CATALOG CONFIRM'))
+    } finally {
+      voiceCaptureSentinels.active = false
+    }
+  })
+
+  it('labels the recording state from the catalog', () => {
+    isListening = true
+    voiceCaptureSentinels.active = true
+    try {
+      render(<VoiceCapture />)
+      expect(screen.getByLabelText('CATALOG RECORDING')).toBeDefined()
+    } finally {
+      voiceCaptureSentinels.active = false
+    }
   })
 })

@@ -1,11 +1,54 @@
 import { describe, it, expect, vi } from 'vitest'
 import { createRef } from 'react'
 import { render, screen, fireEvent } from '@testing-library/react'
+
+const aiCopySentinels = vi.hoisted(() => ({ active: false }))
+vi.mock('@/lib/i18n/messages/ai', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/i18n/messages/ai')>()
+  const overrides: Record<string, string | ((...args: string[]) => string)> = {
+    'ai.chat.welcome.title': 'CATALOG WELCOME TITLE',
+    'ai.chat.welcome.description': 'CATALOG WELCOME DESCRIPTION',
+    'ai.chat.capabilities.label': 'CATALOG CAPABILITIES LABEL',
+    'ai.chat.capabilities.search': 'CATALOG CAPABILITY SEARCH',
+    'ai.chat.capabilities.synthesize': 'CATALOG CAPABILITY SYNTHESIZE',
+    'ai.chat.capabilities.sources': 'CATALOG CAPABILITY SOURCES',
+    'ai.chat.suggestions.label': 'CATALOG SUGGESTIONS LABEL',
+    'ai.chat.suggestions.suffixLabel': 'CATALOG TRY:',
+    'ai.chat.suggestions.summarize.label': 'CATALOG SUGGESTION SUMMARY',
+    'ai.chat.suggestions.summarize.query': 'CATALOG QUERY SUMMARY',
+    'ai.chat.suggestions.people.label': 'CATALOG SUGGESTION PEOPLE',
+    'ai.chat.suggestions.people.query': 'CATALOG QUERY PEOPLE',
+    'ai.chat.suggestions.triz.label': 'CATALOG SUGGESTION TRIZ',
+    'ai.chat.suggestions.triz.query': 'CATALOG QUERY TRIZ',
+    'ai.chat.typing.aria': 'CATALOG TYPING ARIA',
+    'ai.chat.status.localSearch': 'CATALOG LOCAL SEARCH',
+    'ai.chat.input.shortcutHint': 'CATALOG SHORTCUT HINT',
+    'ai.chat.input.placeholder': 'CATALOG INPUT PLACEHOLDER',
+    'ai.chat.input.ariaLabel': 'CATALOG CHAT MESSAGE',
+    'ai.chat.send.label': 'CATALOG SEND MESSAGE',
+    'ai.chat.clear.label': 'CATALOG CLEAR CHAT HISTORY',
+    'ai.chat.clear.button': 'CATALOG CLEAR',
+    'ai.chat.roles.user': 'CATALOG YOU: ',
+    'ai.chat.roles.assistant': 'CATALOG ASSISTANT: ',
+    'ai.chat.citations.used': (n: string) => `CATALOG USED ${n}`,
+  }
+  return {
+    ...actual,
+    translate: (key: string, ...args: string[]) => {
+      const override = aiCopySentinels.active ? Object.entries(overrides).find(([k]) => k === key)?.[1] : undefined
+      if (typeof override === 'function') return override(...args)
+      if (override !== undefined) return override
+      return actual.translate(key as never, ...args)
+    },
+  }
+})
+
 import {
   WelcomePanel,
   MessageList,
   SuggestionsBar,
   InputBar,
+  TypingIndicator,
   CitationDisclosure,
 } from './chat-view'
 import type { ChatMessage } from '@/lib/studio/types'
@@ -375,5 +418,85 @@ describe('InputBar', () => {
     harness()
     expect(screen.getByText('Local search active')).toBeDefined()
     expect(screen.getByText(/Enter to send/)).toBeDefined()
+  })
+})
+
+describe('chat copy from the AI catalog (plan 264 #21)', () => {
+  it('renders welcome, suggestion, input, role and citation copy from the catalog', () => {
+    aiCopySentinels.active = true
+    try {
+      render(<WelcomePanel reducedMotion onSend={vi.fn()} />)
+      expect(screen.getByText('CATALOG WELCOME TITLE')).toBeDefined()
+      expect(screen.getByText('CATALOG WELCOME DESCRIPTION')).toBeDefined()
+      expect(screen.getByText('CATALOG CAPABILITIES LABEL')).toBeDefined()
+      expect(screen.getByText('CATALOG CAPABILITY SEARCH')).toBeDefined()
+      expect(screen.getByText('CATALOG CAPABILITY SYNTHESIZE')).toBeDefined()
+      expect(screen.getByText('CATALOG CAPABILITY SOURCES')).toBeDefined()
+      expect(screen.getByText('CATALOG SUGGESTIONS LABEL')).toBeDefined()
+      expect(screen.getByText('CATALOG SUGGESTION SUMMARY')).toBeDefined()
+
+      render(<SuggestionsBar onSend={vi.fn()} />)
+      expect(screen.getByText('CATALOG TRY:')).toBeDefined()
+
+      render(
+        <InputBar
+          input=""
+          setInput={vi.fn()}
+          chatLoading={false}
+          onSend={vi.fn()}
+          onClear={vi.fn()}
+          canClear={false}
+          inputRef={createRef<HTMLTextAreaElement>()}
+        />,
+      )
+      expect(screen.getByPlaceholderText('CATALOG INPUT PLACEHOLDER')).toBeDefined()
+      expect(screen.getByLabelText('CATALOG CHAT MESSAGE')).toBeDefined()
+      expect(screen.getByRole('button', { name: 'CATALOG SEND MESSAGE' })).toHaveAttribute(
+        'title',
+        'CATALOG SEND MESSAGE',
+      )
+      expect(screen.getByRole('button', { name: 'CATALOG CLEAR CHAT HISTORY' })).toHaveAttribute(
+        'title',
+        'CATALOG CLEAR CHAT HISTORY',
+      )
+      expect(screen.getByText('CATALOG LOCAL SEARCH')).toBeDefined()
+      expect(screen.getByText('CATALOG SHORTCUT HINT')).toBeDefined()
+      expect(screen.getByText('CATALOG CLEAR')).toBeDefined()
+
+      render(
+        <MessageList
+          chat={[userMsg(), assistantMsg()]}
+          reducedMotion
+          showCitations={null}
+          onToggleCitations={vi.fn()}
+          onCitationClick={vi.fn()}
+        />,
+      )
+      expect(screen.getByText(/^CATALOG YOU:/)).toBeDefined()
+      expect(screen.getByText(/^CATALOG ASSISTANT:/)).toBeDefined()
+
+      render(
+        <CitationDisclosure
+          citations={[{ entityId: 'e1', entityName: 'One', snippet: 's' }]}
+          reducedMotion
+          expanded={false}
+          onToggle={vi.fn()}
+          onCitationClick={vi.fn()}
+        />,
+      )
+      expect(screen.getByText(/CATALOG USED 1/)).toBeDefined()
+    } finally {
+      aiCopySentinels.active = false
+    }
+  })
+
+  it('labels the typing indicator from the catalog', () => {
+    aiCopySentinels.active = true
+    try {
+      render(<TypingIndicator reducedMotion />)
+      expect(screen.getByLabelText('CATALOG TYPING ARIA')).toBeDefined()
+    } finally {
+      aiCopySentinels.active = false
+    }
   })
 })

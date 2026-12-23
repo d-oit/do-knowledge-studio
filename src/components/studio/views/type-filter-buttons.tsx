@@ -4,6 +4,7 @@ import { listTypeFilterOptions } from '@/lib/studio/entity-types'
 import type { CustomTypeDef } from '@/lib/studio/custom-types'
 import type { AnyEntityType } from '@/lib/studio/types'
 import { cn } from '@/lib/utils'
+import { translate as libraryT } from '@/lib/i18n/messages/library'
 import { ToggleButtonGroup } from '../ui/shared-primitives'
 
 /**
@@ -20,7 +21,7 @@ export const TypeFilterButtons = ({
   onChange: (next: AnyEntityType | 'all') => void
   customTypes: readonly Pick<CustomTypeDef, 'id' | 'label'>[]
 }) => (
-  <ToggleButtonGroup label="Filter by type">
+  <ToggleButtonGroup label={libraryT('library.typeFilter.label')}>
     {listTypeFilterOptions(customTypes).map((option) => (
       <button
         key={option.id}

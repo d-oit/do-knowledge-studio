@@ -6,45 +6,41 @@ import { VoiceInput } from '../voice-input'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { sanitizeUrl } from '@/lib/security'
+import { translate as aiT } from '@/lib/i18n/messages/ai'
 import { cn } from '@/lib/utils'
 import { VIEW_GUTTER_CLASS } from '../ui/shared-primitives'
 import { motion, AnimatePresence } from 'framer-motion'
 import type { ChatMessage } from '@/lib/studio/types'
 
-/** Predefined prompt suggestions shown in the chat welcome screen. */
-export const SUGGESTIONS = [
-  { label: 'Summarize recent projects', query: 'Give me a summary of the projects in my library.' },
-  { label: 'Key people', query: 'Who are the key people in my knowledge base?' },
-  { label: 'What is TRIZ useful for?', query: 'What is the TRIZ contradiction matrix useful for?' },
+/** Prompt suggestions shown in the chat welcome screen, resolved at render time. */
+export const getSuggestions = () => [
+  {
+    label: aiT('ai.chat.suggestions.summarize.label'),
+    query: aiT('ai.chat.suggestions.summarize.query'),
+  },
+  {
+    label: aiT('ai.chat.suggestions.people.label'),
+    query: aiT('ai.chat.suggestions.people.query'),
+  },
+  {
+    label: aiT('ai.chat.suggestions.triz.label'),
+    query: aiT('ai.chat.suggestions.triz.query'),
+  },
 ]
 
-/** List of chat capabilities displayed on the welcome screen. */
-export const CHAT_CAPABILITIES = [
-  'Search notes, people, projects, and claims in this browser',
-  'Synthesize connections across your local knowledge base',
-  'Show the local items used to support each answer',
+/** Captured at module load for backwards compatibility; components resolve at render time. */
+export const SUGGESTIONS = getSuggestions()
+
+/** List of chat capabilities displayed on the welcome screen, resolved at render time. */
+export const getChatCapabilities = () => [
+  aiT('ai.chat.capabilities.search'),
+  aiT('ai.chat.capabilities.synthesize'),
+  aiT('ai.chat.capabilities.sources'),
 ]
 
-/** Welcome message describing the local-first chat feature. */
-export const CHAT_WELCOME_DESCRIPTION =
-  'Ask questions about your library, find connections, or start a synthesis. Your content stays in this browser.'
-/** Section heading for the capabilities list. */
-export const CHAT_CAPABILITIES_LABEL = 'What you can ask'
-/** Section heading for the prompt suggestion chips. */
-export const CHAT_SUGGESTION_LABEL = 'Try a prompt'
+/** Captured at module load for backwards compatibility; components resolve at render time. */
+export const CHAT_CAPABILITIES = getChatCapabilities()
 
-/** Label prefix for the inline suggestion chips. */
-export const SUGGESTIONS_LABEL = 'Try:'
-/** Status indicator label for the local search engine. */
-export const LOCAL_SEARCH_STATUS = 'Local search active'
-/** Keyboard shortcut hint shown below the input. */
-export const CHAT_SHORTCUT_HINT = 'Enter to send · Shift+Enter for newline'
-/** Button label to clear the chat history. */
-export const CLEAR_CHAT_LABEL = 'Clear'
-/** Screen-reader prefix for user-authored messages. */
-export const USER_ROLE_LABEL = 'You: '
-/** Screen-reader prefix for assistant-authored messages. */
-export const ASSISTANT_ROLE_LABEL = 'Assistant: '
 /** Maximum input length enforced on the chat textarea. */
 export const MAX_INPUT_LENGTH = 2000
 /** Input length at which the character counter becomes visible. */
@@ -52,7 +48,7 @@ export const COUNTER_THRESHOLD = 1800
 
 /** Animated bouncing-dot typing indicator for the chat assistant. */
 export const TypingIndicator = ({ reducedMotion }: { reducedMotion?: boolean }) => (
-  <div className="flex gap-3" aria-live="polite" aria-label="Assistant is typing">
+  <div className="flex gap-3" aria-live="polite" aria-label={aiT('ai.chat.typing.aria')}>
     <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-saffron-soft text-saffron-deep">
       <Bot className="h-4 w-4" />
     </div>
@@ -99,14 +95,14 @@ export const WelcomePanel = ({ reducedMotion, onSend }: WelcomePanelProps) => (
     <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-saffron-soft text-saffron-deep">
       <MessageSquare className="h-8 w-8" />
     </div>
-    <h2 className="mb-2 font-serif text-lg font-semibold text-ink">Ask your library</h2>
-    <p className="mb-4 max-w-sm text-body text-ink-mute">{CHAT_WELCOME_DESCRIPTION}</p>
+    <h2 className="mb-2 font-serif text-lg font-semibold text-ink">{aiT('ai.chat.welcome.title')}</h2>
+    <p className="mb-4 max-w-sm text-body text-ink-mute">{aiT('ai.chat.welcome.description')}</p>
     <div className="mb-6 max-w-md text-left">
       <p className="mb-2 text-label font-semibold uppercase tracking-wide text-ink-faint">
-        {CHAT_CAPABILITIES_LABEL}
+        {aiT('ai.chat.capabilities.label')}
       </p>
       <ul className="space-y-1.5 text-body-sm text-ink-mute">
-        {CHAT_CAPABILITIES.map((capability) => (
+        {getChatCapabilities().map((capability) => (
           <li key={capability} className="flex gap-2">
             <span aria-hidden="true" className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-saffron" />
             <span>{capability}</span>
@@ -115,7 +111,7 @@ export const WelcomePanel = ({ reducedMotion, onSend }: WelcomePanelProps) => (
       </ul>
     </div>
     <p className="mb-2 text-label font-semibold uppercase tracking-wide text-ink-faint">
-      {CHAT_SUGGESTION_LABEL}
+      {aiT('ai.chat.suggestions.label')}
     </p>
     <SuggestionChips onSend={onSend} buttonClassName="py-1.5" />
   </motion.div>
@@ -130,7 +126,7 @@ const SuggestionChips = ({
   buttonClassName: string
 }) => (
   <div className="flex flex-wrap justify-center gap-2">
-    {SUGGESTIONS.map((suggestion) => (
+    {getSuggestions().map((suggestion) => (
       <button
         key={suggestion.label}
         onClick={() => { onSend(suggestion.query) }}
@@ -179,7 +175,7 @@ export const CitationDisclosure = ({
       className="flex w-full items-center gap-1.5 text-label font-semibold text-saffron-deep min-h-touch"
     >
       <Quote className="h-3 w-3" />
-      Used {citations.length} local {citations.length === 1 ? 'item' : 'items'}
+      {aiT('ai.chat.citations.used', String(citations.length))}
       <ChevronDown className={cn('h-3 w-3 transition-transform', expanded && 'rotate-180')} />
     </button>
     <AnimatePresence>
@@ -265,7 +261,7 @@ export const MessageList = ({
             )}
           >
             <span className="sr-only">
-              {m.role === 'user' ? USER_ROLE_LABEL : ASSISTANT_ROLE_LABEL}
+              {m.role === 'user' ? aiT('ai.chat.roles.user') : aiT('ai.chat.roles.assistant')}
             </span>
             {m.role === 'assistant' ? (
               <div className="prose prose-sm dark:prose-invert max-w-none">
@@ -336,7 +332,7 @@ export const SuggestionsBar = ({ onSend }: SuggestionsBarProps) => (
     <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-2">
       <span className="flex items-center gap-1 text-label font-medium text-ink-faint">
         <Sparkles className="h-3 w-3" />
-        {SUGGESTIONS_LABEL}
+        {aiT('ai.chat.suggestions.suffixLabel')}
       </span>
       <SuggestionChips onSend={onSend} buttonClassName="py-1" />
     </div>
@@ -382,11 +378,11 @@ export const InputBar = ({
               setInput(e.target.value.slice(0, MAX_INPUT_LENGTH))
             }}
             onKeyDown={handleKeyDown}
-            placeholder="Ask about your library, or request a synthesis…"
+            placeholder={aiT('ai.chat.input.placeholder')}
             rows={1}
             maxLength={MAX_INPUT_LENGTH}
             disabled={chatLoading}
-            aria-label="Chat message"
+            aria-label={aiT('ai.chat.input.ariaLabel')}
             className="max-h-32 flex-1 resize-none bg-transparent px-2 py-1.5 text-body text-ink placeholder:text-ink-faint focus:outline-none disabled:opacity-50"
           />
           <VoiceInput
@@ -399,8 +395,8 @@ export const InputBar = ({
             onClick={onSend}
             disabled={!input.trim() || chatLoading}
             className="flex min-h-touch min-w-touch items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm transition-all hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 press-scale focus-ring"
-            aria-label="Send message"
-            title="Send message"
+            aria-label={aiT('ai.chat.send.label')}
+            title={aiT('ai.chat.send.label')}
           >
             <Send className="h-4 w-4" />
           </button>
@@ -409,10 +405,10 @@ export const InputBar = ({
           <div className="flex items-center gap-2">
             <span className="flex items-center gap-1">
               <span className="h-1.5 w-1.5 rounded-full bg-saffron" />
-              {LOCAL_SEARCH_STATUS}
+              {aiT('ai.chat.status.localSearch')}
             </span>
             <span>·</span>
-            <span>{CHAT_SHORTCUT_HINT}</span>
+            <span>{aiT('ai.chat.input.shortcutHint')}</span>
             {input.length > COUNTER_THRESHOLD && (
               <span
                 className={cn(
@@ -427,12 +423,12 @@ export const InputBar = ({
           <button
             onClick={onClear}
             disabled={!canClear}
-            aria-label="Clear chat history"
-            title="Clear chat history"
+            aria-label={aiT('ai.chat.clear.label')}
+            title={aiT('ai.chat.clear.label')}
             className="flex min-h-touch min-w-touch items-center gap-1 transition-colors hover:text-red-500 disabled:opacity-30 disabled:hover:text-red-500 focus-ring"
           >
             <Trash2 className="h-3 w-3" />
-            {CLEAR_CHAT_LABEL}
+            {aiT('ai.chat.clear.button')}
           </button>
         </div>
       </div>

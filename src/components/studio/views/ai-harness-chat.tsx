@@ -5,6 +5,7 @@ import { Bot, User, Send, Square, Sparkles, Lightbulb } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { motion } from 'framer-motion'
 import { translate as announceT } from '@/lib/i18n/messages/announce'
+import { translate as aiT } from '@/lib/i18n/messages/ai'
 import type { ChatMessage } from '@/lib/ai'
 
 interface PromptSuggestion {
@@ -32,9 +33,6 @@ interface ChatPanelProps {
   cooldownMs?: number
   suggestions?: PromptSuggestion[]
 }
-
-/** Label text for the prompt suggestions section. */
-const SUGGESTIONS_LABEL = 'Try asking'
 
 /** Single chat message row with avatar and bubble styling. */
 const ChatMessageRow = ({ message, reducedMotion }: { message: ChatMessage; reducedMotion: boolean }) => (
@@ -90,7 +88,7 @@ const ChatSuggestionChips = ({
   <div className="border-t border-border bg-muted/20 px-3 py-2">
     <p className="mb-1.5 flex items-center gap-1 text-label font-semibold uppercase tracking-wide text-ink-faint">
       <Lightbulb className="h-3 w-3 text-saffron" aria-hidden="true" />
-      {SUGGESTIONS_LABEL}
+      {aiT('ai.harness.suggestions.label')}
     </p>
     <div className="flex flex-wrap gap-1.5">
       {suggestions.map((s) => (
@@ -138,10 +136,10 @@ const ChatComposer = ({
             void handleSend()
           }
         }}
-        placeholder="Ask the AI agent…"
+        placeholder={aiT('ai.harness.input.placeholder')}
         rows={1}
         disabled={isLoading || cooldownMs > 0}
-        aria-label="AI agent message"
+        aria-label={aiT('ai.harness.input.ariaLabel')}
         className="max-h-24 flex-1 resize-none bg-transparent px-2 py-1 text-body-sm text-ink placeholder:text-ink-faint focus:outline-none disabled:opacity-50"
       />
       {isLoading ? (
@@ -149,8 +147,8 @@ const ChatComposer = ({
           type="button"
           onClick={onStop}
           className="flex min-h-touch min-w-touch items-center justify-center rounded-md bg-destructive text-destructive-foreground shadow-sm transition-all hover:opacity-90 press-scale focus-ring"
-          aria-label="Stop generating"
-          title="Stop generating"
+          aria-label={aiT('ai.harness.stop')}
+          title={aiT('ai.harness.stop')}
         >
           <Square className="h-3.5 w-3.5 fill-current" />
         </button>
@@ -160,8 +158,8 @@ const ChatComposer = ({
           onClick={() => { void handleSend() }}
           disabled={!input.trim() || cooldownMs > 0}
           className="flex min-h-touch min-w-touch items-center justify-center rounded-md bg-primary text-primary-foreground shadow-sm transition-all hover:opacity-90 disabled:opacity-40 press-scale focus-ring"
-          aria-label="Send"
-          title="Send"
+          aria-label={aiT('ai.harness.send')}
+          title={aiT('ai.harness.send')}
         >
           <Send className="h-3.5 w-3.5" />
         </button>
@@ -169,7 +167,7 @@ const ChatComposer = ({
     </div>
     {cooldownMs > 0 && (
       <p className="mt-1 text-center text-label text-amber-700">
-        Wait {Math.ceil(cooldownMs / 1000)}s before sending again
+        {aiT('ai.harness.cooldown', String(Math.ceil(cooldownMs / 1000)))}
       </p>
     )}
     <div className="mt-1.5 flex items-center justify-between px-1 text-caption text-ink-faint">

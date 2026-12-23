@@ -80,7 +80,7 @@ vi.mock('@/lib/i18n/messages/graph', async (importOriginal) => {
   return {
     ...actual,
     translate: (key: string, ...args: string[]) => {
-      const override = labelSentinels.active ? overrides[key] : undefined
+      const override = labelSentinels.active ? Object.entries(overrides).find(([k]) => k === key)?.[1] : undefined
       if (typeof override === 'function') return override(...args)
       if (override !== undefined) return override
       return actual.translate(key as never, ...args)

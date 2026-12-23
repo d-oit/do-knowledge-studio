@@ -230,6 +230,50 @@ const messages = {
   'library.claims.backToList': 'Back to claims list',
   /** Announced after the Library undo restored the bulk step. */
   'library.bulk.announce.undone': 'Undid the last tag change',
+  /** Accessible label of the type filter button group. */
+  'library.typeFilter.label': 'Filter by type',
+  /** Result count while the list is capped; visible and total counts interpolated. */
+  'library.footer.showingCapped': (visible: string, total: string) =>
+    `Showing ${visible} of ${total} entities`,
+  /** Result count when every entity is visible; count interpolated. */
+  'library.footer.showingCount': (count: string) =>
+    `Showing ${count} ${count === '1' ? 'entity' : 'entities'}`,
+  /** Button that expands the list beyond the initial cap; total interpolated. */
+  'library.footer.showAll': (total: string) => `Show all ${total} entities`,
+  /** Button that collapses the expanded list. */
+  'library.footer.showFewer': 'Show fewer',
+  /** Heading of the integrity/duplicate health panel. */
+  'library.health.title': 'Library health',
+  /** Badge counting export-blocking issues; count interpolated. */
+  'library.health.toFix': (count: string) => `${count} to fix`,
+  /** Badge counting non-blocking warnings; count interpolated. */
+  'library.health.toReview': (count: string) => `${count} to review`,
+  /** Action that merges a duplicate pair into the first record. */
+  'library.health.mergeFirst': 'Merge into the first',
+  /** Count of findings hidden while collapsed; count interpolated. */
+  'library.health.moreFindings': (count: string) =>
+    `${count} more ${count === '1' ? 'finding' : 'findings'}.`,
+  /** Confirmation dialog title before merging duplicate entities. */
+  'library.health.mergeTitle': 'Merge these entities?',
+  /** Confirmation dialog body naming the records; loser and survivor interpolated. */
+  'library.health.mergeBody': (loser: string, survivor: string) =>
+    `“${loser}” is folded into “${survivor}”. Its claims, links, and tags move across. Undo restores both.`,
+  /** Confirmation dialog confirm button. */
+  'library.health.mergeConfirm': 'Merge',
+  /** Placeholder of the library search input. */
+  'library.searchPlaceholder': 'Filter by name, description, or tag…',
+  /** Accessible label of the library search input. */
+  'library.searchAriaLabel': 'Search library',
+  /** Button that clears the search query. */
+  'library.clearSearch': 'Clear search',
+  /** Accessible name of the grid/list view-mode toggle group. */
+  'library.viewMode.label': 'View mode',
+  /** Grid view-mode toggle. */
+  'library.viewMode.grid': 'Grid view',
+  /** List view-mode toggle. */
+  'library.viewMode.list': 'List view',
+  /** Button that starts a new entity. */
+  'library.action.new': 'New',
 } as const
 
 /** Typed `translate` helper bound to the library message scope. */

@@ -43,20 +43,20 @@ export function ConflictUI({ conflicts, onResolve, onDismiss }: ConflictUIProps)
       <div className="flex items-center gap-2 border-b border-warning-border px-4 py-3">
         <AlertTriangle className="h-4 w-4 text-warning" />
         <span className="text-body-sm font-medium text-warning-foreground">
-          {conflicts.length} conflict{conflicts.length > 1 ? 's' : ''} detected
+          {t('sync.conflict.detected', String(conflicts.length))}
         </span>
         <div className="flex-1" />
         <button
           onClick={() => { handleResolveAll('local') }}
           className="rounded px-2 py-1 text-label font-medium text-warning transition-colors hover:bg-warning/10 min-h-touch focus-ring"
         >
-          {allDeletionConflicts ? t('sync.conflict.restoreAllEditedRecords') : 'Keep all local'}
+          {allDeletionConflicts ? t('sync.conflict.restoreAllEditedRecords') : t('sync.conflict.keepAllLocal')}
         </button>
         <button
           onClick={() => { handleResolveAll('remote') }}
           className="rounded px-2 py-1 text-label font-medium text-warning transition-colors hover:bg-warning/10 min-h-touch focus-ring"
         >
-          {allDeletionConflicts ? t('sync.conflict.keepAllDeletions') : 'Keep all remote'}
+          {allDeletionConflicts ? t('sync.conflict.keepAllDeletions') : t('sync.conflict.keepAllRemote')}
         </button>
       </div>
 
@@ -94,7 +94,7 @@ export function ConflictUI({ conflicts, onResolve, onDismiss }: ConflictUIProps)
                         : 'text-warning hover:bg-warning/10',
                     )}
                   >
-                    {isDeletionConflict ? t('sync.conflict.restoreEditedRecord') : 'Local'}
+                    {isDeletionConflict ? t('sync.conflict.restoreEditedRecord') : t('sync.conflict.localSide')}
                   </button>
                   <button
                     onClick={() => { handleResolution(key, 'remote') }}
@@ -105,7 +105,7 @@ export function ConflictUI({ conflicts, onResolve, onDismiss }: ConflictUIProps)
                         : 'text-warning hover:bg-warning/10',
                     )}
                   >
-                    {isDeletionConflict ? t('sync.conflict.keepDeletion') : 'Remote'}
+                    {isDeletionConflict ? t('sync.conflict.keepDeletion') : t('sync.conflict.remoteSide')}
                   </button>
                 </div>
               </div>
@@ -114,7 +114,7 @@ export function ConflictUI({ conflicts, onResolve, onDismiss }: ConflictUIProps)
                 <div className="mt-2 grid grid-cols-2 gap-2">
                   <div className="rounded border border-border bg-background p-2">
                     <div className="mb-1 text-caption font-medium uppercase tracking-wide text-ink-faint">
-                      {isDeletionConflict ? t('sync.conflict.editedRecord') : 'Local'}
+                      {isDeletionConflict ? t('sync.conflict.editedRecord') : t('sync.conflict.localSide')}
                     </div>
                     <div className="text-label-lg text-ink break-words">
                       {formatConflictValue(conflict, 'local')}
@@ -122,7 +122,7 @@ export function ConflictUI({ conflicts, onResolve, onDismiss }: ConflictUIProps)
                   </div>
                   <div className="rounded border border-border bg-background p-2">
                     <div className="mb-1 text-caption font-medium uppercase tracking-wide text-ink-faint">
-                      {isDeletionConflict ? t('sync.conflict.deletion') : 'Remote'}
+                      {isDeletionConflict ? t('sync.conflict.deletion') : t('sync.conflict.remoteSide')}
                     </div>
                     <div className="text-label-lg text-ink break-words">
                       {formatConflictValue(conflict, 'remote')}
@@ -147,14 +147,14 @@ export function ConflictUI({ conflicts, onResolve, onDismiss }: ConflictUIProps)
           className="flex min-h-touch items-center gap-1 rounded-md border border-border bg-background px-3 py-1.5 text-label-lg font-medium text-ink-soft transition-colors hover:bg-muted focus-ring"
         >
           <X className="h-3.5 w-3.5" />
-          Dismiss
+          {t('sync.conflict.dismiss')}
         </button>
         <button
           onClick={handleConfirm}
           className="flex min-h-touch items-center gap-1 rounded-md bg-primary px-3 py-1.5 text-label-lg font-medium text-primary-foreground shadow-sm transition-all hover:opacity-90 press-scale focus-ring"
         >
           <Check className="h-3.5 w-3.5" />
-          Apply resolutions
+          {t('sync.conflict.apply')}
         </button>
       </div>
     </div>
@@ -163,9 +163,9 @@ export function ConflictUI({ conflicts, onResolve, onDismiss }: ConflictUIProps)
 
 /** Formats a conflict value into a human-readable string for display. */
 function formatValue(value: unknown): string {
-  if (value === null || value === undefined) return '(empty)'
-  if (typeof value === 'string') return value || '(empty)'
-  if (Array.isArray(value)) return value.length > 0 ? value.join(', ') : '(empty)'
+  if (value === null || value === undefined) return t('sync.conflict.emptyValue')
+  if (typeof value === 'string') return value || t('sync.conflict.emptyValue')
+  if (Array.isArray(value)) return value.length > 0 ? value.join(', ') : t('sync.conflict.emptyValue')
   return String(value)
 }
 
