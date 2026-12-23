@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Overlay } from '@/components/studio/ui/shared-primitives';
 import { translate as synthesisT } from '@/lib/i18n/messages/synthesis';
+import { translate as quickCaptureT } from '@/lib/i18n/messages/quick-capture';
 import { useStudioStore } from '@/lib/studio/store';
 import {
   getHydrationRefusal,
@@ -28,7 +29,7 @@ export const QuickCapturePanel = memo(function QuickCapturePanel({ payload, onDo
   const commitEntity = useStudioStore((s) => s.commitEntity);
   const [saving, setSaving] = useState(false);
   const body = buildCaptureBody(payload);
-  const title = payload.title === '' ? 'Shared capture' : payload.title;
+  const title = payload.title === '' ? quickCaptureT('quickCapture.sharedTitle') : payload.title;
 
   const handleSave = useCallback(() => {
     setSaving(true);
@@ -62,12 +63,12 @@ export const QuickCapturePanel = memo(function QuickCapturePanel({ payload, onDo
       // A stray backdrop click must not throw away content the user still holds
       // in the source app; Escape and the explicit buttons are the only exits.
       closeOnBackdrop={false}
-      aria-label="Quick capture"
+      aria-label={quickCaptureT('quickCapture.title')}
     >
       <section className="w-[460px] max-w-[92vw] rounded-xl border border-border bg-popover p-6 shadow-2xl">
-        <h2 className="font-serif text-h3">Quick capture</h2>
+        <h2 className="font-serif text-h3">{quickCaptureT('quickCapture.title')}</h2>
         <p className="mt-1 text-caption text-ink-mute">
-          Shared content is untrusted and previewed only — nothing is saved until you confirm.
+          {quickCaptureT('quickCapture.untrustedNote')}
         </p>
         <p className="mt-2 font-medium text-body">{title}</p>
         <blockquote className="mt-2 whitespace-pre-wrap rounded-md bg-muted p-3 text-body text-ink">
@@ -80,14 +81,14 @@ export const QuickCapturePanel = memo(function QuickCapturePanel({ payload, onDo
             onClick={handleSave}
             className="min-h-touch rounded-md bg-saffron px-4 py-2 text-body font-medium text-white disabled:opacity-50"
           >
-            Save to Inbox
+            {quickCaptureT('quickCapture.save')}
           </button>
           <button
             type="button"
             onClick={onDone}
             className="min-h-touch rounded-md border border-border px-4 py-2 text-body"
           >
-            Discard
+            {quickCaptureT('quickCapture.discard')}
           </button>
         </div>
       </section>

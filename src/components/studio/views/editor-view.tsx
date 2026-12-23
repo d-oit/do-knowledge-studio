@@ -8,6 +8,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useAnnouncer } from '@/lib/a11y/announcer'
 import { translate as confirmT } from '@/lib/i18n/messages/confirm'
 import { translate as mentionsT } from '@/lib/i18n/messages/mentions'
+import { translate as editorT } from '@/lib/i18n/messages/editor'
 import { ConfirmDialog } from '@/components/studio/ui/shared-primitives'
 import { EditorToolbar } from './editor-toolbar'
 const CursorTracker = lazy(() => import('../remote-cursors').then((module) => ({ default: module.CursorTracker })))
@@ -302,9 +303,9 @@ export const EditorView = () => {
         <div
           className="min-h-[420px] whitespace-pre-wrap rounded-lg border border-border bg-background p-4 font-serif text-base leading-[1.75] text-ink"
           role="status"
-          aria-label="Editor content loading"
+          aria-label={editorT('editor.content.loading')}
         >
-          {content || 'Start writing. Use markdown for headings, lists, and emphasis…'}
+          {content || editorT('editor.content.placeholder')}
         </div>
       }>
       <CursorTracker view="editor">
@@ -322,10 +323,10 @@ export const EditorView = () => {
               onKeyUp={(e) => { setCaret(e.currentTarget.selectionStart) }}
               onKeyDown={handleMentionKeyDown}
               onBlur={blurMention}
-              placeholder="Start writing. Use markdown for headings, lists, and emphasis…"
+              placeholder={editorT('editor.content.placeholder')}
               className={`min-h-[420px] w-full resize-none bg-transparent font-serif text-base leading-[1.75] text-ink placeholder:text-ink-faint focus:outline-none focus-visible:ring-2 focus-visible:ring-saffron/40 focus-visible:ring-inset ${editMode === 'split' ? 'rounded-lg border border-border p-4' : ''}`}
               style={SERIF_FONT_STYLE}
-              aria-label="Editor content"
+              aria-label={editorT('editor.content.ariaLabel')}
               role="combobox"
               aria-expanded={mentionOpen}
               aria-controls={mentionOpen ? MENTION_LISTBOX_ID : undefined}

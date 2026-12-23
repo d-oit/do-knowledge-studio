@@ -22,12 +22,11 @@ import { EntityIcon } from '../entity-type-icon'
 import { ViewEmptyState, ViewHeader, VIEW_CONTAINER_CLASS } from '../ui/shared-primitives'
 import { translate as homeT } from '@/lib/i18n/messages/home'
 import { translate as navT } from '@/lib/i18n/messages/nav'
+import { DISPLAY_LOCALE } from '@/lib/i18n/locale'
 import { ResumeDraftsSection } from './resume-drafts-section'
 import { formatRelativeTime } from './relative-time'
 
-const LOCALE = 'en-US'
-
-const dateFormatter = new Intl.DateTimeFormat(LOCALE, {
+const dateFormatter = new Intl.DateTimeFormat(DISPLAY_LOCALE, {
   weekday: 'long',
   month: 'long',
   day: 'numeric',
@@ -187,21 +186,21 @@ export const HomeView = () => {
             className="flex min-h-touch items-center gap-1.5 rounded-md border border-border bg-background px-4 text-body-sm font-medium text-ink-soft transition-colors hover:border-saffron/40 hover:text-ink focus-ring"
           >
             <CalendarDays className="h-4 w-4 text-saffron" />
-            Today&rsquo;s note
+            {homeT('home.actions.today')}
           </button>
           <button
             onClick={() => { startNew() }}
             className="flex min-h-touch items-center gap-1.5 rounded-md bg-primary px-4 text-body-sm font-semibold text-primary-foreground shadow-sm transition-all hover:opacity-90 press-scale focus-ring"
           >
             <FileText className="h-4 w-4" />
-            New entity
+            {homeT('home.actions.newEntity')}
           </button>
           <button
             onClick={() => setView('chat')}
             className="flex min-h-touch items-center gap-1.5 rounded-md border border-border bg-background px-4 text-body-sm font-medium text-ink-soft transition-colors hover:border-saffron/40 hover:text-ink focus-ring"
           >
             <Sparkles className="h-4 w-4 text-saffron" />
-            Ask your library
+            {homeT('home.actions.askLibrary')}
           </button>
         </div>
       </section>
@@ -212,13 +211,13 @@ export const HomeView = () => {
       {/* 2. Recent work */}
       <section className="mb-8 animate-in fade-in duration-300 motion-reduce:animate-none">
         <div className="mb-3 flex items-center justify-between">
-          <h2 className="font-serif text-lg font-semibold text-ink">Recent work</h2>
+          <h2 className="font-serif text-lg font-semibold text-ink">{homeT('home.recent.title')}</h2>
           {entities.length > 0 && (
             <button
               onClick={() => setView('library')}
               className="flex min-h-touch items-center gap-1 text-label-lg font-medium text-saffron-deep transition-colors hover:text-saffron focus-ring"
             >
-              View all
+              {homeT('home.recent.viewAll')}
               <ArrowUpRight className="h-3 w-3" />
             </button>
           )}
@@ -283,7 +282,7 @@ export const HomeView = () => {
       {/* 5. Type breakdown */}
       {stats.total > 0 && (
         <section className="mb-8">
-          <h2 className="mb-3 font-serif text-lg font-semibold text-ink">By type</h2>
+          <h2 className="mb-3 font-serif text-lg font-semibold text-ink">{homeT('home.typeBreakdown.title')}</h2>
           <div className="rounded-lg border border-border bg-card p-4">
             <div className="space-y-3">
               {typeEntries.map(([type, count]) => {
@@ -321,7 +320,7 @@ export const HomeView = () => {
         <div className="mb-1 flex items-center gap-1.5">
           <Sparkles className="h-3.5 w-3.5 text-saffron" />
           <span className="text-label font-semibold uppercase tracking-wide text-saffron-deep">
-            Tip
+            {homeT('home.tip.title')}
           </span>
         </div>
         <p className="text-label-lg leading-relaxed text-ink-soft">
@@ -329,7 +328,7 @@ export const HomeView = () => {
           <kbd className="rounded border border-border bg-background px-1 font-mono text-caption">
             &#x2318;K
           </kbd>{' '}
-          to jump anywhere, or mark text in the Editor as a Claim to add evidence and verification.
+          {homeT('home.tip.body')}
         </p>
       </section>
     </div>

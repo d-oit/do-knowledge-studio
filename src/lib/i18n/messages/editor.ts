@@ -43,6 +43,71 @@ const messages = {
   'editor.action.retry': 'Retry',
   /** Accessible label of the retry action (visible label is just "Retry"). */
   'editor.action.retryAria': 'Retry draft save',
+  /** Accessible name of the rich-text formatting toolbar. */
+  'editor.toolbar.formatting': 'Formatting',
+  'editor.toolbar.bold': 'Bold',
+  'editor.toolbar.italic': 'Italic',
+  'editor.toolbar.heading1': 'Heading 1',
+  'editor.toolbar.heading2': 'Heading 2',
+  'editor.toolbar.bulletList': 'Bullet list',
+  'editor.toolbar.numberedList': 'Numbered list',
+  'editor.toolbar.quote': 'Quote',
+  'editor.toolbar.code': 'Code',
+  'editor.toolbar.insertLink': 'Insert link',
+  /** Toggle that reveals the metadata and source group. */
+  'editor.toolbar.advanced': 'Advanced',
+  /** Summary shown beside the collapsed advanced toggle. */
+  'editor.toolbar.advancedHint': 'Source URL, tags',
+  /** Accessible label of the entity name input. */
+  'editor.header.nameLabel': 'Entity name',
+  /** Placeholder of the entity name input. */
+  'editor.header.namePlaceholder': 'Entity name…',
+  /** Accessible label of the description textarea. */
+  'editor.header.descriptionLabel': 'Description',
+  /** Placeholder of the description textarea. */
+  'editor.header.descriptionPlaceholder': 'A short description (optional)…',
+  /** Last-edited hint; the formatted date is interpolated. */
+  'editor.header.edited': (date: string) => `Edited ${date}`,
+  /** Placeholder of the add-tag input. */
+  'editor.tags.addPlaceholder': 'add tag',
+  /** Accessible label of the add-tag input and button. */
+  'editor.tags.addLabel': 'Add tag',
+  /** Accessible label of the remove-tag button; the tag is interpolated. */
+  'editor.tags.removeLabel': (tag: string) => `Remove tag ${tag}`,
+  /** Heading of the advanced metadata group. */
+  'editor.advanced.title': 'Metadata & source',
+  /** Explanation shown inside the advanced metadata group. */
+  'editor.advanced.description':
+    'Optional context that helps you find and revisit this note later. Tags stay visible above for quick editing.',
+  /** Label of the source URL input. */
+  'editor.advanced.sourceUrl': 'Source URL',
+  /** Placeholder of the source URL input. */
+  'editor.advanced.sourceUrlPlaceholder': 'https://…',
+  /** Label of the aliases input. */
+  'editor.advanced.aliases': 'Aliases',
+  /** Explanation shown with the aliases input. */
+  'editor.advanced.aliasesHint':
+    'Other names this note goes by. Search finds it by any of them.',
+  /** Accessible label of the remove-alias button; the alias is interpolated. */
+  'editor.advanced.removeAlias': (alias: string) => `Remove alias ${alias}`,
+  /** Placeholder of the aliases input. */
+  'editor.advanced.aliasesPlaceholder': 'e.g. second brain',
+  /** Button that adds the typed alias. */
+  'editor.advanced.addAlias': 'Add',
+  /** Heading listing a custom type's fields; the type label is interpolated. */
+  'editor.properties.fieldsHeading': (label: string) => `${label} fields`,
+  /** Placeholder for a custom property input; the field label is interpolated. */
+  'editor.properties.placeholder': (label: string) => `Enter ${label}…`,
+  /** Toggle that reveals the template picker menu. */
+  'editor.template.toggle': 'Start from a template',
+  /** Placeholder shown in the markdown preview when there is no content. */
+  'editor.preview.empty': '_Nothing to preview._',
+  /** Accessible label of the editor-content loading fallback. */
+  'editor.content.loading': 'Editor content loading',
+  /** Placeholder shown in an empty editor. */
+  'editor.content.placeholder': 'Start writing. Use markdown for headings, lists, and emphasis…',
+  /** Accessible label of the editor textarea. */
+  'editor.content.ariaLabel': 'Editor content',
 } as const
 
 /** Typed `translate` helper bound to the editor message scope. */

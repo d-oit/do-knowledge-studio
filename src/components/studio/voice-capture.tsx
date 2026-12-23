@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
 import { useSpeechRecognition } from '@/lib/use-speech-recognition'
 import { parseIntent, formatIntentSummary, type Intent } from '@/lib/nlp'
+import { translate as voiceCaptureT } from '@/lib/i18n/messages/voice-capture'
 import { useStudioStore } from '@/lib/studio/store'
 import type { EntityType } from '@/lib/studio/types'
 
@@ -63,7 +64,7 @@ export function VoiceCapture({ onEntityCreated, className }: VoiceCaptureProps) 
     }
 
     saveEntity(entity)
-    toast.success(`Created ${entity.type}: ${entity.name}`)
+    toast.success(voiceCaptureT('voice-capture.created', entity.type, entity.name))
     onEntityCreated?.(entity.id)
     setPendingIntent(null)
     setEditName('')
@@ -102,7 +103,7 @@ export function VoiceCapture({ onEntityCreated, className }: VoiceCaptureProps) 
               ? 'bg-red-500 text-white animate-pulse'
               : 'bg-muted text-ink-faint hover:bg-border hover:text-ink',
           )}
-          aria-label={isListening ? 'Recording...' : 'Start voice capture'}
+          aria-label={isListening ? voiceCaptureT('voice-capture.recording') : voiceCaptureT('voice-capture.start')}
         >
           {isListening ? (
             <Loader2 className="h-5 w-5 animate-spin" />
@@ -129,13 +130,13 @@ export function VoiceCapture({ onEntityCreated, className }: VoiceCaptureProps) 
                 type="text"
                 value={editName}
                 onChange={(e) => { setEditName(e.target.value) }}
-                placeholder="Entity name"
+                placeholder={voiceCaptureT('voice-capture.namePlaceholder')}
                 className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-body-sm text-ink placeholder:text-ink-faint focus:border-saffron focus:outline-none focus:ring-1 focus:ring-saffron/30"
               />
               <textarea
                 value={editDescription}
                 onChange={(e) => { setEditDescription(e.target.value) }}
-                placeholder="Description (optional)"
+                placeholder={voiceCaptureT('voice-capture.descriptionPlaceholder')}
                 rows={2}
                 className="w-full resize-none rounded-md border border-border bg-background px-2 py-1.5 text-body-sm text-ink placeholder:text-ink-faint focus:border-saffron focus:outline-none focus:ring-1 focus:ring-saffron/30"
               />
@@ -148,14 +149,14 @@ export function VoiceCapture({ onEntityCreated, className }: VoiceCaptureProps) 
               className="flex items-center gap-1 rounded-md bg-primary px-3 py-1.5 text-label-lg font-medium text-primary-foreground transition-all hover:opacity-90 press-scale focus-ring"
             >
               <Check className="h-3.5 w-3.5" />
-              Confirm
+              {voiceCaptureT('voice-capture.confirm')}
             </button>
             <button
               onClick={handleDismiss}
               className="flex items-center gap-1 rounded-md border border-border bg-background px-3 py-1.5 text-label-lg font-medium text-ink-soft transition-colors hover:bg-muted focus-ring"
             >
               <X className="h-3.5 w-3.5" />
-              Dismiss
+              {voiceCaptureT('voice-capture.dismiss')}
             </button>
           </div>
         </div>

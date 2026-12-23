@@ -132,6 +132,86 @@ resolved on `main`; none of the findings below duplicate landed work.
    and recorded in [Plan 271](271-storage-write-queue-tests-2026-12-21.md).
 5. **Wave 5 — P3 polish** in opportunistic batches alongside touching files.
 
+### Issue implementation records
+
+- **Finding 8 / #1396 — PR #1431 (2026-12-22).** Cross-tab broadcasts now use
+  `partializeCrossTabState`: corpus, canvas and shared lists remain synced;
+  chat, proposals and per-tab view fields remain persisted locally but are
+  omitted from BroadcastChannel payloads. The inbound patch already ignored
+  those local-only fields, and a new storage-event regression proves a stale
+  whole-state snapshot cannot overwrite them. Verification: `cross-tab.test.ts`
+  33/33, related cross-tab/hydration suites 58/58, `tsc --noEmit -p tsconfig.test.json`
+  clean, and the pre-commit
+  quality gate green. Existing union/tombstone tests cover concurrent shared
+  list edits and stale deletion replay. No separate production canary was
+  run; CI and the PR preview are the canary evidence for this payload-only
+  change.
+
+- **Finding 7 / #1397 — PR #1432 (2026-12-22).** Worker requests and replies
+  now carry `corpusRevision`; changed corpus references invalidate older
+  queries, reset/lock clears both retrieval caches, and worker errors force a
+  re-seed. Chat fallback reads the latest store corpus. Verification: 80/80
+  focused worker/revision/chat/store tests, app/test/E2E typechecks and lint
+  clean, and the retrieval benchmark passed (339 ms test wall time; cold-build,
+  cached-latency and speedup thresholds). Transfer assertions cover repeated
+  references and an edited claim; the benchmark measures one cold build plus 30
+  cached queries. A local Chromium canary was attempted but the Playwright
+  browser binary is absent, so no local browser pass is claimed. CI E2E passed
+  in 9m8s, including the revisioned worker probe and the browser suites.
+
+- **Findings 13 and 25 / #1400 — PR #1433 (2026-12-22).** The shared abort
+  helpers and provider request builders landed in PR #1412; this PR adds the
+  remaining acceptance evidence without changing production code. New tests
+  cover late settlement, normal-error and normal-resolution listener cleanup,
+  and actual OpenRouter/Ollama adapter fixtures in both ordinary and streaming
+  modes. Verification: 137/137 related abort/provider/embedding/local-adapter
+  tests, test and app typechecks clean, and lint green. Existing embedding
+  coverage proves one shared model load across superseded queries, and provider
+  error tests preserve caller-specific AbortError and error-code mapping.
+
+- **Finding 24 / #1401 — PR #1434 (2026-12-22).** Prompt assembly now separates
+  trusted system instructions, delimited source data, and trusted citation
+  instructions in both sync and async builders. `buildSystemPrompt*` returns
+  trusted instructions only; `buildContextPrompt*` exposes source data, and
+  `buildMessages*` sends that data in a user-role context message. The new wire
+  tests failed 4/4 before the fix and now cover hostile titles, delimiter
+  injection, instruction-like content, the named 3000-character limit, failed
+  fetches, citations, and sync/async parity. Trusted-only system builders no
+  longer retrieve source data they would discard. Verification: 405 AI/search
+  tests passed (3 existing model-eval skips), context benchmark passed, app/test
+  typechecks and lint clean. Callers needing retrieved text must use the context
+  or complete-message builders; this API migration is recorded in the PR.
+
+- **Findings 21–23 / #1402 — PR #1435 (2026-12-22).** Graph-toolbar and
+  remaining mind-map copy now use message catalogs with default-English
+  compatibility and catalog-sentinel coverage. Home/right-panel/relative-time
+  locale policy landed independently in PR #1430 (`008823d`), which is merged
+  into this branch rather than duplicated. Existing stable send-callback and
+  memoized-node implementations are retained: a new immediate-retry test proves
+  current history before the first render commits, and the node profile records
+  one initial render, zero for unrelated selection churn, and one more when the
+  row becomes selected. Verification: 148 focused graph/mind-map/chat tests,
+  app/test/E2E typechecks, lint, and the pre-commit quality gate green. Targeted
+  local E2E across all configured browser/device projects passed 40 tests with
+  2 existing skips in 1.6m, covering accessible names, keyboard navigation,
+  selection, focus restoration, and frame timing; final CI evidence is recorded
+  in the PR. Codacy's dynamic message-lookup finding was removed with an
+  explicit layout translation helper.
+
+- **Findings 26 and 27 / #1403 — PR #1436 (2026-12-22).** The public/dynamic
+  audit confirms hydration wrappers are confined to `src/test/hydration-helpers.ts`;
+  `STUDIO_AI_TOOLS` and `executeStudioTool` have no production or dynamic
+  importers and are not exported from `src/lib/ai/index.ts`. They remain
+  available pending the tool-calling roadmap decision, with their 12 supported
+  behavior tests retained. Existing whole-object seed cloning and mutation
+  isolation, `RECENT_ENTITIES_LIMIT`, PBKDF2-derived reader copy, and shared
+  CLI/Python skill-boundary fixtures were verified rather than reimplemented.
+  `check-doc-consistency.mjs` now also compares CLI name/version and MCP version
+  with their package manifests. Intentional `0.0.0` CLI and MCP mutations each
+  exited 1 with the expected drift message; restored sources passed again.
+  Verification: 85 focused root/CLI/MCP tests, app/test/E2E typechecks, lint,
+  docs consistency, and the pre-commit quality gate green.
+
 ## Quality gates
 
 - Every wave: `pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run build` green, zero warnings.

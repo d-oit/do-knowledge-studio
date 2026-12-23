@@ -9,6 +9,7 @@ import {
   summarizeHealth,
   type HealthIssue,
 } from '@/lib/studio/library-health'
+import { translate as libraryT } from '@/lib/i18n/messages/library'
 import { ConfirmDialog } from '../ui/shared-primitives'
 
 /** Findings shown before the list is expanded. */
@@ -19,10 +20,6 @@ const nameOf = (names: ReadonlyMap<string, string>, id: string | undefined): str
   if (id === undefined) return ''
   return names.get(id) ?? ''
 }
-
-/** Confirmation copy naming both records involved in a merge. */
-const mergeBody = (survivor: string, loser: string): string =>
-  `“${loser}” is folded into “${survivor}”. Its claims, links, and tags move across. Undo restores both.`
 
 /** One finding row with its available fix. */
 const HealthRow = ({
@@ -60,7 +57,7 @@ const HealthRow = ({
           className="flex min-h-touch items-center gap-1 rounded-md border border-border px-3 text-caption font-semibold text-ink-soft transition-colors hover:border-saffron/50 hover:text-ink focus-ring"
         >
           <Merge className="h-3.5 w-3.5" />
-          Merge into the first
+          {libraryT('library.health.mergeFirst')}
         </button>
       )}
     </div>
@@ -106,12 +103,14 @@ export const LibraryHealthPanel = () => {
       <div className="mb-3 flex items-center justify-between gap-3">
         <h2 className="flex items-center gap-2 font-serif text-lg font-semibold text-ink">
           <ShieldAlert className="h-4 w-4 text-saffron" />
-          Library health
+          {libraryT('library.health.title')}
           <span
             aria-live="polite"
             className="rounded-full bg-saffron-soft px-2 py-0.5 font-mono text-caption text-saffron-deep"
           >
-            {summary.errors > 0 ? `${summary.errors} to fix` : `${summary.warnings} to review`}
+            {summary.errors > 0
+              ? libraryT('library.health.toFix', String(summary.errors))
+              : libraryT('library.health.toReview', String(summary.warnings))}
           </span>
         </h2>
         {issues.length > PREVIEW_LIMIT && (
@@ -119,7 +118,9 @@ export const LibraryHealthPanel = () => {
             onClick={() => { setExpanded(!expanded) }}
             className="flex min-h-touch items-center gap-1 text-label-lg font-medium text-saffron-deep transition-colors hover:text-saffron focus-ring"
           >
-            {expanded ? 'Show fewer' : `Show all ${issues.length}`}
+            {expanded
+              ? libraryT('library.footer.showFewer')
+              : libraryT('library.footer.showAll', String(issues.length))}
             {expanded ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
           </button>
         )}
@@ -137,7 +138,7 @@ export const LibraryHealthPanel = () => {
       </ul>
       {remaining > 0 && (
         <p className="mt-2 text-caption text-ink-faint">
-          {remaining} more {remaining === 1 ? 'finding' : 'findings'}.
+          {libraryT('library.health.moreFindings', String(remaining))}
         </p>
       )}
 
@@ -148,9 +149,9 @@ export const LibraryHealthPanel = () => {
           setPendingMerge(null)
         }}
         onCancel={() => { setPendingMerge(null) }}
-        title="Merge these entities?"
-        body={mergeBody(survivorName, loserName)}
-        confirmLabel="Merge"
+        title={libraryT('library.health.mergeTitle')}
+        body={libraryT('library.health.mergeBody', loserName, survivorName)}
+        confirmLabel={libraryT('library.health.mergeConfirm')}
       />
     </section>
   )

@@ -172,6 +172,45 @@ const messages = {
   'syncFile.error.commitFailed': 'The merged bundle could not be saved.',
   /** Error when the room id is empty on export. */
   'syncFile.error.roomRequired': 'Enter a room ID before exporting.',
+  /** Label of the active room id row. */
+  'sync.room.label': 'Room',
+  /** Accessible label of the QR display toggle. */
+  'sync.room.showQr': 'Show QR code',
+  /** Accessible label of the copy-room-id button. */
+  'sync.room.copyId': 'Copy room ID',
+  /** Button that re-merges local data into the room. */
+  'sync.room.resync': 'Re-sync',
+  /** Button that leaves the room. */
+  'sync.room.leave': 'Leave',
+  /** Label of the room id input in the disconnected panel. */
+  'sync.room.idLabel': 'Room ID',
+  /** Placeholder of the room id input. */
+  'sync.room.idPlaceholder': 'Enter room ID or leave empty to create',
+  /** Button that joins the room. */
+  'sync.room.join': 'Join',
+  /** Label of the optional room password input. */
+  'sync.room.passwordLabel': 'Room password',
+  /** Placeholder of the optional room password input. */
+  'sync.room.passwordPlaceholder': 'Optional — encrypt this room',
+  /** Help text under the room password input. */
+  'sync.room.passwordHelp':
+    'Both devices must enter the same password to read each other’s changes. It is never stored, and a mismatch cannot be signalled — the room simply will not decrypt.',
+  /** Conflict banner count; count interpolated. */
+  'sync.conflict.detected': (count: string) => `${count} conflict${count === '1' ? '' : 's'} detected`,
+  /** Bulk resolve action: keep every local value. */
+  'sync.conflict.keepAllLocal': 'Keep all local',
+  /** Bulk resolve action: keep every remote value. */
+  'sync.conflict.keepAllRemote': 'Keep all remote',
+  /** Label of the local side of a conflict. */
+  'sync.conflict.localSide': 'Local',
+  /** Label of the remote side of a conflict. */
+  'sync.conflict.remoteSide': 'Remote',
+  /** Button that closes the conflict banner. */
+  'sync.conflict.dismiss': 'Dismiss',
+  /** Button that applies the chosen resolutions. */
+  'sync.conflict.apply': 'Apply resolutions',
+  /** Placeholder for an empty conflict value. */
+  'sync.conflict.emptyValue': '(empty)',
 } as const
 
 /** Typed `translate` helper bound to the sync view message scope. */

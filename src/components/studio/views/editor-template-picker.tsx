@@ -8,6 +8,7 @@ import {
   type EntityTemplatePreset,
 } from '@/lib/studio/entity-templates'
 import { useStudioStore } from '@/lib/studio/store'
+import { translate as editorT } from '@/lib/i18n/messages/editor'
 import type { AnyEntityType } from '@/lib/studio/types'
 
 /** Id of the template list, referenced by the trigger's aria-controls. */
@@ -53,7 +54,7 @@ export const EditorTemplatePicker = ({
         className="flex min-h-touch items-center gap-1.5 rounded-md border border-dashed border-border px-3 text-label-lg font-medium text-ink-mute transition-colors hover:border-saffron/50 hover:text-ink focus-ring"
       >
         <LayoutTemplate className="h-3.5 w-3.5" />
-        Start from a template
+        {editorT('editor.template.toggle')}
         <ChevronDown className={`h-3 w-3 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
 

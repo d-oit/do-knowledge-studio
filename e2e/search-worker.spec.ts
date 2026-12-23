@@ -117,6 +117,7 @@ test.describe('search worker', () => {
         return await new Promise<string>((resolve) => {
           const timer = setTimeout(() => resolve('NO_REPLY'), probe.timeoutMs);
           worker.onmessage = (event: MessageEvent) => {
+            if (event.data.type !== 'SUCCESS' && event.data.type !== 'ERROR') return;
             clearTimeout(timer);
             resolve(`REPLY:${JSON.stringify(event.data)}`);
           };
@@ -124,7 +125,8 @@ test.describe('search worker', () => {
             clearTimeout(timer);
             resolve(`ERROR:${event.message}`);
           };
-          worker.postMessage({ id: 'probe', type: 'SEARCH', entities: [], claims: [], query: 'x' });
+          worker.postMessage({ id: 'corpus-probe', type: 'SET_CORPUS', corpusRevision: 1, entities: [], claims: [] });
+          worker.postMessage({ id: 'probe', type: 'SEARCH', corpusRevision: 1, query: 'x' });
         });
       } finally {
         worker.terminate();
@@ -132,5 +134,6 @@ test.describe('search worker', () => {
     }, { url: workerUrls[0], timeoutMs: WORKER_PROBE_TIMEOUT_MS });
 
     expect(reply, 'the search worker must reply to a SEARCH message').toMatch(/^REPLY:/);
+    expect(JSON.parse(reply.slice('REPLY:'.length))).toMatchObject({ type: 'SUCCESS', corpusRevision: 1 });
   });
 });

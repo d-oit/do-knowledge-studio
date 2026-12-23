@@ -80,6 +80,10 @@ const messages = {
   'triz.matrix.filterPlaceholder': 'Filter parameters…',
   /** Matrix filter input accessible label. */
   'triz.matrix.filterAria': 'Filter TRIZ contradiction matrix parameters',
+  /** Parameter picker search input placeholder. */
+  'triz.helpers.searchPlaceholder': 'Search parameters…',
+  /** Parameter picker search input accessible label. */
+  'triz.helpers.searchAria': 'Search TRIZ parameters',
 } as const
 
 /** Typed `translate` helper bound to the TRIZ message scope. */

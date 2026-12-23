@@ -6,12 +6,14 @@ import type { Entity } from './types'
 vi.mock('@/lib/search/search-worker-client', () => ({
   searchAsync: vi.fn(),
   searchSemantic: vi.fn(),
+  resetSearchWorker: vi.fn(),
 }))
 
-import { searchAsync, searchSemantic } from '@/lib/search/search-worker-client'
+import { searchAsync, searchSemantic, resetSearchWorker } from '@/lib/search/search-worker-client'
 
 const mockedSearchAsync = vi.mocked(searchAsync)
 const mockedSearchSemantic = vi.mocked(searchSemantic)
+const mockedResetSearchWorker = vi.mocked(resetSearchWorker)
 
 describe('sendMessage synchronous fallback', () => {
   beforeEach(() => {
@@ -19,6 +21,13 @@ describe('sendMessage synchronous fallback', () => {
     useStudioStore.getState().clearChat()
     mockedSearchAsync.mockReset()
     mockedSearchSemantic.mockReset()
+    mockedResetSearchWorker.mockReset()
+  })
+
+  it('clears the worker corpus when the workspace is reset', () => {
+    useStudioStore.getState().resetStore()
+
+    expect(mockedResetSearchWorker).toHaveBeenCalledTimes(1)
   })
 
   it('uses fused retrieval only when semantic search is enabled', async () => {
@@ -67,6 +76,25 @@ describe('sendMessage synchronous fallback', () => {
     expect(chat).toHaveLength(2)
     expect(chat[0].role).toBe('user')
     expect(chat[1].role).toBe('assistant')
+  })
+
+  it('uses the latest corpus when a stale worker query falls back', async () => {
+    const makeEntity = (id: string, name: string): Entity => ({
+      id, name, type: 'note', description: '', content: name, tags: [],
+      createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z', links: [],
+    })
+    let rejectSearch!: (error: Error) => void
+    mockedSearchAsync.mockImplementation(() => new Promise((_resolve, reject) => {
+      rejectSearch = reject
+    }))
+    useStudioStore.setState({ entities: [makeEntity('old', 'Old')], claims: [], semanticSearchEnabled: false })
+
+    const send = useStudioStore.getState().sendMessage('fresh')
+    useStudioStore.setState({ entities: [makeEntity('fresh', 'Fresh')] })
+    rejectSearch(new Error('Search corpus changed'))
+    await send
+
+    expect(useStudioStore.getState().chat[1].citations?.[0]?.entityName).toBe('Fresh')
   })
 
   it('does not append a reply when the send is aborted via AbortError', async () => {

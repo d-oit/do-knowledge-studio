@@ -1,6 +1,22 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { ReactNode } from 'react'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
+
+const exportCopySentinels = vi.hoisted(() => ({ active: false }))
+vi.mock('@/lib/i18n/messages/export', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/i18n/messages/export')>()
+  const overrides: Record<string, string> = {
+    'export.cache.clearButtonTitle': 'CATALOG CLEAR TITLE',
+    'export.cache.clearButton': 'CATALOG CLEAR BUTTON',
+    'export.cache.clearConfirmTitle': 'CATALOG CONFIRM TITLE',
+    'export.cache.clearConfirmBody': 'CATALOG CONFIRM BODY',
+  }
+  return {
+    ...actual,
+    translate: (key: string, ...args: string[]) =>
+      (exportCopySentinels.active ? Object.entries(overrides).find(([k]) => k === key)?.[1] : undefined) ?? actual.translate(key as never, ...args),
+  }
+})
 
 vi.mock('framer-motion', () => ({
   motion: {
@@ -166,5 +182,20 @@ describe('ExportView', () => {
     render(<ExportView />)
     const matches = screen.getAllByText(/saved to this browser/)
     expect(matches.length).toBeGreaterThanOrEqual(1)
+  })
+
+  it('reads offline-cache clear copy from the export catalog (plan 264 #21)', () => {
+    exportCopySentinels.active = true
+    try {
+      render(<ExportView />)
+      const clearButton = screen.getByRole('button', { name: 'CATALOG CLEAR BUTTON' })
+      expect(clearButton).toHaveAttribute('title', 'CATALOG CLEAR TITLE')
+      fireEvent.click(clearButton)
+      expect(screen.getByText('CATALOG CONFIRM TITLE')).toBeDefined()
+      expect(screen.getByText('CATALOG CONFIRM BODY')).toBeDefined()
+      expect(screen.getAllByRole('button', { name: 'CATALOG CLEAR BUTTON' }).length).toBeGreaterThanOrEqual(1)
+    } finally {
+      exportCopySentinels.active = false
+    }
   })
 })

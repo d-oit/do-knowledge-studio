@@ -49,8 +49,12 @@ export const Topbar = () => {
   // Inline input doubles as a quick filter for the Library + right-panel SearchPanel,
   // and as a launcher for the command palette (via ⌘K or the kbd chip).
   const isLibraryView = currentView === 'library'
-  const placeholder = isLibraryView ? 'Filter library…' : 'Search…'
-  const inputAriaLabel = isLibraryView ? 'Filter library' : 'Search'
+  const placeholder = isLibraryView
+    ? navT('nav.topbar.filterPlaceholder')
+    : navT('nav.topbar.searchPlaceholder')
+  const inputAriaLabel = isLibraryView
+    ? navT('nav.topbar.filterLabel')
+    : navT('nav.topbar.searchLabel')
 
   const handleSearchKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Escape' && searchQuery) {
@@ -76,14 +80,14 @@ export const Topbar = () => {
       <button
         onClick={() => setMobileDrawerOpen(true)}
         className="flex size-touch flex-shrink-0 items-center justify-center rounded-md p-2 text-ink-soft hover:bg-muted focus-ring lg:hidden"
-        aria-label="Open menu"
+        aria-label={navT('nav.topbar.openMenu')}
       >
         <Menu className="h-5 w-5" />
       </button>
       <button
         onClick={openMobileSearch}
         className="flex size-touch flex-shrink-0 items-center justify-center rounded-md p-2 text-ink-soft hover:bg-muted focus-ring lg:hidden"
-        aria-label="Search knowledge base"
+        aria-label={navT('nav.topbar.mobileSearch')}
       >
         <Search className="h-5 w-5" />
       </button>
@@ -117,8 +121,8 @@ export const Topbar = () => {
           <button
             type="button"
             onClick={() => setSearchQuery('')}
-            aria-label="Clear quick filter"
-            title="Clear quick filter"
+            aria-label={navT('nav.topbar.clearFilter')}
+            title={navT('nav.topbar.clearFilter')}
             className="absolute right-[3.25rem] top-1/2 flex min-h-touch min-w-touch items-center justify-center -translate-y-1/2 rounded text-ink-faint transition-colors hover:bg-muted hover:text-ink focus-ring"
           >
             <X className="h-3.5 w-3.5" />
@@ -132,7 +136,7 @@ export const Topbar = () => {
           onClick={() => setCommandOpen(true)}
           className="absolute right-1.5 top-1/2 flex min-h-touch min-w-touch items-center justify-center -translate-y-1/2 rounded border border-border bg-muted px-1.5 font-mono text-caption md:text-badge text-ink-faint transition-colors hover:bg-muted/70 hover:text-ink-soft focus-ring overflow-hidden"
         >
-          <span className="sr-only">Open command palette&nbsp;</span>
+          <span className="sr-only">{navT('nav.topbar.openPalette')}&nbsp;</span>
           {formatShortcut('⌘K', isMacPlatform)}
         </button>
       </div>
@@ -140,12 +144,12 @@ export const Topbar = () => {
       {/* New entity button — icon-only on mobile, "New" on md–lg, "New entity" on wide (≥ 1100px) */}
       <button
         onClick={() => { startNew() }}
-        aria-label="New entity"
+        aria-label={navT('nav.topbar.newEntity')}
         className="flex flex-shrink-0 min-h-touch items-center gap-1.5 rounded-md bg-primary px-2.5 text-label-lg font-semibold text-primary-foreground shadow-sm transition-all hover:opacity-90 press-scale focus-ring sm:px-3"
       >
         <Plus className="h-3.5 w-3.5" />
-        <span className="hidden sm:inline wide:hidden">New</span>
-        <span className="hidden wide:inline">New entity</span>
+        <span className="hidden sm:inline wide:hidden">{navT('nav.topbar.newShort')}</span>
+        <span className="hidden wide:inline">{navT('nav.topbar.newEntity')}</span>
       </button>
     </header>
   )
