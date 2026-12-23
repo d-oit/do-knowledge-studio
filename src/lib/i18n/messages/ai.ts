@@ -32,6 +32,134 @@ const messages = {
   'ai.chat.fetch.urlsFailed': (count: string) => `Failed to fetch ${count} URL(s)`,
   'ai.harness.models.found': (count: string) => `Found ${count} Ollama models`,
   'ai.harness.models.fetchFailed': (detail: string) => `Failed to fetch Ollama models: ${detail}`,
+  /** Welcome panel heading. */
+  'ai.chat.welcome.title': 'Ask your library',
+  /** Welcome panel description. */
+  'ai.chat.welcome.description':
+    'Ask questions about your library, find connections, or start a synthesis. Your content stays in this browser.',
+  /** Heading above the capability list. */
+  'ai.chat.capabilities.label': 'What you can ask',
+  'ai.chat.capabilities.search': 'Search notes, people, projects, and claims in this browser',
+  'ai.chat.capabilities.synthesize': 'Synthesize connections across your local knowledge base',
+  'ai.chat.capabilities.sources': 'Show the local items used to support each answer',
+  /** Heading above the welcome prompt suggestions. */
+  'ai.chat.suggestions.label': 'Try a prompt',
+  /** Prefix before the suggestion chips above the input bar. */
+  'ai.chat.suggestions.suffixLabel': 'Try:',
+  'ai.chat.suggestions.summarize.label': 'Summarize recent projects',
+  'ai.chat.suggestions.summarize.query': 'Give me a summary of the projects in my library.',
+  'ai.chat.suggestions.people.label': 'Key people',
+  'ai.chat.suggestions.people.query': 'Who are the key people in my knowledge base?',
+  'ai.chat.suggestions.triz.label': 'What is TRIZ useful for?',
+  'ai.chat.suggestions.triz.query': 'What is the TRIZ contradiction matrix useful for?',
+  /** Accessible label of the typing indicator. */
+  'ai.chat.typing.aria': 'Assistant is typing',
+  /** Status chip shown when the local search engine is active. */
+  'ai.chat.status.localSearch': 'Local search active',
+  /** Keyboard hint below the chat input. */
+  'ai.chat.input.shortcutHint': 'Enter to send · Shift+Enter for newline',
+  /** Placeholder of the chat input. */
+  'ai.chat.input.placeholder': 'Ask about your library, or request a synthesis…',
+  /** Accessible label of the chat input. */
+  'ai.chat.input.ariaLabel': 'Chat message',
+  /** Accessible label and tooltip of the send button. */
+  'ai.chat.send.label': 'Send message',
+  /** Accessible label and tooltip of the clear-history button. */
+  'ai.chat.clear.label': 'Clear chat history',
+  /** Visible label of the clear-history button. */
+  'ai.chat.clear.button': 'Clear',
+  /** Screen-reader prefixes for message roles. */
+  'ai.chat.roles.user': 'You: ',
+  'ai.chat.roles.assistant': 'Assistant: ',
+  /** Citation toggle label; count is interpolated. */
+  'ai.chat.citations.used': (count: string) =>
+    `Used ${count} local ${count === '1' ? 'item' : 'items'}`,
+  /** First-use card heading when the provider needs an API key. */
+  'ai.harness.providerSetup.title': 'Connect an AI provider',
+  /** First-use card explanation of where prompts and library data go. */
+  'ai.harness.providerSetup.description':
+    'Add an API key to ask a hosted model, or switch to Ollama for a local model. Your prompt is sent to the selected provider; your library stays in this browser until you choose to include local context in a request.',
+  /** First-use card note about local augmentation. */
+  'ai.harness.providerSetup.contextNote':
+    'With local augmentation on, selected notes and claims are included in requests. Turn it off to send only your prompt.',
+  /** Badge: local knowledge stays available. */
+  'ai.harness.providerSetup.localKnowledge': 'Local knowledge stays available',
+  /** Badge: settings save automatically. */
+  'ai.harness.providerSetup.autoSave': 'Settings save automatically',
+  /** Action that opens provider settings. */
+  'ai.harness.providerSetup.openSettings': 'Open provider settings',
+  /** Heading prefix for the AI Harness prompt suggestions. */
+  'ai.harness.suggestions.label': 'Try asking',
+  /** Placeholder of the AI Harness input. */
+  'ai.harness.input.placeholder': 'Ask the AI agent…',
+  /** Accessible label of the AI Harness input. */
+  'ai.harness.input.ariaLabel': 'AI agent message',
+  /** Accessible label and tooltip of the stop button. */
+  'ai.harness.stop': 'Stop generating',
+  /** Accessible label and tooltip of the send button. */
+  'ai.harness.send': 'Send',
+  /** Cooldown notice after rate limiting; seconds interpolated. */
+  'ai.harness.cooldown': (seconds: string) => `Wait ${seconds}s before sending again`,
+  /** Heading of the provider settings panel. */
+  'ai.settings.panel.title': 'Provider',
+  /** Field label: local database connection state. */
+  'ai.settings.field.connectDatabase': 'Connect Local Database',
+  /** Field value: local database connected; entity count interpolated. */
+  'ai.settings.field.connected': (count: string) => `Connected · ${count} entities`,
+  /** Field label: provider selector. */
+  'ai.settings.field.provider': 'Provider',
+  /** Field label: engine/model selector. */
+  'ai.settings.field.engine': 'Engine',
+  /** Provider option suffix when unavailable in this browser; label interpolated. */
+  'ai.settings.field.unavailable': (label: string) => `${label} (not available in this browser)`,
+  /** Placeholder of the custom engine/model input. */
+  'ai.settings.engine.customPlaceholder': 'Or type a custom engine or model slug',
+  /** Accessible label of the custom engine/model input. */
+  'ai.settings.engine.customAria': 'Custom engine or model slug',
+  /** Accessible label of the refresh Ollama models button. */
+  'ai.settings.engine.refreshOllama': 'Refresh Ollama models',
+  /** Option label for the Chrome built-in model. */
+  'ai.settings.engine.option.geminiNano': 'Gemini Nano (on-device)',
+  /** Engine option group: router models. */
+  'ai.settings.engine.group.routers': 'Routers',
+  /** Engine option group: concrete models. */
+  'ai.settings.engine.group.models': 'Concrete Models',
+  /** Field label: API key. */
+  'ai.settings.apiKey.label': 'API Key',
+  /** Accessible label while the API key is hidden. */
+  'ai.settings.apiKey.show': 'Show API key',
+  /** Accessible label while the API key is visible. */
+  'ai.settings.apiKey.hide': 'Hide API key',
+  /** Visible button label to reveal the API key. */
+  'ai.settings.apiKey.buttonShow': 'Show',
+  /** Visible button label to hide the API key. */
+  'ai.settings.apiKey.buttonHide': 'Hide',
+  /** Privacy note under the API key input. */
+  'ai.settings.apiKey.privacy': 'Stored in this browser only — sent directly to OpenRouter.',
+  /** Field label and input label: Ollama base URL. */
+  'ai.settings.ollama.baseUrlLabel': 'Ollama Base URL',
+  /** Toggle label: CPU only. */
+  'ai.settings.ollama.cpuOnly': 'CPU only',
+  /** Toggle description: CPU only. */
+  'ai.settings.ollama.cpuOnlyDescription': 'Disable GPU acceleration',
+  /** Toggle label: CPU only in the main settings panel. */
+  'ai.settings.ollama.cpuOnlyLabel': 'CPU only',
+  /** Toggle label: augment with local knowledge. */
+  'ai.settings.augment.label': 'Augment with local knowledge',
+  /** Toggle description: augment with local knowledge. */
+  'ai.settings.augment.description': 'BM25 retrieval over your entities',
+  /** Toggle label: allow web research. */
+  'ai.settings.webResearch.label': 'Allow web research',
+  /** Toggle description: allow web research. */
+  'ai.settings.webResearch.description': 'Fetch URLs via Jina Reader',
+  /** Status row label. */
+  'ai.settings.status.title': 'Status',
+  /** Status row value while loading. */
+  'ai.settings.status.thinking': 'Thinking…',
+  /** Status row value when ready. */
+  'ai.settings.status.ready': 'Ready',
+  /** Status row label: active engine. */
+  'ai.settings.status.activeEngine': 'Active engine',
 } as const
 
 export const translate = makeT(messages)

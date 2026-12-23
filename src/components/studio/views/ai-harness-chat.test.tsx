@@ -3,6 +3,28 @@ import { StrictMode, act } from 'react'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 
+const aiChatSentinels = vi.hoisted(() => ({ active: false }))
+vi.mock('@/lib/i18n/messages/ai', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/i18n/messages/ai')>()
+  const overrides: Record<string, string | ((...args: string[]) => string)> = {
+    'ai.harness.suggestions.label': 'CATALOG TRY ASKING',
+    'ai.harness.input.placeholder': 'CATALOG INPUT PLACEHOLDER',
+    'ai.harness.input.ariaLabel': 'CATALOG INPUT ARIA',
+    'ai.harness.stop': 'CATALOG STOP',
+    'ai.harness.send': 'CATALOG SEND',
+    'ai.harness.cooldown': (s: string) => `CATALOG WAIT ${s}S`,
+  }
+  return {
+    ...actual,
+    translate: (key: string, ...args: string[]) => {
+      const override = aiChatSentinels.active ? Object.entries(overrides).find(([k]) => k === key)?.[1] : undefined
+      if (typeof override === 'function') return override(...args)
+      if (override !== undefined) return override
+      return actual.translate(key as never, ...args)
+    },
+  }
+})
+
 const { mockSendChatStream, mockBuildMessagesAsync } = vi.hoisted(() => ({
   mockSendChatStream: vi.fn<(request: ChatRequest, onChunk: (chunk: string) => void) => Promise<ChatResult>>(),
   mockBuildMessagesAsync: vi.fn(),
@@ -484,5 +506,33 @@ describe('AiHarnessChatPanel completion announcements', () => {
     })
     expect(screen.queryByText(/\[Error\]/)).toBeNull()
     expect(screen.getByRole('status').textContent).toBe('')
+  })
+
+  it('reads composer copy from the AI catalog (plan 264 #21)', () => {
+    aiChatSentinels.active = true
+    try {
+      const { rerender } = render(
+        <AiHarnessChatPanel
+          {...defaultProps}
+          cooldownMs={2500}
+          suggestions={[{ label: 'Suggest', prompt: 'Suggest prompt' }]}
+        />,
+      )
+      expect(screen.getByPlaceholderText('CATALOG INPUT PLACEHOLDER')).toBeDefined()
+      expect(screen.getByLabelText('CATALOG INPUT ARIA')).toBeDefined()
+      expect(screen.getByRole('button', { name: 'CATALOG SEND' })).toHaveAttribute(
+        'title',
+        'CATALOG SEND',
+      )
+      expect(screen.getByText('CATALOG TRY ASKING')).toBeDefined()
+      expect(screen.getByText('CATALOG WAIT 3S')).toBeDefined()
+      rerender(<AiHarnessChatPanel {...defaultProps} isLoading />)
+      expect(screen.getByRole('button', { name: 'CATALOG STOP' })).toHaveAttribute(
+        'title',
+        'CATALOG STOP',
+      )
+    } finally {
+      aiChatSentinels.active = false
+    }
   })
 })

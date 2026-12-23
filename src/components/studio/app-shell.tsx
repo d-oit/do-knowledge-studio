@@ -335,7 +335,7 @@ export const AppShell = () => {
             href="#main-content"
             className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[1000] focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:text-primary-foreground focus:ring-2 focus:ring-saffron focus:ring-offset-2 focus:ring-offset-background"
           >
-            Skip to main content
+            {navT('nav.shell.skipToContent')}
           </a>
           {/* Window-level listeners exist only while the workspace is open;
               locking unmounts them together with every corpus-bearing view. */}

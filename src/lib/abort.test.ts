@@ -72,5 +72,42 @@ describe('abort helpers', () => {
       ).resolves.toBe('done')
       controller.abort()
     })
+
+    it('ignores late settlement after abort and removes the abort listener', async () => {
+      const controller = new AbortController()
+      const { promise, resolve } = Promise.withResolvers<string>()
+      const removeSpy = vi.spyOn(controller.signal, 'removeEventListener')
+      const raced = raceWithAbort(promise, controller.signal, 'Load aborted')
+      const rejection = expect(raced).rejects.toMatchObject({
+        name: 'AbortError',
+        message: 'Load aborted',
+      })
+
+      controller.abort()
+      await rejection
+      resolve('late value')
+      await Promise.resolve()
+
+      await expect(raced).rejects.toMatchObject({ name: 'AbortError' })
+      expect(removeSpy).toHaveBeenCalledWith('abort', expect.any(Function))
+    })
+
+    it('preserves normal errors and removes the abort listener', async () => {
+      const controller = new AbortController()
+      const failure = new Error('model failed')
+      const removeSpy = vi.spyOn(controller.signal, 'removeEventListener')
+
+      await expect(raceWithAbort(Promise.reject(failure), controller.signal)).rejects.toBe(failure)
+      expect(removeSpy).toHaveBeenCalledWith('abort', expect.any(Function))
+      controller.abort()
+    })
+
+    it('removes the abort listener after normal resolution', async () => {
+      const controller = new AbortController()
+      const removeSpy = vi.spyOn(controller.signal, 'removeEventListener')
+
+      await expect(raceWithAbort(Promise.resolve('done'), controller.signal)).resolves.toBe('done')
+      expect(removeSpy).toHaveBeenCalledWith('abort', expect.any(Function))
+    })
   })
 })

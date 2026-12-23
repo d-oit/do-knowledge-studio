@@ -28,6 +28,13 @@ export { chromeAdapter, isChromeAIAvailable, getChromeAIAvailability } from './c
 export type { ChromeAIAvailability, ChromeAISession } from './chrome-adapter'
 export { validateOllamaUrl } from './url-guard'
 export type { LocalModelOption } from './local-adapter'
-export { buildSystemPrompt, buildMessages, buildSystemPromptAsync, buildMessagesAsync } from './context'
+export {
+  buildSystemPrompt,
+  buildContextPrompt,
+  buildMessages,
+  buildSystemPromptAsync,
+  buildContextPromptAsync,
+  buildMessagesAsync,
+} from './context'
 export { useRateLimiter } from './use-rate-limiter'
 export type { RateLimitDecision } from './use-rate-limiter'

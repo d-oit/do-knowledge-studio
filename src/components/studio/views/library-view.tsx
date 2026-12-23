@@ -277,16 +277,16 @@ export const LibraryView = () => {
             type="search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Filter by name, description, or tag…"
-            aria-label="Search library"
+            placeholder={libraryT('library.searchPlaceholder')}
+            aria-label={libraryT('library.searchAriaLabel')}
             className="w-full min-h-touch rounded-md border border-border bg-background py-2 pl-9 pr-14 text-body-sm text-ink placeholder:text-ink-faint focus:border-saffron focus:outline-none focus:ring-1 focus:ring-saffron/30"
           />
           {searchQuery && (
             <button
               onClick={() => setSearchQuery('')}
               className="absolute right-3 top-1/2 min-h-touch min-w-touch -translate-y-1/2 flex items-center justify-center text-ink-faint hover:text-ink focus-ring rounded"
-              aria-label="Clear search"
-              title="Clear search"
+              aria-label={libraryT('library.clearSearch')}
+              title={libraryT('library.clearSearch')}
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -301,15 +301,15 @@ export const LibraryView = () => {
 
         <TypeFilterButtons value={typeFilter} onChange={setTypeFilter} customTypes={customEntityTypes} />
 
-        <ToggleButtonGroup label="View mode">
+        <ToggleButtonGroup label={libraryT('library.viewMode.label')}>
           <button
             onClick={() => { setViewMode('grid') }}
             className={cn(
               'rounded min-h-touch min-w-touch flex items-center justify-center p-1.5 transition-colors focus-ring',
               viewMode === 'grid' ? 'bg-muted text-ink' : 'text-ink-faint hover:text-ink',
             )}
-            aria-label="Grid view"
-            title="Grid view"
+            aria-label={libraryT('library.viewMode.grid')}
+            title={libraryT('library.viewMode.grid')}
             aria-pressed={viewMode === 'grid'}
           >
             <LayoutGrid className="h-4 w-4" />
@@ -320,8 +320,8 @@ export const LibraryView = () => {
               'rounded min-h-touch min-w-touch flex items-center justify-center p-1.5 transition-colors focus-ring',
               viewMode === 'list' ? 'bg-muted text-ink' : 'text-ink-faint hover:text-ink',
             )}
-            aria-label="List view"
-            title="List view"
+            aria-label={libraryT('library.viewMode.list')}
+            title={libraryT('library.viewMode.list')}
             aria-pressed={viewMode === 'list'}
           >
             <ListIcon className="h-4 w-4" />
@@ -345,7 +345,7 @@ export const LibraryView = () => {
           className="flex min-h-touch items-center gap-1 rounded-md bg-primary px-3 text-label-lg font-semibold text-primary-foreground shadow-sm transition-all hover:opacity-90 press-scale focus-ring"
         >
           <Plus className="h-3.5 w-3.5" />
-          New
+          {libraryT('library.action.new')}
         </button>
       </div>
 

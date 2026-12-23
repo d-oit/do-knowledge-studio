@@ -90,6 +90,32 @@ const messages = {
   'nav.group.lab': 'Lab',
   /** Sidebar / mobile drawer section heading: data group. */
   'nav.group.data': 'Data',
+  /** Accessible label of the mobile menu button. */
+  'nav.topbar.openMenu': 'Open menu',
+  /** Accessible label of the mobile search button. */
+  'nav.topbar.mobileSearch': 'Search knowledge base',
+  /** Accessible label and tooltip of the clear quick-filter button. */
+  'nav.topbar.clearFilter': 'Clear quick filter',
+  /** Accessible label and wide label of the new-entity button. */
+  'nav.topbar.newEntity': 'New entity',
+  /** Short new-entity button label on medium widths. */
+  'nav.topbar.newShort': 'New',
+  /** Placeholder of the topbar search input outside the Library. */
+  'nav.topbar.searchPlaceholder': 'Search…',
+  /** Placeholder of the topbar quick-filter input in the Library. */
+  'nav.topbar.filterPlaceholder': 'Filter library…',
+  /** Accessible label of the topbar search input outside the Library. */
+  'nav.topbar.searchLabel': 'Search',
+  /** Accessible label of the topbar quick-filter input in the Library. */
+  'nav.topbar.filterLabel': 'Filter library',
+  /** Screen-reader label of the command palette shortcut chip. */
+  'nav.topbar.openPalette': 'Open command palette',
+  /** Experimental badge shown beside a nav item. */
+  'nav.sidebar.experimental': 'Lab',
+  /** Accessible name of the main navigation landmark. */
+  'nav.sidebar.mainNavigation': 'Main navigation',
+  /** Skip link at the top of the app shell. */
+  'nav.shell.skipToContent': 'Skip to main content',
 } as const
 
 /** Typed `translate` helper bound to the navigation message scope. */

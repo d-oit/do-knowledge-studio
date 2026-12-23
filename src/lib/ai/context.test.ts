@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildSystemPrompt, buildSystemPromptAsync } from './context'
+import { buildContextPrompt, buildSystemPrompt, buildSystemPromptAsync } from './context'
 import type { Entity, Claim } from '@/lib/studio/types'
 
 const makeEntity = (overrides: Partial<Entity> = {}): Entity => ({
@@ -36,7 +36,7 @@ describe('buildSystemPrompt', () => {
       makeEntity({ name: 'TypeScript', type: 'technology', description: 'A typed JavaScript' }),
       makeEntity({ id: '2', name: 'React', type: 'technology', description: 'A UI library' }),
     ]
-    const prompt = buildSystemPrompt('TypeScript', entities, NO_CLAIMS, true)
+    const prompt = buildContextPrompt('TypeScript', entities, NO_CLAIMS, true)
     expect(prompt).toContain('Relevant entities from your library')
   })
 
@@ -44,7 +44,7 @@ describe('buildSystemPrompt', () => {
     const entities = [
       makeEntity({ id: 'entity-ts', name: 'TypeScript Language', description: 'Strongly typed programming language', tags: ['javascript', 'compiler'] }),
     ]
-    const prompt = buildSystemPrompt('TypeScript', entities, NO_CLAIMS, true)
+    const prompt = buildContextPrompt('TypeScript', entities, NO_CLAIMS, true)
     expect(prompt).toContain('[javascript, compiler]')
   })
 
@@ -57,7 +57,7 @@ describe('buildSystemPrompt', () => {
         tags: [`tag-${i % 10}`],
       }),
     )
-    const prompt = buildSystemPrompt('Topic 250', largeCorpus, NO_CLAIMS, true)
+    const prompt = buildContextPrompt('Topic 250', largeCorpus, NO_CLAIMS, true)
     expect(prompt).toContain('Topic 250')
   })
 })

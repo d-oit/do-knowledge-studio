@@ -1,6 +1,26 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { ReactNode } from 'react'
 import { render, screen, fireEvent } from '@testing-library/react'
+const homeCopySentinels = vi.hoisted(() => ({ active: false }))
+vi.mock('@/lib/i18n/messages/home', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/i18n/messages/home')>()
+  const overrides: Record<string, string> = {
+    'home.actions.today': 'CATALOG TODAY',
+    'home.actions.newEntity': 'CATALOG NEW ENTITY',
+    'home.actions.askLibrary': 'CATALOG ASK LIBRARY',
+    'home.recent.title': 'CATALOG RECENT WORK',
+    'home.recent.viewAll': 'CATALOG VIEW ALL',
+    'home.typeBreakdown.title': 'CATALOG BY TYPE',
+    'home.tip.title': 'CATALOG TIP',
+    'home.tip.body': 'CATALOG TIP BODY',
+  }
+  return {
+    ...actual,
+    translate: (key: string, ...args: string[]) =>
+      (homeCopySentinels.active ? Object.entries(overrides).find(([k]) => k === key)?.[1] : undefined) ?? actual.translate(key as never, ...args),
+  }
+})
+
 import { HomeView } from './home-view'
 
 vi.mock('framer-motion', () => {
@@ -170,6 +190,23 @@ describe('HomeView', () => {
     currentStats = { total: 0, claims: 0, verified: 0, connections: 0, byType: { note: 0, concept: 0, person: 0, project: 0 } }
     render(<HomeView />)
     expect(screen.getByText(/No entities yet/)).toBeDefined()
+  })
+
+  it('takes its action, section and tip copy from the catalog (plan 264 #21)', () => {
+    homeCopySentinels.active = true
+    try {
+      render(<HomeView />)
+      expect(screen.getByText('CATALOG TODAY')).toBeDefined()
+      expect(screen.getByText('CATALOG NEW ENTITY')).toBeDefined()
+      expect(screen.getByText('CATALOG ASK LIBRARY')).toBeDefined()
+      expect(screen.getByText('CATALOG RECENT WORK')).toBeDefined()
+      expect(screen.getByText('CATALOG VIEW ALL')).toBeDefined()
+      expect(screen.getByText('CATALOG BY TYPE')).toBeDefined()
+      expect(screen.getByText('CATALOG TIP')).toBeDefined()
+      expect(screen.getByText(/CATALOG TIP BODY/)).toBeDefined()
+    } finally {
+      homeCopySentinels.active = false
+    }
   })
 
   it('renders type breakdown section when entities exist', () => {

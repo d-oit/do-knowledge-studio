@@ -3,6 +3,8 @@
 import { useState } from 'react'
 import { X, Plus, Tag } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { DISPLAY_LOCALE } from '@/lib/i18n/locale'
+import { translate as editorT } from '@/lib/i18n/messages/editor'
 import type { AnyEntityType } from '@/lib/studio/types'
 import { getEntityTypeMeta } from '@/lib/studio/entity-types'
 import { TypeSelector } from './type-selector'
@@ -39,24 +41,30 @@ export const EditorHeader = ({
         </span>
         {editing && (
           <span className="text-label text-ink-faint">
-            Edited {new Date(editing.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+            {editorT(
+              'editor.header.edited',
+              new Date(editing.updatedAt).toLocaleDateString(DISPLAY_LOCALE, {
+                month: 'short',
+                day: 'numeric',
+              }),
+            )}
           </span>
         )}
       </div>
-      <label htmlFor="entity-name" className="sr-only">Entity name</label>
+      <label htmlFor="entity-name" className="sr-only">{editorT('editor.header.nameLabel')}</label>
       <input
         id="entity-name"
         value={name}
         onChange={(e) => { onNameChange(e.target.value) }}
-        placeholder="Entity name…"
+        placeholder={editorT('editor.header.namePlaceholder')}
         className="w-full bg-transparent font-serif text-3xl font-semibold leading-tight tracking-tight text-ink placeholder:text-ink-faint focus:outline-none focus-visible:ring-2 focus-visible:ring-saffron/40 focus-visible:ring-inset"
       />
-      <label htmlFor="entity-description" className="sr-only">Description</label>
+      <label htmlFor="entity-description" className="sr-only">{editorT('editor.header.descriptionLabel')}</label>
       <textarea
         id="entity-description"
         value={description}
         onChange={(e) => { onDescriptionChange(e.target.value) }}
-        placeholder="A short description (optional)…"
+        placeholder={editorT('editor.header.descriptionPlaceholder')}
         rows={2}
         className="mt-2 w-full resize-none bg-transparent text-body leading-relaxed text-ink-mute placeholder:text-ink-faint focus:outline-none focus-visible:ring-2 focus-visible:ring-saffron/40 focus-visible:ring-inset"
       />
@@ -107,7 +115,7 @@ export const EditorTags = ({
           <button
             onClick={() => { onTagsChange(tags.filter((x) => x !== t)) }}
             className="min-h-touch min-w-touch flex items-center justify-center text-ink-faint hover:text-destructive focus-ring"
-            aria-label={`Remove tag ${t}`}
+            aria-label={editorT('editor.tags.removeLabel', t)}
           >
             <X className="h-2.5 w-2.5" />
           </button>
@@ -124,12 +132,12 @@ export const EditorTags = ({
               addTag()
             }
           }}
-          placeholder="add tag"
+          placeholder={editorT('editor.tags.addPlaceholder')}
           className="w-16 rounded-full bg-transparent text-label text-ink-soft placeholder:text-ink-faint focus:outline-none focus-visible:ring-2 focus-visible:ring-saffron/40"
-          aria-label="Add tag"
+          aria-label={editorT('editor.tags.addLabel')}
         />
         {newTag && (
-          <button onClick={addTag} className="min-h-touch min-w-touch flex items-center justify-center text-saffron hover:text-saffron-deep focus-ring" aria-label="Add tag">
+          <button onClick={addTag} className="min-h-touch min-w-touch flex items-center justify-center text-saffron hover:text-saffron-deep focus-ring" aria-label={editorT('editor.tags.addLabel')}>
             <Plus className="h-2.5 w-2.5" />
           </button>
         )}

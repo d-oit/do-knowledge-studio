@@ -4,6 +4,7 @@ import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { MENTION_SCHEME } from '@/lib/editor/mention'
 import { sanitizeUrl } from '@/lib/security'
+import { translate as editorT } from '@/lib/i18n/messages/editor'
 
 /** Preserve the reserved dks:// mention protocol (sanitizeUrl strips non-standard schemes). */
 const mentionAwareUrlTransform = (url: string): string =>
@@ -52,7 +53,7 @@ export const EditorPreview = ({ content }: { content: string }) => (
         },
       }}
     >
-      {content || '_Nothing to preview._'}
+      {content || editorT('editor.preview.empty')}
     </Markdown>
   </div>
 )

@@ -203,6 +203,48 @@ describe('cross-reader parity: studio and dks-core verify the same archives (Iss
     }
   }
 
+  it('rejects the same out-of-range saved searches in both readers', async () => {
+    const invalidSavedSearches: Record<string, unknown>[] = [
+      { ...savedCollection, updatedWithinDays: 3651 },
+      { ...savedCollection, updatedWithinDays: -1 },
+      { ...savedCollection, updatedWithinDays: 1.5 },
+      { ...savedCollection, types: [42] },
+      { ...savedCollection, tags: ['ok', 7] },
+      { ...savedCollection, query: 'q'.repeat(501) },
+      { ...savedCollection, types: Array.from({ length: 21 }, (_, i) => `t${i}`) },
+      { ...savedCollection, tags: Array.from({ length: 51 }, (_, i) => `tag-${i}`) },
+      { ...savedCollection, claimStatus: ['bogus'] },
+      { ...savedCollection, minConfidence: 1.1 },
+      { ...savedCollection, id: '' },
+      { ...savedCollection, name: '' },
+      { ...savedCollection, createdAt: '' },
+      { ...savedCollection, updatedWithinDays: undefined },
+    ]
+    for (const invalid of invalidSavedSearches) {
+      const source = { ...baseSource, savedSearches: [invalid as never] }
+      const raw = await buildBackupArchive(source)
+      // buildBackupArchive does not validate, so the fixture reaches both readers.
+      const studio = await verifyBackupArchive(raw)
+      const core = await verifyBackupArchiveCore(raw)
+      expect(studio, JSON.stringify(invalid)).toMatchObject({ ok: false, code: 'payload' })
+      expect(core, JSON.stringify(invalid)).toMatchObject({ ok: false, code: 'payload' })
+    }
+  })
+
+  it('accepts the boundary values of the saved-search schema in both readers', async () => {
+    const boundary = {
+      ...savedCollection,
+      name: 'n'.repeat(60),
+      query: 'q'.repeat(500),
+      types: Array.from({ length: 20 }, (_, i) => `t${i}`),
+      tags: Array.from({ length: 50 }, (_, i) => `tag-${i}`),
+      updatedWithinDays: 3650,
+    }
+    const raw = await buildBackupArchive({ ...baseSource, savedSearches: [boundary as never] })
+    expect(await verifyBackupArchive(raw)).toMatchObject({ ok: true })
+    expect(await verifyBackupArchiveCore(raw)).toMatchObject({ ok: true })
+  })
+
   it('treats a prototype-named manifest path as a missing file, not a chain read', async () => {
     // Fail-first guard for the shared own-property-safe digest check: the
     // studio reader previously indexed files[entry.path] directly, so an
