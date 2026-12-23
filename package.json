@@ -97,7 +97,7 @@
     "@axe-core/playwright": "^4.14.1",
     "@commitlint/config-conventional": "^19.8.1",
     "@commitlint/lint": "^19.8.1",
-    "@commitlint/load": "^19.8.1",
+    "@commitlint/load": "^21.3.0",
     "@fast-check/vitest": "^0.6.1",
     "@playwright/test": "^1.65.2",
     "@stryker-mutator/core": "^10.1.1",
