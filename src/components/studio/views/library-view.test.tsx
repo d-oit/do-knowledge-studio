@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import {
+  libraryCopySentinels,
   libraryViewState,
   mockEntities,
   mockSetShowAll,
@@ -150,5 +151,37 @@ describe('LibraryView', () => {
     rerender(<LibraryView />)
     expect(screen.getByText('Entity 29')).toBeDefined()
     expect(screen.getAllByText(/Showing 30 of 30 entities/).length).toBeGreaterThanOrEqual(1)
+  })
+
+  it('reads footer and type filter copy from the library catalog (plan 264 #21)', () => {
+    libraryViewState.filteredEntities = new Array(30).fill(null).map((_, i) => ({
+      ...mockEntities[0],
+      id: `ent-${i}`,
+      name: `Entity ${i}`,
+    }))
+    libraryCopySentinels.active = true
+    try {
+      render(<LibraryView />)
+      expect(screen.getByRole('group', { name: 'CATALOG FILTER BY TYPE' })).toBeDefined()
+      expect(screen.getByPlaceholderText('CATALOG SEARCH PLACEHOLDER')).toBeDefined()
+      expect(screen.getByLabelText('CATALOG SEARCH ARIA')).toBeDefined()
+      expect(screen.getByRole('group', { name: 'CATALOG VIEW MODE' })).toBeDefined()
+      expect(screen.getByRole('button', { name: 'CATALOG GRID VIEW' })).toHaveAttribute(
+        'title',
+        'CATALOG GRID VIEW',
+      )
+      expect(screen.getByRole('button', { name: 'CATALOG LIST VIEW' })).toHaveAttribute(
+        'title',
+        'CATALOG LIST VIEW',
+      )
+      expect(screen.getByText('CATALOG NEW')).toBeDefined()
+      expect(screen.getAllByText('CATALOG SHOWING 24 OF 30').length).toBeGreaterThanOrEqual(1)
+      const showAll = screen.getByRole('button', { name: 'CATALOG SHOW ALL 30' })
+      expect(showAll).toBeDefined()
+      fireEvent.click(showAll)
+      expect(mockSetShowAll).toHaveBeenCalledWith(true)
+    } finally {
+      libraryCopySentinels.active = false
+    }
   })
 })

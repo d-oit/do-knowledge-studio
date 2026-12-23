@@ -299,6 +299,57 @@ describe('cross-tab store coordination', () => {
     expect(posted[0]).toMatchObject({ payload: { savedSearches: [savedSearch] } })
   })
 
+  it('omits tab-local fields from the broadcast payload (plan 264 #8)', () => {
+    const posted: unknown[] = []
+    vi.stubGlobal('BroadcastChannel', class {
+      postMessage = (m: unknown) => { posted.push(m) }
+      close = () => undefined
+    })
+    initCrossTabSync()
+
+    useStudioStore.setState({
+      entities: [ENTITY_A],
+      claims: [CLAIM_A],
+      chat: [{ id: 'c1', role: 'user', content: 'tab-local conversation', timestamp: new Date().toISOString() }],
+      proposals: [],
+      currentView: 'graph',
+      typeFilter: 'concept',
+      sortBy: 'name',
+      sortDir: 'asc',
+      tagQuery: 'important',
+      hasDescriptionOnly: true,
+      viewMode: 'list',
+      showAll: true,
+      rightPanelOpen: false,
+    })
+
+    expect(posted.length).toBeGreaterThan(0)
+    const payload = (posted[0] as { payload: Record<string, unknown> }).payload
+    // Synced fields are present.
+    expect(payload).toHaveProperty('entities')
+    expect(payload).toHaveProperty('claims')
+    expect(payload).toHaveProperty('graph')
+    expect(payload).toHaveProperty('mindMap')
+    expect(payload).toHaveProperty('links')
+    expect(payload).toHaveProperty('tags')
+    expect(payload).toHaveProperty('savedSearches')
+    expect(payload).toHaveProperty('graphViews')
+    expect(payload).toHaveProperty('customEntityTypes')
+    // Tab-local fields are absent: broadcasting them would pay serialization
+    // cost for data the receiving tab deliberately never applies.
+    expect(payload).not.toHaveProperty('chat')
+    expect(payload).not.toHaveProperty('proposals')
+    expect(payload).not.toHaveProperty('currentView')
+    expect(payload).not.toHaveProperty('typeFilter')
+    expect(payload).not.toHaveProperty('sortBy')
+    expect(payload).not.toHaveProperty('sortDir')
+    expect(payload).not.toHaveProperty('tagQuery')
+    expect(payload).not.toHaveProperty('hasDescriptionOnly')
+    expect(payload).not.toHaveProperty('viewMode')
+    expect(payload).not.toHaveProperty('showAll')
+    expect(payload).not.toHaveProperty('rightPanelOpen')
+  })
+
   it('broadcasts which shared list items were deleted', () => {
     const posted: unknown[] = []
     vi.stubGlobal('BroadcastChannel', class {
@@ -718,6 +769,83 @@ describe('cross-tab store coordination', () => {
     const current = useStudioStore.getState().entities
     expect(current).toHaveLength(2)
 
+    addEventListenerSpy.mockRestore()
+  })
+
+  it('does not apply tab-local fields from a stale whole-state storage snapshot', () => {
+    const localChat = [{ id: 'local-chat', role: 'assistant' as const, content: 'Keep this tab', timestamp: '2026-01-01T00:00:00.000Z' }]
+    const localProposal = {
+      kind: 'claim' as const,
+      id: 'local-proposal',
+      noteId: 'ent-b',
+      noteName: 'Entity B from Tab B',
+      statement: 'Keep this review',
+      entityName: null,
+      evidence: '',
+      confidence: 0.5,
+      model: 'test-model',
+      provider: 'local',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      status: 'pending' as const,
+      duplicateOf: null,
+    }
+    useStudioStore.setState({
+      entities: [ENTITY_B],
+      claims: [],
+      chat: localChat,
+      proposals: [localProposal],
+      currentView: 'graph',
+      typeFilter: 'concept',
+      sortBy: 'name',
+      sortDir: 'asc',
+      tagQuery: 'local',
+      hasDescriptionOnly: true,
+      viewMode: 'list',
+      showAll: true,
+      rightPanelOpen: false,
+    })
+
+    let storageHandler: ((e: StorageEvent) => void) | null = null
+    const addEventListenerSpy = vi.spyOn(window, 'addEventListener').mockImplementation((event, handler) => {
+      if (event === 'storage') storageHandler = handler as (e: StorageEvent) => void
+    })
+    initCrossTabSync()
+
+    storageHandler!(new StorageEvent('storage', {
+      key: STUDIO_STORAGE_KEY,
+      newValue: JSON.stringify({
+        state: {
+          entities: [ENTITY_A],
+          claims: [],
+          chat: [{ id: 'remote-chat', role: 'user', content: 'Do not apply', timestamp: '2026-01-02T00:00:00.000Z' }],
+          proposals: [],
+          currentView: 'home',
+          typeFilter: 'all',
+          sortBy: 'updated',
+          sortDir: 'desc',
+          tagQuery: 'remote',
+          hasDescriptionOnly: false,
+          viewMode: 'grid',
+          showAll: false,
+          rightPanelOpen: true,
+        },
+        version: 5,
+      }),
+    }))
+
+    const state = useStudioStore.getState()
+    expect(state.entities.map((entity) => entity.id).sort()).toEqual(['ent-a', 'ent-b'])
+    expect(state.chat).toEqual(localChat)
+    expect(state.proposals).toEqual([localProposal])
+    expect(state.currentView).toBe('graph')
+    expect(state.typeFilter).toBe('concept')
+    expect(state.sortBy).toBe('name')
+    expect(state.sortDir).toBe('asc')
+    expect(state.tagQuery).toBe('local')
+    expect(state.hasDescriptionOnly).toBe(true)
+    expect(state.viewMode).toBe('list')
+    expect(state.showAll).toBe(true)
+    expect(state.rightPanelOpen).toBe(false)
     addEventListenerSpy.mockRestore()
   })
 

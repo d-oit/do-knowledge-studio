@@ -2,6 +2,7 @@
 
 import { useStudioStore } from '@/lib/studio/store'
 import { MAX_ENTITY_PROPERTY_VALUE, type CustomTypeDef } from '@/lib/studio/custom-types'
+import { translate as editorT } from '@/lib/i18n/messages/editor'
 
 /**
  * Structured values for the current entity's custom-type fields.
@@ -42,7 +43,7 @@ export const EntityPropertiesFields = ({
   return (
     <div>
       <span className="mb-1 block text-label font-semibold uppercase tracking-wide text-ink-faint">
-        {def.label} fields
+        {editorT('editor.properties.fieldsHeading', def.label)}
       </span>
       <div className="space-y-2">
         {fields.map((field) => (
@@ -59,7 +60,7 @@ export const EntityPropertiesFields = ({
               value={(properties[field.id] as string | undefined) ?? ''}
               maxLength={MAX_ENTITY_PROPERTY_VALUE}
               onChange={(e) => { setValue(field.id, e.target.value) }}
-              placeholder={field.kind === 'date' ? 'YYYY-MM-DD' : `Enter ${field.label.toLowerCase()}…`}
+              placeholder={field.kind === 'date' ? 'YYYY-MM-DD' : editorT('editor.properties.placeholder', field.label.toLowerCase())}
               inputMode={field.kind === 'number' ? 'decimal' : undefined}
               className="w-full rounded-md border border-border bg-background px-3 py-1.5 text-body-sm text-ink placeholder:text-ink-faint focus:border-saffron focus:outline-none focus:ring-1 focus:ring-saffron/30"
             />

@@ -15,6 +15,7 @@ import {
   type CustomTypeTone,
 } from '@/lib/studio/custom-types'
 import { getEntityTypeMeta } from '@/lib/studio/entity-types'
+import { translate as settingsT } from '@/lib/i18n/messages/settings'
 
 /**
  * Human labels for the tone picker. A Map, not an object: the value is used as
@@ -55,8 +56,8 @@ export const CustomTypesSettings = () => {
     if (created === null) {
       setError(
         customEntityTypes.length >= MAX_CUSTOM_TYPES
-          ? `You can define at most ${MAX_CUSTOM_TYPES} custom types.`
-          : 'Enter a label that starts with a letter.',
+          ? settingsT('settings.customTypes.error.maxTypes', String(MAX_CUSTOM_TYPES))
+          : settingsT('settings.customTypes.error.invalidLabel'),
       )
       return
     }
@@ -66,7 +67,7 @@ export const CustomTypesSettings = () => {
 
   const handleRemove = (id: string) => {
     if (!removeCustomEntityType(id)) {
-      setError(`“${getEntityTypeMeta(id).label}” is still used by a note, so it cannot be removed.`)
+      setError(settingsT('settings.customTypes.error.inUse', getEntityTypeMeta(id).label))
       return
     }
     setError(null)
@@ -76,11 +77,10 @@ export const CustomTypesSettings = () => {
     <section className="rounded-lg border border-border bg-card p-5">
       <div className="mb-3 flex items-center gap-2">
         <Tags className="h-4 w-4 text-saffron" />
-        <h3 className="font-serif text-body-lg font-semibold text-ink">Entity types</h3>
+        <h3 className="font-serif text-body-lg font-semibold text-ink">{settingsT('settings.customTypes.title')}</h3>
       </div>
       <p className="mb-4 text-label-lg leading-relaxed text-ink-mute">
-        Add types for the material you actually keep — sources, decisions, sprints. They appear in
-        the editor&rsquo;s type picker beside the built-in notes, concepts, people, and projects.
+        {settingsT('settings.customTypes.description')}
       </p>
 
       {customEntityTypes.length > 0 && (
@@ -95,8 +95,8 @@ export const CustomTypesSettings = () => {
               if (created === null) {
                 setError(
                   def.fields.length >= MAX_CUSTOM_TYPE_FIELDS
-                    ? `Each type holds at most ${MAX_CUSTOM_TYPE_FIELDS} fields.`
-                    : 'Enter a field label that starts with a letter.',
+                    ? settingsT('settings.customTypes.error.maxFields', String(MAX_CUSTOM_TYPE_FIELDS))
+                    : settingsT('settings.customTypes.error.invalidFieldLabel'),
                 )
                 return
               }
@@ -114,17 +114,21 @@ export const CustomTypesSettings = () => {
                   <span className="font-mono text-caption text-ink-faint">{def.id}</span>
                   <span className="flex-1" />
                   <span className="text-caption text-ink-mute">
-                    {used === 0 ? 'unused' : `${used} ${used === 1 ? 'note' : 'notes'}`}
+                    {used === 0
+                      ? settingsT('settings.customTypes.unused')
+                      : settingsT('settings.customTypes.noteCount', String(used))}
                   </span>
                   <button
                     onClick={() => { handleRemove(def.id) }}
                     disabled={used > 0}
-                    aria-label={`Remove type ${def.label}`}
-                    title={used > 0 ? 'In use — reassign its notes first' : 'Remove type'}
+                    aria-label={settingsT('settings.customTypes.removeAria', def.label)}
+                    title={used > 0
+                      ? settingsT('settings.customTypes.removeInUseTitle')
+                      : settingsT('settings.customTypes.removeTitle')}
                     className="flex min-h-touch items-center gap-1 rounded-md border border-border px-2.5 text-caption font-medium text-ink-soft transition-colors hover:border-amber-500/60 hover:text-ink focus-ring disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <X className="h-3 w-3" />
-                    Remove
+                    {settingsT('settings.customTypes.remove')}
                   </button>
                 </div>
                 {def.fields.length > 0 && (
@@ -142,11 +146,11 @@ export const CustomTypesSettings = () => {
                         <span className="flex-1" />
                         <button
                           onClick={() => { removeCustomTypeField(def.id, field.id) }}
-                          aria-label={`Remove field ${field.label} from ${def.label}`}
+                          aria-label={settingsT('settings.customTypes.removeFieldAria', field.label, def.label)}
                           className="flex min-h-touch items-center gap-1 rounded border border-border px-2 text-caption font-medium text-ink-soft transition-colors hover:text-ink focus-ring"
                         >
                           <X className="h-3 w-3" />
-                          Remove
+                          {settingsT('settings.customTypes.remove')}
                         </button>
                       </li>
                     ))}
@@ -158,7 +162,7 @@ export const CustomTypesSettings = () => {
                       htmlFor={`custom-field-${def.id}`}
                       className="mb-1 block text-label font-semibold uppercase tracking-wide text-ink-faint"
                     >
-                      New field
+                      {settingsT('settings.customTypes.newField')}
                     </label>
                     <input
                       id={`custom-field-${def.id}`}
@@ -174,7 +178,7 @@ export const CustomTypesSettings = () => {
                           handleAddField()
                         }
                       }}
-                      placeholder="e.g. Status"
+                      placeholder={settingsT('settings.customTypes.fieldPlaceholder')}
                       className="w-full rounded-md border border-border bg-background px-3 py-1.5 text-body-sm text-ink placeholder:text-ink-faint focus:border-saffron focus:outline-none focus:ring-1 focus:ring-saffron/30"
                     />
                   </div>
@@ -183,7 +187,7 @@ export const CustomTypesSettings = () => {
                       htmlFor={`custom-field-kind-${def.id}`}
                       className="mb-1 block text-label font-semibold uppercase tracking-wide text-ink-faint"
                     >
-                      Kind
+                      {settingsT('settings.customTypes.kind')}
                     </label>
                     <select
                       id={`custom-field-kind-${def.id}`}
@@ -207,7 +211,7 @@ export const CustomTypesSettings = () => {
                     className="flex min-h-touch items-center gap-1 rounded-md border border-border px-3 text-label-lg font-medium text-ink-soft transition-colors hover:border-saffron/40 hover:text-ink focus-ring disabled:opacity-50"
                   >
                     <Plus className="h-3.5 w-3.5" />
-                    Add field
+                    {settingsT('settings.customTypes.addField')}
                   </button>
                 </div>
               </li>
@@ -222,7 +226,7 @@ export const CustomTypesSettings = () => {
             htmlFor="custom-type-label"
             className="mb-1 block text-label font-semibold uppercase tracking-wide text-ink-faint"
           >
-            New type
+            {settingsT('settings.customTypes.newType')}
           </label>
           <input
             id="custom-type-label"
@@ -238,7 +242,7 @@ export const CustomTypesSettings = () => {
                 handleAdd()
               }
             }}
-            placeholder="e.g. Source"
+            placeholder={settingsT('settings.customTypes.typePlaceholder')}
             className="w-full rounded-md border border-border bg-background px-3 py-1.5 text-body-sm text-ink placeholder:text-ink-faint focus:border-saffron focus:outline-none focus:ring-1 focus:ring-saffron/30"
           />
         </div>
@@ -247,7 +251,7 @@ export const CustomTypesSettings = () => {
             htmlFor="custom-type-tone"
             className="mb-1 block text-label font-semibold uppercase tracking-wide text-ink-faint"
           >
-            Colour
+            {settingsT('settings.customTypes.colour')}
           </label>
           <select
             id="custom-type-tone"
@@ -266,7 +270,7 @@ export const CustomTypesSettings = () => {
           className="flex min-h-touch items-center gap-1.5 rounded-md bg-primary px-4 text-body-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50 focus-ring"
         >
           <Plus className="h-4 w-4" />
-          Add type
+          {settingsT('settings.customTypes.addType')}
         </button>
       </div>
       {error !== null && (

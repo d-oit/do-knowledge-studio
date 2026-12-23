@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, within } from '@testing-library/react'
+import { render, screen, fireEvent, within, cleanup } from '@testing-library/react'
 
 vi.mock('lucide-react', () => {
   const Icon = ({ className }: { className?: string }) => (
@@ -62,7 +62,19 @@ const mockEntities = [
 ]
 
 /** Entities the mocked store exposes; individual tests replace this corpus. */
-let currentEntities = mockEntities
+interface TestEntity {
+  id: string
+  name: string
+  type: 'concept' | 'reference'
+  description: string
+  content: string
+  tags: string[]
+  createdAt: string
+  updatedAt: string
+  links: Array<{ targetId: string; relation: string }>
+}
+
+let currentEntities: TestEntity[] = mockEntities
 
 const mockChat: Array<{ role: string; content: string; citations?: Array<{ entityName: string; snippet: string }> }> = []
 
@@ -89,6 +101,64 @@ vi.mock('@/lib/studio/store', () => ({
   ),
   useFilteredEntities: () => (searchQuery ? [] : mockEntities),
 }))
+
+vi.mock('@/lib/i18n/locale', () => ({ DISPLAY_LOCALE: 'de-DE' }))
+
+const catalogSentinels = vi.hoisted(() => {
+  const graphOverrides: Record<string, string | ((...args: string[]) => string)> = {
+    'graph.inspector.updated': (...args) => `CATALOG UPDATED ${args.join(' ')}`,
+    'graph.inspector.title': 'CATALOG INSPECTOR',
+    'graph.inspector.empty': 'CATALOG SELECT NODE',
+    'graph.inspector.connections': (count) => `CATALOG CONNECTIONS ${count}`,
+    'graph.inspector.related': 'CATALOG RELATED',
+    'graph.inspector.reason.alias': 'CATALOG SHARED ALIAS',
+    'graph.inspector.reason.tag': 'CATALOG SHARED TAG',
+  }
+  const panelOverrides: Record<string, string | ((...args: string[]) => string)> = {
+    'panel.search.title': 'CATALOG SEARCH TITLE',
+    'panel.inspector.title': 'CATALOG INSPECTOR',
+    'panel.inspector.empty': 'CATALOG SELECT NODE',
+    'panel.inspector.edit': 'CATALOG INSPECTOR EDIT',
+    'panel.inspector.delete': 'CATALOG INSPECTOR DELETE',
+    'panel.citations.title': 'CATALOG CITED SOURCES',
+    'panel.citations.empty': 'CATALOG CITATIONS EMPTY',
+    'panel.citations.grounded': (count) => `CATALOG GROUNDED ${count}`,
+    'panel.close': 'CATALOG CLOSE',
+  }
+  return { active: false, graphOverrides, panelOverrides }
+})
+
+vi.mock('@/lib/i18n/messages/graph', async (importOriginal) => {
+  const actual = await importOriginal<
+    typeof import('@/lib/i18n/messages/graph')
+  >()
+  return {
+    translate: (key: string, ...args: string[]) => {
+      const override = catalogSentinels.graphOverrides[key]
+      if (override !== undefined) {
+        if (key === 'graph.inspector.updated' || catalogSentinels.active) {
+          return typeof override === 'function' ? override(...args) : override
+        }
+      }
+      return actual.translate(key as Parameters<typeof actual.translate>[0], ...args)
+    },
+  }
+})
+
+vi.mock('@/lib/i18n/messages/panel', async (importOriginal) => {
+  const actual = await importOriginal<
+    typeof import('@/lib/i18n/messages/panel')
+  >()
+  return {
+    translate: (key: string, ...args: string[]) => {
+      const override = catalogSentinels.panelOverrides[key]
+      if (catalogSentinels.active && override !== undefined) {
+        return typeof override === 'function' ? override(...args) : override
+      }
+      return actual.translate(key as Parameters<typeof actual.translate>[0], ...args)
+    },
+  }
+})
 
 import { RightPanel } from './right-panel'
 
@@ -233,6 +303,84 @@ describe('RightPanel', () => {
     render(<RightPanel />)
     expect(screen.getByText('#test')).toBeDefined()
     expect(screen.getByText('#concept')).toBeDefined()
+  })
+
+  it('renders an invalid updatedAt without throwing', () => {
+    currentEntities = [{ ...mockEntities[0], updatedAt: '' }]
+    rightPanelOpen = true
+    currentView = 'graph'
+    render(<RightPanel />)
+    expect(screen.getByText('CATALOG UPDATED Invalid Date')).toBeDefined()
+  })
+
+  it('shows the updated date from the catalog in the display locale (plan 264 #21)', () => {
+    const stamp = '2026-12-19T12:00:00.000Z'
+    currentEntities = [{ ...mockEntities[0], updatedAt: stamp }]
+    rightPanelOpen = true
+    currentView = 'graph'
+    render(<RightPanel />)
+    const expected = new Intl.DateTimeFormat('de-DE', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    }).format(new Date(stamp))
+    expect(screen.getByText(`CATALOG UPDATED ${expected}`)).toBeDefined()
+  })
+
+  it('takes inspector, search, citations and action copy from the catalogs (plan 264 #21)', () => {
+    catalogSentinels.active = true
+    try {
+      rightPanelOpen = true
+      currentView = 'home'
+      const { unmount } = render(<RightPanel />)
+      expect(screen.getByText('CATALOG SEARCH TITLE')).toBeDefined()
+      expect(screen.getByRole('button', { name: 'CATALOG CLOSE' }).getAttribute('title')).toBe('CATALOG CLOSE')
+      unmount()
+
+      currentView = 'graph'
+      currentEntities = [
+        ...mockEntities,
+        { ...mockEntities[1], id: 'ent-3', name: 'Related By Tag', tags: ['test'], links: [] },
+      ]
+      render(<RightPanel />)
+      expect(screen.getByText('CATALOG INSPECTOR')).toBeDefined()
+      expect(screen.getByText('CATALOG CONNECTIONS 1')).toBeDefined()
+      expect(screen.getByText('CATALOG INSPECTOR EDIT')).toBeDefined()
+      expect(screen.getByText('CATALOG INSPECTOR DELETE')).toBeDefined()
+      expect(screen.getByText('CATALOG RELATED')).toBeDefined()
+      expect(screen.getByText('CATALOG SHARED TAG')).toBeDefined()
+      cleanup()
+
+      currentView = 'graph'
+      currentEntities = []
+      render(<RightPanel />)
+      expect(screen.getByText('CATALOG INSPECTOR')).toBeDefined()
+      expect(screen.getByText('CATALOG SELECT NODE')).toBeDefined()
+      cleanup()
+
+      currentView = 'chat'
+      currentEntities = mockEntities
+      mockChat.splice(0, mockChat.length, {
+        role: 'assistant',
+        content: 'a',
+        citations: [{ entityName: 'Entity One', snippet: 'Snippet one' }],
+      })
+      render(<RightPanel />)
+      expect(screen.getByText('CATALOG CITED SOURCES')).toBeDefined()
+      expect(screen.getByText('CATALOG GROUNDED 2')).toBeDefined()
+      cleanup()
+
+      mockChat.splice(
+        0,
+        mockChat.length,
+        { role: 'assistant', content: 'first', citations: [{ entityName: 'A', snippet: 'B' }] },
+        { role: 'assistant', content: 'last' },
+      )
+      render(<RightPanel />)
+      expect(screen.getByText('CATALOG CITATIONS EMPTY')).toBeDefined()
+    } finally {
+      catalogSentinels.active = false
+    }
   })
 
   it('shows connections in inspector', () => {

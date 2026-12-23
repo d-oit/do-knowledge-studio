@@ -21,7 +21,7 @@ describe('findRelatedEntities', () => {
     const candidate = entity({ id: 'b', name: 'Bobby', aliases: ['bob'] })
     const [first] = findRelatedEntities(subject, [subject, candidate])
     expect(first?.entity.id).toBe('b')
-    expect(first?.reason).toContain('shared alias')
+    expect(first?.reasons).toContain('alias')
   })
 
   it('matches by tag and by link in either direction', () => {

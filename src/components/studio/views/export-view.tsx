@@ -129,10 +129,10 @@ export const ExportView = () => {
           <button
             onClick={() => { setShowCacheClearConfirm(true) }}
             className="flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-label-lg font-medium text-ink-soft transition-colors hover:border-amber-300 hover:text-amber-600 focus-ring"
-            title="Clear service worker offline response cache"
+            title={translate('export.cache.clearButtonTitle')}
           >
             <Trash2 className="h-3.5 w-3.5" />
-            Clear offline cache
+            {translate('export.cache.clearButton')}
           </button>
           <button
             onClick={() => { setShowResetConfirm(true) }}
@@ -155,9 +155,9 @@ export const ExportView = () => {
         open={showCacheClearConfirm}
         onConfirm={handleClearCache}
         onCancel={() => { setShowCacheClearConfirm(false) }}
-        title="Clear offline response cache?"
-        body="This will purge saved API and asset responses from CacheStorage. Precaching will resume on next reload."
-        confirmLabel="Clear offline cache"
+        title={translate('export.cache.clearConfirmTitle')}
+        body={translate('export.cache.clearConfirmBody')}
+        confirmLabel={translate('export.cache.clearButton')}
         cancelLabel="Cancel"
       />
 

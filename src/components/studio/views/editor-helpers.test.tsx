@@ -1,5 +1,30 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
+
+const editorCopySentinels = vi.hoisted(() => ({ active: false }))
+vi.mock('@/lib/i18n/messages/editor', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/i18n/messages/editor')>()
+  const overrides: Record<string, string | ((...args: string[]) => string)> = {
+    'editor.header.nameLabel': 'CATALOG ENTITY NAME',
+    'editor.header.namePlaceholder': 'CATALOG NAME PLACEHOLDER',
+    'editor.header.descriptionLabel': 'CATALOG DESCRIPTION',
+    'editor.header.descriptionPlaceholder': 'CATALOG DESCRIPTION PLACEHOLDER',
+    'editor.header.edited': (date: string) => `CATALOG EDITED ${date}`,
+    'editor.tags.addPlaceholder': 'CATALOG TAG PLACEHOLDER',
+    'editor.tags.addLabel': 'CATALOG ADD TAG',
+    'editor.tags.removeLabel': (tag: string) => `CATALOG REMOVE ${tag}`,
+  }
+  return {
+    ...actual,
+    translate: (key: string, ...args: string[]) => {
+      const override = editorCopySentinels.active ? Object.entries(overrides).find(([k]) => k === key)?.[1] : undefined
+      if (typeof override === 'function') return override(...args)
+      if (override !== undefined) return override
+      return actual.translate(key as never, ...args)
+    },
+  }
+})
+
 import { EditorHeader, EditorTags } from './editor-helpers'
 
 vi.mock('./type-selector', () => ({
@@ -158,5 +183,33 @@ describe('EditorTags', () => {
     render(<EditorTags {...baseProps} showTypeMenu onSelectType={onSelectType} />)
     fireEvent.click(screen.getByTestId('type-option'))
     expect(onSelectType).toHaveBeenCalledWith('project')
+  })
+
+  it('reads header and tag copy from the editor catalog (plan 264 #21)', () => {
+    editorCopySentinels.active = true
+    try {
+      render(
+        <EditorHeader
+          editing={{ updatedAt: '2026-08-01T00:00:00.000Z' }}
+          name="Entity"
+          onNameChange={vi.fn()}
+          type="note"
+          description="Desc"
+          onDescriptionChange={vi.fn()}
+        />,
+      )
+      expect(screen.getByLabelText('CATALOG ENTITY NAME')).toHaveValue('Entity')
+      expect(screen.getByPlaceholderText('CATALOG NAME PLACEHOLDER')).toBeDefined()
+      expect(screen.getByLabelText('CATALOG DESCRIPTION')).toHaveValue('Desc')
+      expect(screen.getByPlaceholderText('CATALOG DESCRIPTION PLACEHOLDER')).toBeDefined()
+      expect(screen.getByText(/^CATALOG EDITED /)).toBeDefined()
+
+      render(<EditorTags {...baseProps} />)
+      expect(screen.getByPlaceholderText('CATALOG TAG PLACEHOLDER')).toBeDefined()
+      expect(screen.getByLabelText('CATALOG ADD TAG')).toBeDefined()
+      expect(screen.getByLabelText('CATALOG REMOVE saffron')).toBeDefined()
+    } finally {
+      editorCopySentinels.active = false
+    }
   })
 })

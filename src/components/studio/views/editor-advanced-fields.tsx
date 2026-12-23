@@ -2,14 +2,8 @@
 
 import { useState } from 'react'
 import { ExternalLink, Plus, X } from 'lucide-react'
+import { translate as editorT } from '@/lib/i18n/messages/editor'
 import { EntityPropertiesFields } from './entity-properties-fields'
-
-/** Heading for the collapsed advanced-metadata group. */
-const ADVANCED_METADATA_TITLE = 'Metadata & source'
-
-/** Explains what the advanced group is for, so tags-above is not mistaken for a gap. */
-const ADVANCED_METADATA_DESCRIPTION =
-  'Optional context that helps you find and revisit this note later. Tags stay visible above for quick editing.'
 
 /**
  * Collapsible "Metadata & source" group of the editor form.
@@ -55,10 +49,10 @@ export const EditorAdvancedFields = ({
   >
     <div>
       <h3 id="advanced-fields-heading" className="font-serif text-body-lg font-semibold text-ink">
-        {ADVANCED_METADATA_TITLE}
+        {editorT('editor.advanced.title')}
       </h3>
       <p className="mt-1 text-label leading-relaxed text-ink-mute">
-        {ADVANCED_METADATA_DESCRIPTION}
+        {editorT('editor.advanced.description')}
       </p>
     </div>
     <div>
@@ -67,7 +61,7 @@ export const EditorAdvancedFields = ({
         className="mb-1 flex items-center gap-1.5 text-label font-semibold uppercase tracking-wide text-ink-faint"
       >
         <ExternalLink className="h-3 w-3" />
-        Source URL
+        {editorT('editor.advanced.sourceUrl')}
       </label>
       <input
         id="source-url"
@@ -75,7 +69,7 @@ export const EditorAdvancedFields = ({
         onChange={(e) => {
           onSourceUrlChange(e.target.value)
         }}
-        placeholder="https://…"
+        placeholder={editorT('editor.advanced.sourceUrlPlaceholder')}
         className="w-full rounded-md border border-border bg-background px-3 py-1.5 text-body-sm text-ink placeholder:text-ink-faint focus:border-saffron focus:outline-none focus:ring-1 focus:ring-saffron/30"
       />
     </div>
@@ -84,10 +78,10 @@ export const EditorAdvancedFields = ({
         htmlFor="entity-aliases"
         className="mb-1 flex items-center gap-1.5 text-label font-semibold uppercase tracking-wide text-ink-faint"
       >
-        Aliases
+        {editorT('editor.advanced.aliases')}
       </label>
       <p className="mb-1.5 text-caption text-ink-mute">
-        Other names this note goes by. Search finds it by any of them.
+        {editorT('editor.advanced.aliasesHint')}
       </p>
       {aliases.length > 0 && (
         <ul className="mb-2 flex flex-wrap gap-1.5">
@@ -95,7 +89,7 @@ export const EditorAdvancedFields = ({
             <li key={alias}>
               <button
                 onClick={() => { onAliasesChange(aliases.filter((value) => value !== alias)) }}
-                aria-label={`Remove alias ${alias}`}
+                aria-label={editorT('editor.advanced.removeAlias', alias)}
                 className="flex min-h-touch items-center gap-1 rounded-full bg-muted px-2.5 text-caption font-medium text-ink-mute transition-colors hover:text-ink focus-ring"
               >
                 {alias}
@@ -122,7 +116,7 @@ export const EditorAdvancedFields = ({
             e.preventDefault()
             addAlias()
           }}
-          placeholder="e.g. second brain"
+          placeholder={editorT('editor.advanced.aliasesPlaceholder')}
           className="min-w-0 flex-1 rounded-md border border-border bg-background px-3 py-1.5 text-body-sm text-ink placeholder:text-ink-faint focus:border-saffron focus:outline-none focus:ring-1 focus:ring-saffron/30"
         />
         <button
@@ -131,7 +125,7 @@ export const EditorAdvancedFields = ({
           className="flex min-h-touch items-center gap-1 rounded-md border border-border px-3 text-label-lg font-medium text-ink-soft transition-colors hover:border-saffron/40 hover:text-ink focus-ring disabled:opacity-50"
         >
           <Plus className="h-3.5 w-3.5" />
-          Add
+          {editorT('editor.advanced.addAlias')}
         </button>
       </div>
     </div>

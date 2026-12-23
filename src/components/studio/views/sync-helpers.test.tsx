@@ -1,5 +1,28 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
+
+const syncCopySentinels = vi.hoisted(() => ({ active: false }))
+vi.mock('@/lib/i18n/messages/sync', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/i18n/messages/sync')>()
+  const overrides: Record<string, string> = {
+    'sync.room.label': 'CATALOG ROOM',
+    'sync.room.showQr': 'CATALOG SHOW QR',
+    'sync.room.copyId': 'CATALOG COPY ROOM ID',
+    'sync.room.resync': 'CATALOG RE-SYNC',
+    'sync.room.leave': 'CATALOG LEAVE',
+    'sync.room.idLabel': 'CATALOG ROOM ID',
+    'sync.room.idPlaceholder': 'CATALOG ROOM ID PLACEHOLDER',
+    'sync.room.join': 'CATALOG JOIN',
+    'sync.room.passwordLabel': 'CATALOG ROOM PASSWORD',
+    'sync.room.passwordPlaceholder': 'CATALOG PASSWORD PLACEHOLDER',
+    'sync.room.passwordHelp': 'CATALOG PASSWORD HELP',
+  }
+  return {
+    ...actual,
+    translate: (key: string, ...args: string[]) =>
+      (syncCopySentinels.active ? Object.entries(overrides).find(([k]) => k === key)?.[1] : undefined) ?? actual.translate(key as never, ...args),
+  }
+})
 import { generateRoomId, SyncStatusCard } from './sync-helpers'
 import type { PeerInfo } from '@/lib/sync/discovery'
 
@@ -159,5 +182,34 @@ describe('SyncStatusCard', () => {
     render(<SyncStatusCard {...defaultProps} status="connected" />)
     fireEvent.click(screen.getByRole('button', { name: 'Copy room ID' }))
     expect(writeText).toHaveBeenCalledWith('room-123')
+  })
+
+  it('reads room control copy from the sync catalog (plan 264 #21)', () => {
+    syncCopySentinels.active = true
+    try {
+      render(<SyncStatusCard {...defaultProps} roomId="room-123" status="connected" />)
+      expect(screen.getByText('CATALOG ROOM')).toBeInTheDocument()
+      expect(screen.getByLabelText('CATALOG SHOW QR')).toBeInTheDocument()
+      expect(screen.getByLabelText('CATALOG COPY ROOM ID')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /CATALOG RE-SYNC/ })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /CATALOG LEAVE/ })).toBeInTheDocument()
+    } finally {
+      syncCopySentinels.active = false
+    }
+  })
+
+  it('reads the join form copy from the sync catalog (plan 264 #21)', () => {
+    syncCopySentinels.active = true
+    try {
+      render(<SyncStatusCard {...defaultProps} roomId="" status="disconnected" />)
+      expect(screen.getByLabelText('CATALOG ROOM ID')).toBeInTheDocument()
+      expect(screen.getByPlaceholderText('CATALOG ROOM ID PLACEHOLDER')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'CATALOG JOIN' })).toBeInTheDocument()
+      expect(screen.getByLabelText('CATALOG ROOM PASSWORD')).toBeInTheDocument()
+      expect(screen.getByPlaceholderText('CATALOG PASSWORD PLACEHOLDER')).toBeInTheDocument()
+      expect(screen.getByText('CATALOG PASSWORD HELP')).toBeInTheDocument()
+    } finally {
+      syncCopySentinels.active = false
+    }
   })
 })

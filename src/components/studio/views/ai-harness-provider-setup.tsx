@@ -1,13 +1,7 @@
 'use client'
 
 import { KeyRound, Database, Sparkles } from 'lucide-react'
-
-const PROVIDER_SETUP_TITLE = 'Connect an AI provider'
-const PROVIDER_SETUP_DESCRIPTION = 'Add an API key to ask a hosted model, or switch to Ollama for a local model. Your prompt is sent to the selected provider; your library stays in this browser until you choose to include local context in a request.'
-const PROVIDER_SETUP_CONTEXT_NOTE = 'With local augmentation on, selected notes and claims are included in requests. Turn it off to send only your prompt.'
-const LOCAL_KNOWLEDGE_LABEL = 'Local knowledge stays available'
-const AUTO_SAVE_LABEL = 'Settings save automatically'
-const OPEN_PROVIDER_SETTINGS_LABEL = 'Open provider settings'
+import { translate as aiT } from '@/lib/i18n/messages/ai'
 
 interface AiHarnessProviderSetupProps {
   onOpenSettings: () => void
@@ -17,11 +11,11 @@ const ProviderSetupBadges = () => (
   <div className="mt-3 flex flex-wrap gap-2 text-label text-ink-soft">
     <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-2.5 py-1">
       <Database className="h-3 w-3 text-saffron-deep" aria-hidden="true" />
-      {LOCAL_KNOWLEDGE_LABEL}
+      {aiT('ai.harness.providerSetup.localKnowledge')}
     </span>
     <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-2.5 py-1">
       <Sparkles className="h-3 w-3 text-saffron-deep" aria-hidden="true" />
-      {AUTO_SAVE_LABEL}
+      {aiT('ai.harness.providerSetup.autoSave')}
     </span>
   </div>
 )
@@ -44,13 +38,13 @@ export const AiHarnessProviderSetup = ({ onOpenSettings }: AiHarnessProviderSetu
         </div>
         <div>
           <h2 id="provider-setup-title" className="font-serif text-body-lg font-semibold text-ink">
-            {PROVIDER_SETUP_TITLE}
+            {aiT('ai.harness.providerSetup.title')}
           </h2>
           <p className="mt-1 text-body-sm leading-relaxed text-ink-mute">
-            {PROVIDER_SETUP_DESCRIPTION}
+            {aiT('ai.harness.providerSetup.description')}
           </p>
           <p className="mt-2 text-label-lg leading-relaxed text-ink-mute">
-            {PROVIDER_SETUP_CONTEXT_NOTE}
+            {aiT('ai.harness.providerSetup.contextNote')}
           </p>
           <ProviderSetupBadges />
           <button
@@ -58,7 +52,7 @@ export const AiHarnessProviderSetup = ({ onOpenSettings }: AiHarnessProviderSetu
             onClick={onOpenSettings}
             className="mt-3 min-h-touch rounded-md bg-primary px-3 py-1.5 text-label font-semibold text-primary-foreground transition-opacity hover:opacity-90 focus-ring"
           >
-            {OPEN_PROVIDER_SETTINGS_LABEL}
+            {aiT('ai.harness.providerSetup.openSettings')}
           </button>
         </div>
       </div>
