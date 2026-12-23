@@ -149,6 +149,15 @@ const messages = {
   'export.cache.clearedBody': (count: string) => `Cleared ${count} cache storage container(s).`,
   'export.cache.clearedEmpty': 'No offline caches found.',
   'export.cache.clearFailed': 'Failed to clear offline cache',
+  /** Title/tooltip of the clear-offline-cache button and its confirm dialog title. */
+  'export.cache.clearButtonTitle': 'Clear service worker offline response cache',
+  /** Visible label of the clear-offline-cache button and confirm action. */
+  'export.cache.clearButton': 'Clear offline cache',
+  /** Confirm dialog title before clearing the cache. */
+  'export.cache.clearConfirmTitle': 'Clear offline response cache?',
+  /** Confirm dialog body explaining what clearing the cache does. */
+  'export.cache.clearConfirmBody':
+    'This will purge saved API and asset responses from CacheStorage. Precaching will resume on next reload.',
 } as const
 
 /** Typed `translate` helper bound to the export view message scope. */

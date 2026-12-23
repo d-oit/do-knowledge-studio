@@ -1,6 +1,28 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 
+const navCopySentinels = vi.hoisted(() => ({ active: false }))
+vi.mock('@/lib/i18n/messages/nav', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/i18n/messages/nav')>()
+  const overrides: Record<string, string> = {
+    'nav.topbar.openMenu': 'CATALOG OPEN MENU',
+    'nav.topbar.mobileSearch': 'CATALOG SEARCH KNOWLEDGE BASE',
+    'nav.topbar.clearFilter': 'CATALOG CLEAR FILTER',
+    'nav.topbar.newEntity': 'CATALOG NEW ENTITY',
+    'nav.topbar.newShort': 'CATALOG NEW SHORT',
+    'nav.topbar.searchPlaceholder': 'CATALOG SEARCH PLACEHOLDER',
+    'nav.topbar.filterPlaceholder': 'CATALOG FILTER PLACEHOLDER',
+    'nav.topbar.searchLabel': 'CATALOG SEARCH LABEL',
+    'nav.topbar.filterLabel': 'CATALOG FILTER LABEL',
+    'nav.topbar.openPalette': 'CATALOG OPEN PALETTE',
+  }
+  return {
+    ...actual,
+    translate: (key: string, ...args: string[]) =>
+      (navCopySentinels.active ? overrides[key] : undefined) ?? actual.translate(key as never, ...args),
+  }
+})
+
 vi.mock('lucide-react', () => {
   const Icon = ({ className }: { className?: string }) => (
     <span data-testid="icon" className={className} />
@@ -199,5 +221,32 @@ describe('Topbar', () => {
     render(<Topbar />)
     fireEvent.keyDown(screen.getByLabelText('Search'), { key: 'Escape' })
     expect(mockSetSearchQuery).toHaveBeenCalledWith('')
+  })
+
+  it('reads topbar control copy from the nav catalog (plan 264 #21)', () => {
+    navCopySentinels.active = true
+    try {
+      const { rerender } = render(<Topbar />)
+      expect(screen.getByLabelText('CATALOG OPEN MENU')).toBeDefined()
+      expect(screen.getByLabelText('CATALOG SEARCH KNOWLEDGE BASE')).toBeDefined()
+      expect(screen.getByPlaceholderText('CATALOG SEARCH PLACEHOLDER')).toBeDefined()
+      expect(screen.getByLabelText('CATALOG SEARCH LABEL')).toBeDefined()
+      expect(screen.getByLabelText('CATALOG NEW ENTITY')).toBeDefined()
+      expect(screen.getByText('CATALOG NEW SHORT')).toBeDefined()
+      expect(screen.getByText('CATALOG NEW ENTITY')).toBeDefined()
+      expect(screen.getByText('CATALOG OPEN PALETTE')).toBeDefined()
+
+      currentView = 'library'
+      searchQuery = 'filter'
+      rerender(<Topbar />)
+      expect(screen.getByPlaceholderText('CATALOG FILTER PLACEHOLDER')).toBeDefined()
+      expect(screen.getByLabelText('CATALOG FILTER LABEL')).toBeDefined()
+      expect(screen.getByLabelText('CATALOG CLEAR FILTER')).toHaveAttribute(
+        'title',
+        'CATALOG CLEAR FILTER',
+      )
+    } finally {
+      navCopySentinels.active = false
+    }
   })
 })

@@ -1,6 +1,30 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 
+const editorCopySentinels = vi.hoisted(() => ({ active: false }))
+vi.mock('@/lib/i18n/messages/editor', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/i18n/messages/editor')>()
+  const overrides: Record<string, string> = {
+    'editor.toolbar.formatting': 'CATALOG FORMATTING',
+    'editor.toolbar.bold': 'CATALOG BOLD',
+    'editor.toolbar.italic': 'CATALOG ITALIC',
+    'editor.toolbar.heading1': 'CATALOG H1',
+    'editor.toolbar.heading2': 'CATALOG H2',
+    'editor.toolbar.bulletList': 'CATALOG BULLET',
+    'editor.toolbar.numberedList': 'CATALOG NUMBERED',
+    'editor.toolbar.quote': 'CATALOG QUOTE',
+    'editor.toolbar.code': 'CATALOG CODE',
+    'editor.toolbar.insertLink': 'CATALOG LINK',
+    'editor.toolbar.advanced': 'CATALOG ADVANCED',
+    'editor.toolbar.advancedHint': 'CATALOG ADVANCED HINT',
+  }
+  return {
+    ...actual,
+    translate: (key: string, ...args: string[]) =>
+      (editorCopySentinels.active ? overrides[key] : undefined) ?? actual.translate(key as never, ...args),
+  }
+})
+
 vi.mock('lucide-react', () => {
   const I = ({ className }: { className?: string }) => (
     <span data-testid="icon" className={className} />
@@ -210,5 +234,36 @@ describe('EditorToolbar', () => {
     const updatedAdvButton = screen.getByRole('button', { name: /Advanced/ })
     expect(updatedAdvButton.getAttribute('aria-expanded')).toBe('true')
     expect(updatedAdvButton.getAttribute('aria-controls')).toBe('editor-advanced-fields')
+  })
+
+  it('reads every toolbar label from the editor catalog (plan 264 #21)', () => {
+    editorCopySentinels.active = true
+    try {
+      render(
+        <EditorToolbar
+          showAdvanced={false}
+          onToggleAdvanced={mockOnToggleAdvanced}
+          onFormat={mockOnFormat}
+        />,
+      )
+      expect(screen.getByRole('toolbar', { name: 'CATALOG FORMATTING' })).toBeDefined()
+      for (const label of [
+        'CATALOG BOLD',
+        'CATALOG ITALIC',
+        'CATALOG H1',
+        'CATALOG H2',
+        'CATALOG BULLET',
+        'CATALOG NUMBERED',
+        'CATALOG QUOTE',
+        'CATALOG CODE',
+        'CATALOG LINK',
+      ]) {
+        expect(screen.getByRole('button', { name: label })).toBeDefined()
+      }
+      expect(screen.getByRole('button', { name: /CATALOG ADVANCED/ })).toBeDefined()
+      expect(screen.getByText('CATALOG ADVANCED HINT')).toBeDefined()
+    } finally {
+      editorCopySentinels.active = false
+    }
   })
 })

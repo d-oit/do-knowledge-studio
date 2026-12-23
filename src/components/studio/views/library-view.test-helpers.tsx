@@ -3,6 +3,35 @@ import type * as SharedPrimitives from '../ui/shared-primitives'
 import type { AnyEntityType, Entity } from '@/lib/studio/types'
 import { vi } from 'vitest'
 
+export const libraryCopySentinels = { active: false }
+vi.mock('@/lib/i18n/messages/library', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/i18n/messages/library')>()
+  const overrides: Record<string, string | ((...args: string[]) => string)> = {
+    'library.typeFilter.label': 'CATALOG FILTER BY TYPE',
+    'library.footer.showingCapped': (visible: string, total: string) =>
+      `CATALOG SHOWING ${visible} OF ${total}`,
+    'library.footer.showingCount': (count: string) => `CATALOG SHOWING ${count}`,
+    'library.footer.showAll': (total: string) => `CATALOG SHOW ALL ${total}`,
+    'library.footer.showFewer': 'CATALOG SHOW FEWER',
+    'library.searchPlaceholder': 'CATALOG SEARCH PLACEHOLDER',
+    'library.searchAriaLabel': 'CATALOG SEARCH ARIA',
+    'library.clearSearch': 'CATALOG CLEAR SEARCH',
+    'library.viewMode.label': 'CATALOG VIEW MODE',
+    'library.viewMode.grid': 'CATALOG GRID VIEW',
+    'library.viewMode.list': 'CATALOG LIST VIEW',
+    'library.action.new': 'CATALOG NEW',
+  }
+  return {
+    ...actual,
+    translate: (key: string, ...args: string[]) => {
+      const override = libraryCopySentinels.active ? overrides[key] : undefined
+      if (typeof override === 'function') return override(...args)
+      if (override !== undefined) return override
+      return actual.translate(key as never, ...args)
+    },
+  }
+})
+
 vi.mock('framer-motion', () => ({
   motion: {
     button: ({ children, initial: _i, animate: _a, transition: _t, ...props }: { children?: ReactNode; [key: string]: unknown }) => (
@@ -76,8 +105,8 @@ vi.mock('../ui/shared-primitives', async () => {
   const actual = await vi.importActual<typeof SharedPrimitives>('../ui/shared-primitives')
   return {
     ...actual,
-    ToggleButtonGroup: ({ children }: { children?: ReactNode; label?: string }) => (
-      <div data-testid="toggle-group">{children}</div>
+    ToggleButtonGroup: ({ children, label }: { children?: ReactNode; label?: string }) => (
+      <div data-testid="toggle-group" role="group" aria-label={label}>{children}</div>
     ),
   }
 })

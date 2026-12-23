@@ -174,6 +174,56 @@ const messages = {
     'Enter your passphrase to open the encrypted library. Nothing is read from storage until it unlocks.',
   /** Lock screen submit button. */
   'settings.encryption.lockScreenSubmit': 'Unlock workspace',
+  /** Heading of the custom entity types settings section. */
+  'settings.customTypes.title': 'Entity types',
+  /** Description under the custom entity types heading. */
+  'settings.customTypes.description':
+    'Add types for the material you actually keep — sources, decisions, sprints. They appear in the editor’s type picker beside the built-in notes, concepts, people, and projects.',
+  /** Usage badge for a custom type no entity uses. */
+  'settings.customTypes.unused': 'unused',
+  /** Usage badge for a custom type in use; count interpolated. */
+  'settings.customTypes.noteCount': (count: string) =>
+    `${count} ${count === '1' ? 'note' : 'notes'}`,
+  /** Accessible label of the remove-type button; type label interpolated. */
+  'settings.customTypes.removeAria': (label: string) => `Remove type ${label}`,
+  /** Tooltip of the remove-type button while entities still use it. */
+  'settings.customTypes.removeInUseTitle': 'In use — reassign its notes first',
+  /** Tooltip of the remove-type button when unused. */
+  'settings.customTypes.removeTitle': 'Remove type',
+  /** Visible remove button label. */
+  'settings.customTypes.remove': 'Remove',
+  /** Accessible label of the remove-field button; field and type interpolated. */
+  'settings.customTypes.removeFieldAria': (field: string, type: string) =>
+    `Remove field ${field} from ${type}`,
+  /** Label of the new-field input. */
+  'settings.customTypes.newField': 'New field',
+  /** Placeholder of the new-field input. */
+  'settings.customTypes.fieldPlaceholder': 'e.g. Status',
+  /** Label of the field-kind select. */
+  'settings.customTypes.kind': 'Kind',
+  /** Button that adds a field to a type. */
+  'settings.customTypes.addField': 'Add field',
+  /** Label of the new-type input. */
+  'settings.customTypes.newType': 'New type',
+  /** Placeholder of the new-type input. */
+  'settings.customTypes.typePlaceholder': 'e.g. Source',
+  /** Label of the tone/colour select. */
+  'settings.customTypes.colour': 'Colour',
+  /** Button that adds a custom type. */
+  'settings.customTypes.addType': 'Add type',
+  /** Error when the custom-type cap is reached; limit interpolated. */
+  'settings.customTypes.error.maxTypes': (limit: string) =>
+    `You can define at most ${limit} custom types.`,
+  /** Error when the new-type label is invalid. */
+  'settings.customTypes.error.invalidLabel': 'Enter a label that starts with a letter.',
+  /** Error when removing a type still in use; label interpolated. */
+  'settings.customTypes.error.inUse': (label: string) =>
+    `“${label}” is still used by a note, so it cannot be removed.`,
+  /** Error when the field cap is reached; limit interpolated. */
+  'settings.customTypes.error.maxFields': (limit: string) =>
+    `Each type holds at most ${limit} fields.`,
+  /** Error when the new-field label is invalid. */
+  'settings.customTypes.error.invalidFieldLabel': 'Enter a field label that starts with a letter.',
 } as const
 
 /** Typed `translate` helper bound to the settings message scope. */

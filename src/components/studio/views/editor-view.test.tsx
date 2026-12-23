@@ -1,6 +1,21 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { ReactNode } from 'react'
 import { render, screen, fireEvent } from '@testing-library/react'
+
+const editorContentSentinels = vi.hoisted(() => ({ active: false }))
+vi.mock('@/lib/i18n/messages/editor', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/i18n/messages/editor')>()
+  const overrides: Record<string, string> = {
+    'editor.content.loading': 'CATALOG EDITOR LOADING',
+    'editor.content.placeholder': 'CATALOG EDITOR PLACEHOLDER',
+    'editor.content.ariaLabel': 'CATALOG EDITOR CONTENT',
+  }
+  return {
+    ...actual,
+    translate: (key: string, ...args: string[]) =>
+      (editorContentSentinels.active ? overrides[key] : undefined) ?? actual.translate(key as never, ...args),
+  }
+})
 import type { Entity } from '@/lib/studio/types'
 import { buildMentionToken } from '@/lib/editor/mention'
 
@@ -494,5 +509,16 @@ describe('EditorView @mention linking', () => {
     const updated = batch[1]
     expect(updated.id).toBe('ent-2')
     expect(updated.links).toEqual([])
+  })
+
+  it('reads editor content labels and placeholder from the editor catalog (plan 264 #21)', () => {
+    editorContentSentinels.active = true
+    try {
+      render(<EditorView />)
+      expect(screen.getByLabelText('CATALOG EDITOR CONTENT')).toBeDefined()
+      expect(screen.getByPlaceholderText('CATALOG EDITOR PLACEHOLDER')).toBeDefined()
+    } finally {
+      editorContentSentinels.active = false
+    }
   })
 })

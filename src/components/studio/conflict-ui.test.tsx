@@ -1,6 +1,30 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 
+const syncConflictSentinels = vi.hoisted(() => ({ active: false }))
+vi.mock('@/lib/i18n/messages/sync', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/i18n/messages/sync')>()
+  const overrides: Record<string, string | ((...args: string[]) => string)> = {
+    'sync.conflict.detected': (n: string) => `CATALOG ${n} CONFLICTS DETECTED`,
+    'sync.conflict.keepAllLocal': 'CATALOG KEEP ALL LOCAL',
+    'sync.conflict.keepAllRemote': 'CATALOG KEEP ALL REMOTE',
+    'sync.conflict.localSide': 'CATALOG LOCAL',
+    'sync.conflict.remoteSide': 'CATALOG REMOTE',
+    'sync.conflict.dismiss': 'CATALOG DISMISS',
+    'sync.conflict.apply': 'CATALOG APPLY',
+    'sync.conflict.emptyValue': 'CATALOG EMPTY',
+  }
+  return {
+    ...actual,
+    translate: (key: string, ...args: string[]) => {
+      const override = syncConflictSentinels.active ? overrides[key] : undefined
+      if (typeof override === 'function') return override(...args)
+      if (override !== undefined) return override
+      return actual.translate(key as never, ...args)
+    },
+  }
+})
+
 vi.mock('lucide-react', () => {
   const Icon = ({ className }: { className?: string }) => (
     <span data-testid="icon" className={className} />
@@ -219,5 +243,24 @@ describe('ConflictUI', () => {
     expect(screen.getByText('Edited title')).toBeDefined()
     expect(screen.getByText('Deletion')).toBeDefined()
     expect(screen.getByText('Deleted')).toBeDefined()
+  })
+
+  it('reads conflict controls and empty values from the sync catalog (plan 264 #21)', () => {
+    syncConflictSentinels.active = true
+    try {
+      const conflict = makeConflict({ localValue: '', remoteValue: null })
+      render(<ConflictUI {...defaultProps} conflicts={[conflict]} />)
+      expect(screen.getByText('CATALOG 1 CONFLICTS DETECTED')).toBeDefined()
+      expect(screen.getByRole('button', { name: 'CATALOG KEEP ALL LOCAL' })).toBeDefined()
+      expect(screen.getByRole('button', { name: 'CATALOG KEEP ALL REMOTE' })).toBeDefined()
+      expect(screen.getAllByRole('button', { name: 'CATALOG LOCAL' }).length).toBeGreaterThan(0)
+      expect(screen.getAllByRole('button', { name: 'CATALOG REMOTE' }).length).toBeGreaterThan(0)
+      expect(screen.getByRole('button', { name: 'CATALOG DISMISS' })).toBeDefined()
+      expect(screen.getByRole('button', { name: 'CATALOG APPLY' })).toBeDefined()
+      fireEvent.click(screen.getByRole('button', { name: /name/ }))
+      expect(screen.getAllByText('CATALOG EMPTY').length).toBeGreaterThan(0)
+    } finally {
+      syncConflictSentinels.active = false
+    }
   })
 })

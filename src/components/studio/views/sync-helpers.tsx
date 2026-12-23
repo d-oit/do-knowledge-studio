@@ -257,7 +257,7 @@ const ConnectedControls = ({
     <div className="space-y-3">
       <div className="flex items-center justify-between rounded-md bg-muted/50 px-3 py-2">
         <div>
-          <div className="text-label-lg font-medium text-ink">Room</div>
+          <div className="text-label-lg font-medium text-ink">{t('sync.room.label')}</div>
           <div className="font-mono text-body-sm text-ink-soft">{roomId}</div>
         </div>
         <div className="flex items-center gap-2">
@@ -269,14 +269,14 @@ const ConnectedControls = ({
                 ? 'bg-saffron/20 text-saffron-deep'
                 : 'text-ink-faint hover:bg-border hover:text-ink',
             )}
-            aria-label="Show QR code"
+            aria-label={t('sync.room.showQr')}
           >
             <QrCode className="h-3.5 w-3.5" />
           </button>
           <button
             onClick={onCopyRoomId}
             className="flex min-h-touch min-w-touch items-center justify-center rounded-md text-ink-faint transition-colors hover:bg-border hover:text-ink focus-ring"
-            aria-label="Copy room ID"
+            aria-label={t('sync.room.copyId')}
           >
             {copied ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
           </button>
@@ -289,14 +289,14 @@ const ConnectedControls = ({
           className="flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-2 text-label-lg font-medium text-ink-soft transition-colors hover:border-saffron/40 focus-ring min-h-touch"
         >
           <RefreshCw className="h-3.5 w-3.5" />
-          Re-sync
+          {t('sync.room.resync')}
         </button>
         <button
           onClick={onLeave}
           className="flex items-center gap-1.5 rounded-md border border-destructive/30 bg-background px-3 py-2 text-label-lg font-medium text-destructive transition-colors hover:bg-destructive/10 focus-ring min-h-touch"
         >
           <Trash2 className="h-3.5 w-3.5" />
-          Leave
+          {t('sync.room.leave')}
         </button>
       </div>
     </div>
@@ -309,11 +309,11 @@ const ConnectedControls = ({
  * component state only, and `y-webrtc` derives an encryption key from it without ever
  * putting it on the wire.
  */
-const ROOM_PASSWORD_STRINGS = {
-  label: 'Room password',
-  placeholder: 'Optional — encrypt this room',
-  help: 'Both devices must enter the same password to read each other\u2019s changes. It is never stored, and a mismatch cannot be signalled — the room simply will not decrypt.',
-} as const
+const roomPasswordStrings = () => ({
+  label: t('sync.room.passwordLabel'),
+  placeholder: t('sync.room.passwordPlaceholder'),
+  help: t('sync.room.passwordHelp'),
+})
 
 /** Panel shown when disconnected: room ID input, optional room password, QR pairing, and join controls. */
 const DisconnectedPanel = ({
@@ -343,7 +343,7 @@ const DisconnectedPanel = ({
       <QrPanel mode={pairingMode} roomId="" onQrScan={onQrScan} reducedMotion={reducedMotion} />
       <div>
         <label htmlFor="sync-room-id" className="mb-1.5 text-label font-semibold uppercase tracking-wide text-ink-faint">
-          Room ID
+          {t('sync.room.idLabel')}
         </label>
         <div className="flex gap-2">
           <input
@@ -352,20 +352,20 @@ const DisconnectedPanel = ({
             value={inputRoomId}
             onChange={(e) => { onInputChange(e.target.value) }}
             onKeyDown={(e) => { if (e.key === 'Enter') onJoin() }}
-            placeholder="Enter room ID or leave empty to create"
+            placeholder={t('sync.room.idPlaceholder')}
             className="flex-1 rounded-md border border-border bg-background px-3 py-2 text-body-sm text-ink placeholder:text-ink-faint focus:border-saffron focus:outline-none focus:ring-1 focus:ring-saffron/30"
           />
           <button
             onClick={onJoin}
             className="rounded-md bg-primary px-4 py-2 text-label-lg font-semibold text-primary-foreground shadow-sm transition-all hover:opacity-90 press-scale focus-ring min-h-touch"
           >
-            Join
+            {t('sync.room.join')}
           </button>
         </div>
       </div>
       <div>
         <label htmlFor="sync-room-password" className="mb-1.5 text-label font-semibold uppercase tracking-wide text-ink-faint">
-          {ROOM_PASSWORD_STRINGS.label}
+          {roomPasswordStrings().label}
         </label>
         <input
           id="sync-room-password"
@@ -375,11 +375,11 @@ const DisconnectedPanel = ({
           onChange={(e) => { onPasswordChange(e.target.value) }}
           onKeyDown={(e) => { if (e.key === 'Enter') onJoin() }}
           aria-describedby="sync-room-password-help"
-          placeholder={ROOM_PASSWORD_STRINGS.placeholder}
+          placeholder={roomPasswordStrings().placeholder}
           className="w-full min-h-touch rounded-md border border-border bg-background px-3 py-2 text-body-sm text-ink placeholder:text-ink-faint focus:border-saffron focus:outline-none focus:ring-1 focus:ring-saffron/30"
         />
         <p id="sync-room-password-help" className="mt-1.5 text-caption text-ink-faint">
-          {ROOM_PASSWORD_STRINGS.help}
+          {roomPasswordStrings().help}
         </p>
       </div>
       <SecurityDisclosure />

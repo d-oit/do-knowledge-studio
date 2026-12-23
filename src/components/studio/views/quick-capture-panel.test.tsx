@@ -1,6 +1,23 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 
+const quickCaptureSentinels = vi.hoisted(() => ({ active: false }))
+vi.mock('@/lib/i18n/messages/quick-capture', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/i18n/messages/quick-capture')>()
+  const overrides: Record<string, string> = {
+    'quickCapture.title': 'CATALOG QUICK CAPTURE',
+    'quickCapture.sharedTitle': 'CATALOG SHARED CAPTURE',
+    'quickCapture.untrustedNote': 'CATALOG UNTRUSTED NOTE',
+    'quickCapture.save': 'CATALOG SAVE',
+    'quickCapture.discard': 'CATALOG DISCARD',
+  }
+  return {
+    ...actual,
+    translate: (key: string, ...args: string[]) =>
+      (quickCaptureSentinels.active ? overrides[key] : undefined) ?? actual.translate(key as never, ...args),
+  }
+})
+
 const harness = vi.hoisted(() => ({
   state: { commitEntity: vi.fn() },
   hydrated: false,
@@ -180,5 +197,20 @@ describe('QuickCapturePanel', () => {
 
     expect(onDone).toHaveBeenCalledTimes(1)
     expect(harness.state.commitEntity).not.toHaveBeenCalled()
+  })
+
+  it('reads capture copy from the quick-capture catalog (plan 264 #21)', () => {
+    quickCaptureSentinels.active = true
+    try {
+      render(<QuickCapturePanel payload={{ title: '', text: 'Selected', url: '' }} onDone={vi.fn()} />)
+      const dialog = screen.getByRole('dialog', { name: 'CATALOG QUICK CAPTURE' })
+      expect(within(dialog).getByRole('heading', { name: 'CATALOG QUICK CAPTURE' })).toBeDefined()
+      expect(within(dialog).getByText('CATALOG UNTRUSTED NOTE')).toBeDefined()
+      expect(within(dialog).getByText('CATALOG SHARED CAPTURE')).toBeDefined()
+      expect(within(dialog).getByRole('button', { name: 'CATALOG SAVE' })).toBeDefined()
+      expect(within(dialog).getByRole('button', { name: 'CATALOG DISCARD' })).toBeDefined()
+    } finally {
+      quickCaptureSentinels.active = false
+    }
   })
 })
