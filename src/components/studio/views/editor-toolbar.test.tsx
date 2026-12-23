@@ -21,7 +21,7 @@ vi.mock('@/lib/i18n/messages/editor', async (importOriginal) => {
   return {
     ...actual,
     translate: (key: string, ...args: string[]) =>
-      (editorCopySentinels.active ? overrides[key] : undefined) ?? actual.translate(key as never, ...args),
+      (editorCopySentinels.active ? Object.entries(overrides).find(([k]) => k === key)?.[1] : undefined) ?? actual.translate(key as never, ...args),
   }
 })
 

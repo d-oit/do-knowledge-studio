@@ -21,7 +21,7 @@ vi.mock('@/lib/i18n/messages/library', async (importOriginal) => {
   return {
     ...actual,
     translate: (key: string, ...args: string[]) => {
-      const override = libraryCopySentinels.active ? overrides[key] : undefined
+      const override = libraryCopySentinels.active ? Object.entries(overrides).find(([k]) => k === key)?.[1] : undefined
       if (typeof override === 'function') return override(...args)
       if (override !== undefined) return override
       return actual.translate(key as never, ...args)

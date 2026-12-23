@@ -14,7 +14,7 @@ vi.mock('@/lib/i18n/messages/quick-capture', async (importOriginal) => {
   return {
     ...actual,
     translate: (key: string, ...args: string[]) =>
-      (quickCaptureSentinels.active ? overrides[key] : undefined) ?? actual.translate(key as never, ...args),
+      (quickCaptureSentinels.active ? Object.entries(overrides).find(([k]) => k === key)?.[1] : undefined) ?? actual.translate(key as never, ...args),
   }
 })
 

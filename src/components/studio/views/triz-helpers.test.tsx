@@ -11,7 +11,7 @@ vi.mock('@/lib/i18n/messages/triz', async (importOriginal) => {
   return {
     ...actual,
     translate: (key: string, ...args: string[]) =>
-      (trizCopySentinels.active ? overrides[key] : undefined) ?? actual.translate(key as never, ...args),
+      (trizCopySentinels.active ? Object.entries(overrides).find(([k]) => k === key)?.[1] : undefined) ?? actual.translate(key as never, ...args),
   }
 })
 

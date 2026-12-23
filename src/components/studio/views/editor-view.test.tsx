@@ -13,7 +13,7 @@ vi.mock('@/lib/i18n/messages/editor', async (importOriginal) => {
   return {
     ...actual,
     translate: (key: string, ...args: string[]) =>
-      (editorContentSentinels.active ? overrides[key] : undefined) ?? actual.translate(key as never, ...args),
+      (editorContentSentinels.active ? Object.entries(overrides).find(([k]) => k === key)?.[1] : undefined) ?? actual.translate(key as never, ...args),
   }
 })
 import type { Entity } from '@/lib/studio/types'

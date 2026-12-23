@@ -35,7 +35,7 @@ vi.mock('@/lib/i18n/messages/errors', async (importOriginal) => {
     'errorBoundary.reload': 'CATALOG BOUNDARY RELOAD',
   }
   const translate = (key: string, ...args: string[]) => {
-    const override = boundaryCopySentinels.active ? overrides[key] : undefined
+    const override = boundaryCopySentinels.active ? Object.entries(overrides).find(([k]) => k === key)?.[1] : undefined
     if (typeof override === 'function') return override(...args)
     if (override !== undefined) return override
     return actual.translate(key as never, ...args)

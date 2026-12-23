@@ -15,7 +15,7 @@ vi.mock('@/lib/i18n/messages/ai', async (importOriginal) => {
   return {
     ...actual,
     translate: (key: string, ...args: string[]) =>
-      (aiCopySentinels.active ? overrides[key] : undefined) ?? actual.translate(key as never, ...args),
+      (aiCopySentinels.active ? Object.entries(overrides).find(([k]) => k === key)?.[1] : undefined) ?? actual.translate(key as never, ...args),
   }
 })
 

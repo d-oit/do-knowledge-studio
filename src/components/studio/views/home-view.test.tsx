@@ -17,7 +17,7 @@ vi.mock('@/lib/i18n/messages/home', async (importOriginal) => {
   return {
     ...actual,
     translate: (key: string, ...args: string[]) =>
-      (homeCopySentinels.active ? overrides[key] : undefined) ?? actual.translate(key as never, ...args),
+      (homeCopySentinels.active ? Object.entries(overrides).find(([k]) => k === key)?.[1] : undefined) ?? actual.translate(key as never, ...args),
   }
 })
 

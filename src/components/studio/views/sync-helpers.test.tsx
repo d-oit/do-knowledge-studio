@@ -20,7 +20,7 @@ vi.mock('@/lib/i18n/messages/sync', async (importOriginal) => {
   return {
     ...actual,
     translate: (key: string, ...args: string[]) =>
-      (syncCopySentinels.active ? overrides[key] : undefined) ?? actual.translate(key as never, ...args),
+      (syncCopySentinels.active ? Object.entries(overrides).find(([k]) => k === key)?.[1] : undefined) ?? actual.translate(key as never, ...args),
   }
 })
 import { generateRoomId, SyncStatusCard } from './sync-helpers'
