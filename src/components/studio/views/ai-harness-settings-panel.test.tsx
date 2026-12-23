@@ -3,6 +3,52 @@ import { render, screen, fireEvent } from '@testing-library/react'
 import * as React from 'react'
 import type { ReactNode } from 'react'
 
+const aiSettingsSentinels = vi.hoisted(() => ({ active: false }))
+vi.mock('@/lib/i18n/messages/ai', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/i18n/messages/ai')>()
+  const overrides: Record<string, string | ((...args: string[]) => string)> = {
+    'ai.settings.panel.title': 'CATALOG PROVIDER',
+    'ai.settings.field.connectDatabase': 'CATALOG CONNECT DB',
+    'ai.settings.field.connected': (n: string) => `CATALOG CONNECTED ${n}`,
+    'ai.settings.field.provider': 'CATALOG PROVIDER FIELD',
+    'ai.settings.field.engine': 'CATALOG ENGINE',
+    'ai.settings.field.unavailable': (label: string) => `CATALOG ${label} UNAVAILABLE`,
+    'ai.settings.engine.customPlaceholder': 'CATALOG CUSTOM PLACEHOLDER',
+    'ai.settings.engine.customAria': 'CATALOG CUSTOM ARIA',
+    'ai.settings.engine.refreshOllama': 'CATALOG REFRESH OLLAMA',
+    'ai.settings.engine.option.geminiNano': 'CATALOG GEMINI NANO',
+    'ai.settings.engine.group.routers': 'CATALOG ROUTERS',
+    'ai.settings.engine.group.models': 'CATALOG MODELS',
+    'ai.settings.apiKey.label': 'CATALOG API KEY',
+    'ai.settings.apiKey.show': 'CATALOG SHOW KEY',
+    'ai.settings.apiKey.hide': 'CATALOG HIDE KEY',
+    'ai.settings.apiKey.buttonShow': 'CATALOG SHOW',
+    'ai.settings.apiKey.buttonHide': 'CATALOG HIDE',
+    'ai.settings.apiKey.privacy': 'CATALOG API KEY PRIVACY',
+    'ai.settings.ollama.baseUrlLabel': 'CATALOG OLLAMA URL',
+    'ai.settings.ollama.cpuOnly': 'CATALOG CPU ONLY',
+    'ai.settings.ollama.cpuOnlyDescription': 'CATALOG CPU ONLY DESCRIPTION',
+    'ai.settings.ollama.cpuOnlyLabel': 'CATALOG CPU ONLY LABEL',
+    'ai.settings.augment.label': 'CATALOG AUGMENT',
+    'ai.settings.augment.description': 'CATALOG AUGMENT DESCRIPTION',
+    'ai.settings.webResearch.label': 'CATALOG WEB RESEARCH',
+    'ai.settings.webResearch.description': 'CATALOG WEB RESEARCH DESCRIPTION',
+    'ai.settings.status.title': 'CATALOG STATUS',
+    'ai.settings.status.thinking': 'CATALOG THINKING',
+    'ai.settings.status.ready': 'CATALOG READY',
+    'ai.settings.status.activeEngine': 'CATALOG ACTIVE ENGINE',
+  }
+  return {
+    ...actual,
+    translate: (key: string, ...args: string[]) => {
+      const override = aiSettingsSentinels.active ? Object.entries(overrides).find(([k]) => k === key)?.[1] : undefined
+      if (typeof override === 'function') return override(...args)
+      if (override !== undefined) return override
+      return actual.translate(key as never, ...args)
+    },
+  }
+})
+
 vi.mock('lucide-react', () => {
   const Icon = ({ className }: { className?: string }) => (
     <span data-testid="icon" className={className} />
@@ -80,9 +126,10 @@ vi.mock('./ai-harness-settings', () => ({
 }))
 
 vi.mock('../ui/shared-primitives', () => ({
-  SwitchToggle: ({ label, checked, onToggle }: { label: string; checked: boolean; onToggle: () => void }) => (
+  SwitchToggle: ({ label, description, checked, onToggle }: { label: string; description?: string; checked: boolean; onToggle: () => void }) => (
     <label data-testid="switch-toggle">
       {label}
+      {description && <span>{description}</span>}
       <input type="checkbox" checked={checked} onChange={onToggle} data-testid={`toggle-${label}`} />
     </label>
   ),
@@ -381,5 +428,45 @@ describe('AiHarnessSettingsPanel', () => {
     const device = selects[selects.length - 1] as HTMLSelectElement
     expect(device.value).toBe('wasm')
     expect(Array.from(device.options).map((o) => o.value)).toEqual(['wasm', 'webgpu'])
+  })
+
+  it('reads settings panel copy from the AI catalog (plan 264 #21)', () => {
+    aiSettingsSentinels.active = true
+    try {
+      const { rerender } = render(
+        <AiHarnessSettingsPanel {...defaultProps} provider="openrouter" />,
+      )
+      expect(screen.getByText('CATALOG PROVIDER')).toBeDefined()
+      expect(screen.getByText('CATALOG CONNECT DB')).toBeDefined()
+      expect(screen.getByText('CATALOG CONNECTED 42')).toBeDefined()
+      expect(screen.getByText('CATALOG PROVIDER FIELD')).toBeDefined()
+      expect(screen.getByText('CATALOG ENGINE')).toBeDefined()
+      expect(screen.getByPlaceholderText('CATALOG CUSTOM PLACEHOLDER')).toBeDefined()
+      expect(screen.getByLabelText('CATALOG CUSTOM ARIA')).toBeDefined()
+      expect(screen.getByText('CATALOG API KEY')).toBeDefined()
+      expect(screen.getByLabelText('CATALOG SHOW KEY')).toBeDefined()
+      expect(screen.getByText('CATALOG API KEY PRIVACY')).toBeDefined()
+      expect(screen.getByText('CATALOG AUGMENT')).toBeDefined()
+      expect(screen.getByText('CATALOG WEB RESEARCH')).toBeDefined()
+      expect(screen.getByText('CATALOG STATUS')).toBeDefined()
+      expect(screen.getByText('CATALOG READY')).toBeDefined()
+      expect(screen.getByText('CATALOG ACTIVE ENGINE')).toBeDefined()
+
+      rerender(
+        <AiHarnessSettingsPanel
+          {...defaultProps}
+          provider="ollama"
+          isLoading
+          selectedEngineTarget={null}
+        />,
+      )
+      expect(screen.getByLabelText('CATALOG REFRESH OLLAMA')).toBeDefined()
+      expect(screen.getByText('CATALOG OLLAMA URL')).toBeDefined()
+      expect(screen.getByText('CATALOG CPU ONLY')).toBeDefined()
+      expect(screen.getByText('CATALOG CPU ONLY DESCRIPTION')).toBeDefined()
+      expect(screen.getByText('CATALOG THINKING')).toBeDefined()
+    } finally {
+      aiSettingsSentinels.active = false
+    }
   })
 })

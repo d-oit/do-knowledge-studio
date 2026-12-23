@@ -2,6 +2,7 @@
 
 import { Check, Search } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { translate as trizT } from '@/lib/i18n/messages/triz'
 import { TextInput } from '../ui/shared-primitives'
 
 /** Searchable TRIZ parameter picker with selection highlight. */
@@ -45,8 +46,8 @@ export const ParamPicker = ({
         <TextInput
           value={search}
           onChange={(e) => { setSearch(e.target.value) }}
-          placeholder="Search parameters…"
-          aria-label="Search TRIZ parameters"
+          placeholder={trizT('triz.helpers.searchPlaceholder')}
+          aria-label={trizT('triz.helpers.searchAria')}
           className="pl-9"
         />
       </div>

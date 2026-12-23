@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 
 // ---------------------------------------------------------------------------
@@ -22,6 +22,26 @@ Object.defineProperty(window, 'matchMedia', {
 vi.mock('@/lib/utils', () => ({
   cn: (...args: unknown[]) => args.filter(Boolean).join(' '),
 }))
+
+const boundaryCopySentinels = vi.hoisted(() => ({ active: false }))
+vi.mock('@/lib/i18n/messages/errors', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/i18n/messages/errors')>()
+  const overrides: Record<string, string | ((...args: string[]) => string)> = {
+    'errorBoundary.title': 'CATALOG BOUNDARY TITLE',
+    'errorBoundary.unexpected': 'CATALOG BOUNDARY UNEXPECTED',
+    'errorBoundary.retry': 'CATALOG BOUNDARY RETRY',
+    'errorBoundary.viewFailed': (viewName?: string) => `CATALOG ${viewName} FAILED`,
+    'errorBoundary.viewUnexpected': 'CATALOG VIEW UNEXPECTED',
+    'errorBoundary.reload': 'CATALOG BOUNDARY RELOAD',
+  }
+  const translate = (key: string, ...args: string[]) => {
+    const override = boundaryCopySentinels.active ? Object.entries(overrides).find(([k]) => k === key)?.[1] : undefined
+    if (typeof override === 'function') return override(...args)
+    if (override !== undefined) return override
+    return actual.translate(key as never, ...args)
+  }
+  return { ...actual, translate }
+})
 
 vi.mock('@/lib/errors', () => {
   class AppError extends Error {
@@ -256,5 +276,42 @@ describe('ViewErrorBoundary', () => {
     )
     const reloadBtn = screen.getByRole('button', { name: 'Reload view' })
     expect(reloadBtn).toBeDefined()
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 3. Error boundary copy comes from the message catalog (plan 264 #21)
+// ---------------------------------------------------------------------------
+
+describe('error boundary copy', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    boundaryCopySentinels.active = true
+  })
+
+  afterEach(() => {
+    boundaryCopySentinels.active = false
+  })
+
+  it('reads the ErrorBoundary heading, fallback message and action from the catalog', () => {
+    render(
+      <ErrorBoundary>
+        <ThrowError message="" />
+      </ErrorBoundary>,
+    )
+    expect(screen.getByText('CATALOG BOUNDARY TITLE')).toBeDefined()
+    expect(screen.getByText('CATALOG BOUNDARY UNEXPECTED')).toBeDefined()
+    expect(screen.getByText('CATALOG BOUNDARY RETRY')).toBeDefined()
+  })
+
+  it('reads the ViewErrorBoundary heading, message and action from the catalog', () => {
+    render(
+      <ViewErrorBoundary viewName="Library">
+        <ThrowError />
+      </ViewErrorBoundary>,
+    )
+    expect(screen.getByText('CATALOG Library FAILED')).toBeDefined()
+    expect(screen.getByText('CATALOG VIEW UNEXPECTED')).toBeDefined()
+    expect(screen.getByText('CATALOG BOUNDARY RELOAD')).toBeDefined()
   })
 })

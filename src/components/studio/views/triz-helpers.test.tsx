@@ -1,5 +1,20 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
+
+const trizCopySentinels = vi.hoisted(() => ({ active: false }))
+vi.mock('@/lib/i18n/messages/triz', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/i18n/messages/triz')>()
+  const overrides: Record<string, string> = {
+    'triz.helpers.searchPlaceholder': 'CATALOG SEARCH PLACEHOLDER',
+    'triz.helpers.searchAria': 'CATALOG SEARCH ARIA',
+  }
+  return {
+    ...actual,
+    translate: (key: string, ...args: string[]) =>
+      (trizCopySentinels.active ? Object.entries(overrides).find(([k]) => k === key)?.[1] : undefined) ?? actual.translate(key as never, ...args),
+  }
+})
+
 import { ParamPicker, ContradictionChip } from './triz-helpers'
 
 const baseProps = {
@@ -60,6 +75,17 @@ describe('ParamPicker', () => {
   it('renders empty state when no filtered options', () => {
     render(<ParamPicker {...baseProps} filtered={[]} />)
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('reads the search copy from the TRIZ catalog (plan 264 #21)', () => {
+    trizCopySentinels.active = true
+    try {
+      render(<ParamPicker {...baseProps} />)
+      expect(screen.getByPlaceholderText('CATALOG SEARCH PLACEHOLDER')).toBeInTheDocument()
+      expect(screen.getByLabelText('CATALOG SEARCH ARIA')).toBeInTheDocument()
+    } finally {
+      trizCopySentinels.active = false
+    }
   })
 })
 

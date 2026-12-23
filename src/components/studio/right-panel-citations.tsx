@@ -1,6 +1,7 @@
 import { Quote, Sparkles } from 'lucide-react'
 import type { ChatMessage, Entity } from '@/lib/studio/types'
 import { PanelCloseButton } from './right-panel-close-button'
+import { translate as panelT } from '@/lib/i18n/messages/panel'
 
 /** Dedupes chat citations for rendering (same entityId+snippet repeats on retries). */
 const dedupeCitations = (
@@ -33,7 +34,7 @@ export const CitationsPanel = ({ chat, entities, onClose }: CitationsPanelProps)
       <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
         <div className="flex items-center gap-2">
           <Quote className="h-3.5 w-3.5 text-saffron" />
-          <h2 className="font-serif text-body font-semibold text-ink">Cited sources</h2>
+          <h2 className="font-serif text-body font-semibold text-ink">{panelT('panel.citations.title')}</h2>
         </div>
         <PanelCloseButton onClose={onClose} />
       </div>
@@ -43,7 +44,7 @@ export const CitationsPanel = ({ chat, entities, onClose }: CitationsPanelProps)
           <div className="flex flex-col items-center gap-2 py-12 text-center">
             <Sparkles className="h-8 w-8 text-ink-faint/40" />
             <p className="px-6 text-label-lg text-ink-mute">
-              When the assistant cites your library, the sources appear here for verification.
+              {panelT('panel.citations.empty')}
             </p>
           </div>
         ) : (
@@ -69,7 +70,7 @@ export const CitationsPanel = ({ chat, entities, onClose }: CitationsPanelProps)
       <div className="border-t border-border px-4 py-2.5">
         <div className="flex items-center gap-1.5 text-label text-ink-faint">
           <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-          Grounded in {entities.length} local entities
+          {panelT('panel.citations.grounded', String(entities.length))}
         </div>
       </div>
     </aside>

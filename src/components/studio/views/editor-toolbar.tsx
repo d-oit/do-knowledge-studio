@@ -10,6 +10,7 @@ import {
   Link2,
   ChevronDown,
 } from 'lucide-react'
+import { translate as editorT } from '@/lib/i18n/messages/editor'
 import { Divider } from '../ui/shared-primitives'
 import { VoiceInput } from '../voice-input'
 
@@ -53,19 +54,19 @@ export function EditorToolbar({
   }
   return (
     <div className="sticky top-0 z-10 -mx-6 mb-3 border-y border-border bg-background px-6 py-2 lg:-mx-10 lg:px-10">
-      <div className="flex flex-wrap items-center gap-0.5" role="toolbar" aria-label="Formatting">
-        <ToolbarButton icon={Bold} label="Bold" onClick={() => { handleFormat('bold') }} />
-        <ToolbarButton icon={Italic} label="Italic" onClick={() => { handleFormat('italic') }} />
+      <div className="flex flex-wrap items-center gap-0.5" role="toolbar" aria-label={editorT('editor.toolbar.formatting')}>
+        <ToolbarButton icon={Bold} label={editorT('editor.toolbar.bold')} onClick={() => { handleFormat('bold') }} />
+        <ToolbarButton icon={Italic} label={editorT('editor.toolbar.italic')} onClick={() => { handleFormat('italic') }} />
         <Divider />
-        <ToolbarButton icon={Heading1} label="Heading 1" onClick={() => { handleFormat('h1') }} />
-        <ToolbarButton icon={Heading2} label="Heading 2" onClick={() => { handleFormat('h2') }} />
+        <ToolbarButton icon={Heading1} label={editorT('editor.toolbar.heading1')} onClick={() => { handleFormat('h1') }} />
+        <ToolbarButton icon={Heading2} label={editorT('editor.toolbar.heading2')} onClick={() => { handleFormat('h2') }} />
         <Divider />
-        <ToolbarButton icon={List} label="Bullet list" onClick={() => { handleFormat('bullet') }} />
-        <ToolbarButton icon={ListOrdered} label="Numbered list" onClick={() => { handleFormat('ordered') }} />
-        <ToolbarButton icon={QuoteIcon} label="Quote" onClick={() => { handleFormat('quote') }} />
-        <ToolbarButton icon={Code} label="Code" onClick={() => { handleFormat('code') }} />
+        <ToolbarButton icon={List} label={editorT('editor.toolbar.bulletList')} onClick={() => { handleFormat('bullet') }} />
+        <ToolbarButton icon={ListOrdered} label={editorT('editor.toolbar.numberedList')} onClick={() => { handleFormat('ordered') }} />
+        <ToolbarButton icon={QuoteIcon} label={editorT('editor.toolbar.quote')} onClick={() => { handleFormat('quote') }} />
+        <ToolbarButton icon={Code} label={editorT('editor.toolbar.code')} onClick={() => { handleFormat('code') }} />
         <Divider />
-        <ToolbarButton icon={Link2} label="Insert link" onClick={() => { handleFormat('link') }} />
+        <ToolbarButton icon={Link2} label={editorT('editor.toolbar.insertLink')} onClick={() => { handleFormat('link') }} />
         {onVoiceTranscript && <Divider />}
         {onVoiceTranscript && <VoiceInput onTranscript={onVoiceTranscript} />}
         <div className="flex-1" />
@@ -78,9 +79,9 @@ export function EditorToolbar({
             showAdvanced ? 'text-ink' : 'text-ink-mute'
           }`}
         >
-          Advanced
+          {editorT('editor.toolbar.advanced')}
           {!showAdvanced && (
-            <span className="ml-1.5 text-caption text-ink-faint">Source URL, tags</span>
+            <span className="ml-1.5 text-caption text-ink-faint">{editorT('editor.toolbar.advancedHint')}</span>
           )}
           <ChevronDown className={`h-3 w-3 transition-transform ${showAdvanced ? 'rotate-180' : ''}`} />
         </button>

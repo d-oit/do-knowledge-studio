@@ -613,6 +613,27 @@ describe('useAiHarnessChat', () => {
     expect(last?.content).toBe('B answer')
   })
 
+  it('uses the latest history when a retry starts before the previous render commits (plan 264 #22)', async () => {
+    const { promise: release, resolve: releaseStream } = Promise.withResolvers<ChatResult>()
+    mockSendChatStream.mockReturnValue(release)
+    const hook = renderHook(() => useAiHarnessChat({ ...baseOptions }))
+    const pending: Promise<void>[] = []
+
+    act(() => {
+      pending.push(hook.result.current.handleSend('first'))
+      pending.push(hook.result.current.handleSend('second'))
+    })
+
+    await waitFor(() => { expect(mockBuildMessagesAsync).toHaveBeenCalledTimes(1) })
+    expect(mockBuildMessagesAsync.mock.calls[0]?.[0]).toContainEqual(
+      expect.objectContaining({ role: 'user', content: 'first' }),
+    )
+    expect(mockBuildMessagesAsync.mock.calls[0]?.[1]).toBe('second')
+
+    releaseStream(resultFor('second answer'))
+    await act(async () => { await Promise.all(pending) })
+  })
+
   it('keeps handleSend identity stable across streamed chunks (plan 264 #22)', async () => {
     const { promise: firstDeltaSeen, resolve: markFirstDelta } = Promise.withResolvers<void>()
     const { promise: secondDeltaSeen, resolve: markSecondDelta } = Promise.withResolvers<void>()

@@ -185,6 +185,32 @@ export const partializePersistedState = (state: PersistedSlice): Partial<Persist
 })
 
 /**
+ * Picks the cross-tab synced subset of persisted state (plan 264 #8).
+ *
+ * Field ownership is explicit: the corpus (entities, claims), canvas
+ * (graph, mindMap, links, tags) and shared lists (savedSearches, graphViews,
+ * customEntityTypes) are broadcast and merge-applied on receive. Everything
+ * else that `partializePersistedState` persists for reload — chat,
+ * proposals, currentView, typeFilter, sortBy, sortDir, tagQuery,
+ * hasDescriptionOnly, viewMode, showAll, rightPanelOpen — is tab-local:
+ * chat is this tab's conversation, proposals are this tab's pending review
+ * decisions, and the view fields are per-tab UI state. Broadcasting them
+ * would pay serialization cost for data the receiving tab deliberately
+ * ignores, and a stale whole-state save could clobber a peer's local view.
+ */
+export const partializeCrossTabState = (state: PersistedSlice): Partial<PersistedSlice> => ({
+  entities: state.entities,
+  claims: state.claims,
+  graph: state.graph ?? null,
+  mindMap: state.mindMap ?? null,
+  links: state.links ?? null,
+  tags: state.tags ?? null,
+  graphViews: state.graphViews,
+  customEntityTypes: state.customEntityTypes,
+  savedSearches: state.savedSearches,
+})
+
+/**
  * Maps the cross-tab `null` "cleared" sentinel back to `undefined` at the
  * store boundary: peers exchange `null`, runtime state uses `undefined`.
  */

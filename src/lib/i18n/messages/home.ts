@@ -36,6 +36,22 @@ const messages = {
   'home.stats.claims': 'Claims',
   'home.stats.verified': 'Verified',
   'home.stats.connections': 'Connections',
+  /** Greeting-row quick action that opens or creates today's note. */
+  'home.actions.today': "Today's note",
+  /** Greeting-row quick action that starts a blank entity. */
+  'home.actions.newEntity': 'New entity',
+  /** Greeting-row quick action that jumps to the chat view. */
+  'home.actions.askLibrary': 'Ask your library',
+  /** Heading of the recent-work list. */
+  'home.recent.title': 'Recent work',
+  /** Link to the full library beside the recent-work heading. */
+  'home.recent.viewAll': 'View all',
+  /** Heading of the per-type breakdown. */
+  'home.typeBreakdown.title': 'By type',
+  /** Tip card heading and body; the keyboard shortcut is rendered separately. */
+  'home.tip.title': 'Tip',
+  'home.tip.body':
+    'to jump anywhere, or mark text in the Editor as a Claim to add evidence and verification.',
 } as const
 
 /** Typed `translate` helper bound to the home message scope. */

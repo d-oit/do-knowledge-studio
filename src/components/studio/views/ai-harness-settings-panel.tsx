@@ -185,18 +185,18 @@ const EngineOptions = ({
     ))
   }
   if (provider === 'chrome-ai') {
-    return <option value="gemini-nano">Gemini Nano (on-device)</option>
+    return <option value="gemini-nano">{tAi('ai.settings.engine.option.geminiNano')}</option>
   }
   return (
     <>
-      <optgroup label="Routers">
+      <optgroup label={tAi('ai.settings.engine.group.routers')}>
         {OPENROUTER_ROUTERS.map((r) => (
           <option key={r.slug} value={r.slug}>
             {r.display_name}
           </option>
         ))}
       </optgroup>
-      <optgroup label="Concrete Models">
+      <optgroup label={tAi('ai.settings.engine.group.models')}>
         {OPENROUTER_MODELS.map((m) => (
           <option key={m.slug} value={m.slug}>
             {m.display_name}
@@ -235,7 +235,7 @@ const EngineSelect = ({
       <button
         onClick={() => { void handleRefreshOllamaModels() }}
         className="flex size-touch shrink-0 items-center justify-center rounded-md border border-border bg-background text-ink-faint transition-colors hover:border-saffron/40 hover:text-saffron focus-ring"
-        aria-label="Refresh Ollama models"
+        aria-label={tAi('ai.settings.engine.refreshOllama')}
       >
         <RefreshCw className="h-3.5 w-3.5" />
       </button>
@@ -272,19 +272,19 @@ export const AiHarnessSettingsPanel = ({ settings, actions, status }: SettingsPa
   return (
     <aside>
       <div className="rounded-lg border border-border bg-card p-4">
-        <h2 className="mb-4 font-serif text-body-lg font-semibold text-ink">Provider</h2>
+        <h2 className="mb-4 font-serif text-body-lg font-semibold text-ink">{tAi('ai.settings.panel.title')}</h2>
 
         <div className="space-y-3">
-          <Field label="Connect Local Database" icon={Database}>
+          <Field label={tAi('ai.settings.field.connectDatabase')} icon={Database}>
             <div className="flex w-full items-center rounded-md border border-border bg-background px-3 py-2 text-label-lg font-medium text-ink-soft">
               <span className="flex items-center gap-2">
                 <Check className="h-3.5 w-3.5 text-emerald-500" />
-                Connected · {entityCount} entities
+                {tAi('ai.settings.field.connected', String(entityCount))}
               </span>
             </div>
           </Field>
 
-          <Field label="Provider" icon={Plug}>
+          <Field label={tAi('ai.settings.field.provider')} icon={Plug}>
             <select
               value={provider}
               onChange={(e) => {
@@ -300,14 +300,14 @@ export const AiHarnessSettingsPanel = ({ settings, actions, status }: SettingsPa
                 const unavailable = p.id === 'chrome-ai' && !chromeAiReady
                 return (
                   <option key={p.id} value={p.id} disabled={unavailable}>
-                    {unavailable ? `${p.label} (not available in this browser)` : p.label}
+                    {unavailable ? tAi('ai.settings.field.unavailable', p.label) : p.label}
                   </option>
                 )
               })}
             </select>
           </Field>
 
-          <Field label="Engine" icon={Cpu}>
+          <Field label={tAi('ai.settings.field.engine')} icon={Cpu}>
             <EngineSelect
               provider={provider}
               model={model}
@@ -320,8 +320,8 @@ export const AiHarnessSettingsPanel = ({ settings, actions, status }: SettingsPa
               type="text"
               value={customModel}
               onChange={(e) => { setCustomModel(e.target.value) }}
-              placeholder="Or type a custom engine or model slug"
-              aria-label="Custom engine or model slug"
+              placeholder={tAi('ai.settings.engine.customPlaceholder')}
+              aria-label={tAi('ai.settings.engine.customAria')}
               className="mt-1.5 w-full rounded-md border border-border bg-background px-3 py-2 text-label-lg font-mono text-ink-soft placeholder:text-ink-faint focus:border-saffron focus:outline-none focus:ring-1 focus:ring-saffron/30"
             />
             {selectedEngineTarget?.description && (
@@ -358,7 +358,7 @@ export const AiHarnessSettingsPanel = ({ settings, actions, status }: SettingsPa
           )}
 
           {PROVIDERS.find((p) => p.id === provider)?.requiresKey && (
-            <Field label="API Key" icon={Key}>
+            <Field label={tAi('ai.settings.apiKey.label')} icon={Key}>
               <div className="relative">
                 <input
                   type={showKey ? 'text' : 'password'}
@@ -370,34 +370,34 @@ export const AiHarnessSettingsPanel = ({ settings, actions, status }: SettingsPa
                 <button
                   onClick={() => { setShowKey(!showKey) }}
                   className="absolute right-2 top-1/2 -translate-y-1/2 min-h-touch min-w-touch flex items-center justify-center text-caption font-medium text-ink-faint hover:text-ink focus-ring"
-                  aria-label={showKey ? 'Hide API key' : 'Show API key'}
+                  aria-label={showKey ? tAi('ai.settings.apiKey.hide') : tAi('ai.settings.apiKey.show')}
                 >
-                  {showKey ? 'Hide' : 'Show'}
+                  {showKey ? tAi('ai.settings.apiKey.buttonHide') : tAi('ai.settings.apiKey.buttonShow')}
                 </button>
               </div>
               <p className="mt-1.5 text-caption text-ink-faint">
-                Stored in this browser only — sent directly to OpenRouter.
+                {tAi('ai.settings.apiKey.privacy')}
               </p>
             </Field>
           )}
 
           {provider === 'ollama' && (
             <>
-              <Field label="Ollama Base URL" icon={Globe}>
+              <Field label={tAi('ai.settings.ollama.baseUrlLabel')} icon={Globe}>
                 <BaseUrlInput
                   id="field-ollama-base-url"
                   value={ollamaBaseUrl}
                   validate={validateOllamaUrl}
                   onCommit={setOllamaBaseUrl}
                   placeholder={DEFAULT_OLLAMA_BASE_URL}
-                  label="Ollama Base URL"
+                  label={tAi('ai.settings.ollama.baseUrlLabel')}
                   errorText={tAi('ai.settings.ollama.baseUrl.invalid')}
                 />
               </Field>
 
               <SwitchToggle
-                label="CPU only"
-                description="Disable GPU acceleration"
+                label={tAi('ai.settings.ollama.cpuOnly')}
+                description={tAi('ai.settings.ollama.cpuOnlyDescription')}
                 icon={Cpu}
                 checked={ollamaCpuOnly}
                 onToggle={() => { setOllamaCpuOnly(!ollamaCpuOnly) }}
@@ -406,16 +406,16 @@ export const AiHarnessSettingsPanel = ({ settings, actions, status }: SettingsPa
           )}
 
           <SwitchToggle
-            label="Augment with local knowledge"
-            description="BM25 retrieval over your entities"
+            label={tAi('ai.settings.augment.label')}
+            description={tAi('ai.settings.augment.description')}
             icon={BookOpen}
             checked={augment}
             onToggle={() => { setAugment(!augment) }}
           />
 
           <SwitchToggle
-            label="Allow web research"
-            description="Fetch URLs via Jina Reader"
+            label={tAi('ai.settings.webResearch.label')}
+            description={tAi('ai.settings.webResearch.description')}
             icon={Globe}
             checked={allowWebResearch}
             onToggle={() => { setAllowWebResearch(!allowWebResearch) }}
@@ -427,14 +427,14 @@ export const AiHarnessSettingsPanel = ({ settings, actions, status }: SettingsPa
         <div className="flex items-center justify-between text-label">
           <span className="flex items-center gap-1.5 text-ink-mute">
             <Zap className="h-3 w-3 text-saffron" />
-            Status
+            {tAi('ai.settings.status.title')}
           </span>
-          <span className="font-mono text-ink">{isLoading ? 'Thinking…' : 'Ready'}</span>
+          <span className="font-mono text-ink">{isLoading ? tAi('ai.settings.status.thinking') : tAi('ai.settings.status.ready')}</span>
         </div>
         <div className="mt-1.5 flex items-center justify-between text-label">
           <span className="flex items-center gap-1.5 text-ink-mute">
             <Cpu className="h-3 w-3 text-ink-faint" />
-            Active engine
+            {tAi('ai.settings.status.activeEngine')}
           </span>
           <span className="font-mono text-ink-soft">{effectiveModel}</span>
         </div>

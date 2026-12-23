@@ -17,6 +17,7 @@ import type { ViewId } from '@/lib/studio/types'
 import packageJson from '../../../package.json'
 import { cn } from '@/lib/utils'
 import { translate as announceT } from '@/lib/i18n/messages/announce'
+import { translate as navT } from '@/lib/i18n/messages/nav'
 import { translate as themeT } from '@/lib/i18n/messages/theme'
 import { useAnnouncer } from '@/lib/a11y/announcer'
 import { NavGroupList } from './nav-group-list'
@@ -35,7 +36,7 @@ const SidebarItemBadge = ({ experimental, shortcut }: SidebarItemBadgeProps) => 
   if (experimental) {
     return (
       <span className="rounded-full border border-dashed border-saffron/40 px-1.5 py-0 text-badge font-semibold uppercase tracking-wide text-saffron-deep">
-        Lab
+        {navT('nav.sidebar.experimental')}
       </span>
     )
   }
@@ -100,7 +101,7 @@ const SidebarNav = () => {
   )
 
   return (
-    <nav aria-label="Main navigation">
+    <nav aria-label={navT('nav.sidebar.mainNavigation')}>
       <NavGroupList
         groups={NAV_GROUPS}
         className="flex-1 overflow-y-auto px-3 pb-2"
