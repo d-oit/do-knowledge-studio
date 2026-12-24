@@ -160,6 +160,20 @@ const messages = {
   'ai.settings.status.ready': 'Ready',
   /** Status row label: active engine. */
   'ai.settings.status.activeEngine': 'Active engine',
+  /** Accessible label for the per-reply attribution detail region. */
+  'ai.chat.replyMeta.ariaLabel': 'Reply target detail',
+  /** Visible label prefix for the requested target on a reply. */
+  'ai.chat.replyMeta.requestedTarget': 'Requested',
+  /** Label indicating the requested target is a router (not a concrete model). */
+  'ai.chat.replyMeta.router': 'Router',
+  /** Label indicating the requested target is a concrete model. */
+  'ai.chat.replyMeta.model': 'Model',
+  /** Label indicating the reply was produced locally on this device. */
+  'ai.chat.replyMeta.localContext': 'Local',
+  /** Label indicating the reply was produced by a remote provider. */
+  'ai.chat.replyMeta.remoteContext': 'Remote',
+  /** Label for the actually-served model when the provider explicitly reports it. */
+  'ai.chat.replyMeta.servingModel': 'Served by',
 } as const
 
 export const translate = makeT(messages)

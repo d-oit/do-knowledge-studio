@@ -4,7 +4,8 @@ import { useState, useRef, useCallback, useEffect } from 'react'
 import { toast } from 'sonner'
 import { sendChatStream, buildMessagesAsync, useRateLimiter } from '@/lib/ai'
 import { translate } from '@/lib/i18n/messages/ai'
-import type { ChatMessage } from '@/lib/ai'
+import type { ChatMessage, ChatReplyMeta, OpenRouterTargetKind } from '@/lib/ai'
+import { OPENROUTER_DEFAULT_TARGETS } from '@/lib/ai'
 import type { Entity, Claim } from '@/lib/studio/types'
 import type { AIProvider } from '@/lib/studio/ai-settings'
 import { AppError, ErrorCode } from '@/lib/errors'
@@ -71,11 +72,35 @@ export interface UseAiHarnessChatOptions {
 }
 
 /**
+ * Resolves the OpenRouter target kind for a requested slug. Returns undefined
+ * for non-OpenRouter providers or when the slug is not a known target.
+ */
+const resolveTargetKind = (
+  provider: AIProvider,
+  model: string,
+): OpenRouterTargetKind | undefined => {
+  if (provider !== 'openrouter') return undefined
+  const target = OPENROUTER_DEFAULT_TARGETS.find((t) => t.slug === model)
+  return target?.kind
+}
+
+/**
+ * Snapshots the reply attribution at dispatch time. Captures only what the
+ * user requested — never API keys, endpoint URLs, or raw provider responses.
+ * `servingModel` stays unset unless the provider explicitly reports it.
+ */
+const snapshotReplyMeta = (provider: AIProvider, model: string): ChatReplyMeta => ({
+  provider,
+  requestedTarget: model,
+  targetKind: resolveTargetKind(provider, model),
+})
+
+/**
  * Replaces the trailing assistant bubble with new content. The bubble is
  * created by the sender once the turn has content to show, so the trailing
  * message is the turn's assistant bubble whenever this is called. Both reply
  * paths (streamed deltas and a whole reply returned on the result) update that
- * same bubble.
+ * same bubble. Reply metadata snapped at dispatch is preserved across deltas.
  */
 const withTrailingAssistantMessage = (
   messages: ChatMessage[],
@@ -198,6 +223,11 @@ export const useAiHarnessChat = ({
     setInput('')
     setIsLoading(true)
 
+    // Snapshot the requested provider and target now, before any await: the
+    // user may switch targets mid-turn, and the reply must stay attributed to
+    // what was actually requested at dispatch time.
+    const replyMeta = snapshotReplyMeta(provider, model)
+
     abortRef.current?.abort()
     const controller = new AbortController()
     abortRef.current = controller
@@ -253,7 +283,10 @@ export const useAiHarnessChat = ({
           return
         }
         assistantBubbleStarted = true
-        setMessages((m) => [...m, { id: crypto.randomUUID(), role: 'assistant', content }])
+        setMessages((m) => [
+          ...m,
+          { id: crypto.randomUUID(), role: 'assistant', content, replyMeta },
+        ])
       }
 
       const result = await sendChatStream(

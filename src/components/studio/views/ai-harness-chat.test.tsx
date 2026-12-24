@@ -30,11 +30,15 @@ const { mockSendChatStream, mockBuildMessagesAsync } = vi.hoisted(() => ({
   mockBuildMessagesAsync: vi.fn(),
 }))
 
-vi.mock('@/lib/ai', () => ({
-  sendChatStream: mockSendChatStream,
-  buildMessagesAsync: mockBuildMessagesAsync,
-  useRateLimiter: () => ({ canRequest: () => ({ allowed: true, count: 1, limit: 10 }) }),
-}))
+vi.mock('@/lib/ai', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/ai')>()
+  return {
+    ...actual,
+    sendChatStream: mockSendChatStream,
+    buildMessagesAsync: mockBuildMessagesAsync,
+    useRateLimiter: () => ({ canRequest: () => ({ allowed: true, count: 1, limit: 10 }) }),
+  }
+})
 
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() },
@@ -52,7 +56,17 @@ vi.mock('lucide-react', () => {
   const Icon = ({ className }: { className?: string }) => (
     <span data-testid="icon" className={className} />
   )
-  return { Bot: Icon, User: Icon, Send: Icon, Square: Icon, Sparkles: Icon, Lightbulb: Icon }
+  return {
+    Bot: Icon,
+    User: Icon,
+    Send: Icon,
+    Square: Icon,
+    Sparkles: Icon,
+    Lightbulb: Icon,
+    Cpu: Icon,
+    Cloud: Icon,
+    Route: Icon,
+  }
 })
 
 vi.mock('@/lib/utils', () => ({
@@ -400,6 +414,176 @@ describe('AiHarnessChatPanel', () => {
   it('does not announce a turn that completed before the panel mounted', () => {
     render(<AiHarnessChatPanel {...defaultProps} completedTurns={4} />)
     expect(screen.getByRole('status').textContent).toBe('')
+  })
+})
+
+describe('AiHarnessChatPanel reply metadata', () => {
+  beforeEach(() => { vi.clearAllMocks() })
+
+  it('renders reply detail for an assistant message with metadata', () => {
+    const messages: ChatMessage[] = [
+      { id: 'u-1', role: 'user', content: 'hi' },
+      {
+        id: 'a-1',
+        role: 'assistant',
+        content: 'Hello',
+        replyMeta: {
+          provider: 'openrouter',
+          requestedTarget: 'openrouter/auto',
+          targetKind: 'router',
+        },
+      },
+    ]
+    render(<AiHarnessChatPanel {...defaultProps} messages={messages} />)
+
+    const detail = screen.getByRole('note', { name: 'Reply target detail' })
+    expect(detail).toBeDefined()
+    expect(detail.textContent).toContain('Remote')
+    expect(detail.textContent).toContain('OpenRouter')
+    expect(detail.textContent).toContain('openrouter/auto')
+    expect(detail.textContent).toContain('Router')
+  })
+
+  it('renders local context for a local provider reply', () => {
+    const messages: ChatMessage[] = [
+      {
+        id: 'a-1',
+        role: 'assistant',
+        content: 'Hello',
+        replyMeta: {
+          provider: 'local',
+          requestedTarget: 'onnx-community/Qwen2.5-0.5B-Instruct',
+        },
+      },
+    ]
+    render(<AiHarnessChatPanel {...defaultProps} messages={messages} />)
+
+    const detail = screen.getByRole('note', { name: 'Reply target detail' })
+    expect(detail.textContent).toContain('Local')
+    expect(detail.textContent).toContain('onnx-community/Qwen2.5-0.5B-Instruct')
+  })
+
+  it('renders model kind label for a concrete model target', () => {
+    const messages: ChatMessage[] = [
+      {
+        id: 'a-1',
+        role: 'assistant',
+        content: 'Hello',
+        replyMeta: {
+          provider: 'openrouter',
+          requestedTarget: 'openai/gpt-4o-mini',
+          targetKind: 'model',
+        },
+      },
+    ]
+    render(<AiHarnessChatPanel {...defaultProps} messages={messages} />)
+
+    const detail = screen.getByRole('note', { name: 'Reply target detail' })
+    expect(detail.textContent).toContain('Model')
+    expect(detail.textContent).toContain('openai/gpt-4o-mini')
+  })
+
+  it('shows serving model only when explicitly reported and different from requested', () => {
+    const messages: ChatMessage[] = [
+      {
+        id: 'a-1',
+        role: 'assistant',
+        content: 'Hello',
+        replyMeta: {
+          provider: 'openrouter',
+          requestedTarget: 'openrouter/auto',
+          targetKind: 'router',
+          servingModel: 'openai/gpt-4o-mini',
+        },
+      },
+    ]
+    render(<AiHarnessChatPanel {...defaultProps} messages={messages} />)
+
+    const detail = screen.getByRole('note', { name: 'Reply target detail' })
+    expect(detail.textContent).toContain('Served by')
+    expect(detail.textContent).toContain('openai/gpt-4o-mini')
+  })
+
+  it('hides serving model when it matches the requested target', () => {
+    const messages: ChatMessage[] = [
+      {
+        id: 'a-1',
+        role: 'assistant',
+        content: 'Hello',
+        replyMeta: {
+          provider: 'openrouter',
+          requestedTarget: 'openai/gpt-4o-mini',
+          targetKind: 'model',
+          servingModel: 'openai/gpt-4o-mini',
+        },
+      },
+    ]
+    render(<AiHarnessChatPanel {...defaultProps} messages={messages} />)
+
+    const detail = screen.getByRole('note', { name: 'Reply target detail' })
+    expect(detail.textContent).not.toContain('Served by')
+  })
+
+  it('does not render reply detail for messages without metadata', () => {
+    const messages: ChatMessage[] = [
+      { id: 'u-1', role: 'user', content: 'hi' },
+      { id: 'a-1', role: 'assistant', content: 'Hello' },
+    ]
+    render(<AiHarnessChatPanel {...defaultProps} messages={messages} />)
+
+    expect(screen.queryByRole('note', { name: 'Reply target detail' })).toBeNull()
+  })
+
+  it('does not render reply detail for user messages even with metadata', () => {
+    const messages: ChatMessage[] = [
+      {
+        id: 'u-1',
+        role: 'user',
+        content: 'hi',
+        replyMeta: {
+          provider: 'openrouter',
+          requestedTarget: 'openrouter/auto',
+          targetKind: 'router',
+        },
+      },
+    ]
+    render(<AiHarnessChatPanel {...defaultProps} messages={messages} />)
+
+    expect(screen.queryByRole('note', { name: 'Reply target detail' })).toBeNull()
+  })
+
+  it('renders distinct metadata for each reply after target switches', () => {
+    const messages: ChatMessage[] = [
+      { id: 'u-1', role: 'user', content: 'first' },
+      {
+        id: 'a-1',
+        role: 'assistant',
+        content: 'Routed answer',
+        replyMeta: {
+          provider: 'openrouter',
+          requestedTarget: 'openrouter/auto',
+          targetKind: 'router',
+        },
+      },
+      { id: 'u-2', role: 'user', content: 'second' },
+      {
+        id: 'a-2',
+        role: 'assistant',
+        content: 'Local answer',
+        replyMeta: {
+          provider: 'local',
+          requestedTarget: 'onnx-community/Qwen2.5-0.5B-Instruct',
+        },
+      },
+    ]
+    render(<AiHarnessChatPanel {...defaultProps} messages={messages} />)
+
+    const details = screen.getAllByRole('note', { name: 'Reply target detail' })
+    expect(details).toHaveLength(2)
+    expect(details[0]?.textContent).toContain('openrouter/auto')
+    expect(details[0]?.textContent).toContain('Remote')
+    expect(details[1]?.textContent).toContain('onnx-community/Qwen2.5-0.5B-Instruct')
+    expect(details[1]?.textContent).toContain('Local')
   })
 })
 
