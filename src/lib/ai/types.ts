@@ -1,15 +1,40 @@
 /** Supported AI provider identifiers. */
 export type ProviderId = 'openrouter' | 'ollama' | 'local' | 'chrome-ai'
 
+/** Discriminator for OpenRouter target kinds. */
+export type OpenRouterTargetKind = 'model' | 'router'
+
+/**
+ * Minimal reply attribution snapshotted at dispatch time.
+ *
+ * UI-only metadata: `toProviderMessages` strips it before any outbound
+ * request, so it never reaches a provider. It records what the user asked
+ * for, not what the provider actually ran — `servingModel` is only set when
+ * the provider explicitly reports it, and is never inferred from a router
+ * slug.
+ */
+export interface ChatReplyMeta {
+  /** Provider that produced this reply. */
+  provider: ProviderId
+  /** The model or router slug the user requested at dispatch time. */
+  requestedTarget: string
+  /** Whether the requested target is a router or a concrete model (OpenRouter only). */
+  targetKind?: OpenRouterTargetKind
+  /**
+   * Actual serving model, only when explicitly reported by the provider.
+   * Never inferred from a router slug.
+   */
+  servingModel?: string
+}
+
 /** Chat message with role and content for AI conversation. */
 export interface ChatMessage {
   id?: string
   role: 'system' | 'user' | 'assistant'
   content: string
+  /** UI-only reply attribution; stripped by `toProviderMessages` before sending. */
+  replyMeta?: ChatReplyMeta
 }
-
-/** Discriminator for OpenRouter target kinds. */
-export type OpenRouterTargetKind = 'model' | 'router'
 
 /** An OpenRouter model or router target with display metadata. */
 export interface OpenRouterTarget {

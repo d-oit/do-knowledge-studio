@@ -1,12 +1,13 @@
 'use client'
 
 import { useState, useEffect, useRef } from 'react'
-import { Bot, User, Send, Square, Sparkles, Lightbulb } from 'lucide-react'
+import { Bot, User, Send, Square, Sparkles, Lightbulb, Cpu, Cloud, Route } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { motion } from 'framer-motion'
 import { translate as announceT } from '@/lib/i18n/messages/announce'
 import { translate as aiT } from '@/lib/i18n/messages/ai'
-import type { ChatMessage } from '@/lib/ai'
+import type { ChatMessage, ChatReplyMeta } from '@/lib/ai'
+import { PROVIDER_LABELS } from '@/lib/ai'
 
 interface PromptSuggestion {
   label: string
@@ -34,6 +35,65 @@ interface ChatPanelProps {
   suggestions?: PromptSuggestion[]
 }
 
+/** Providers that run fully on this device (no remote inference). */
+const LOCAL_PROVIDERS = new Set(['local', 'chrome-ai', 'ollama'])
+
+/**
+ * Compact accessible reply attribution shown under an assistant bubble.
+ *
+ * Displays the provider context (local vs remote) and the requested model or
+ * router slug snapped at dispatch time. The actually-served model is shown
+ * only when the provider explicitly reported it — never inferred from a
+ * router slug. Rendered as a non-interactive detail region; keyboard users
+ * reach it through standard browse mode since it carries no focusable
+ * elements.
+ */
+const ReplyMetaDetail = ({ meta }: { meta: ChatReplyMeta }) => {
+  const isLocal = LOCAL_PROVIDERS.has(meta.provider)
+  const ContextIcon = isLocal ? Cpu : Cloud
+  const contextLabel = isLocal
+    ? aiT('ai.chat.replyMeta.localContext')
+    : aiT('ai.chat.replyMeta.remoteContext')
+  const providerLabel = PROVIDER_LABELS[meta.provider]
+  const kindLabel = meta.targetKind === 'router'
+    ? aiT('ai.chat.replyMeta.router')
+    : meta.targetKind === 'model'
+      ? aiT('ai.chat.replyMeta.model')
+      : null
+
+  return (
+    <div
+      className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-caption text-ink-faint"
+      role="note"
+      aria-label={aiT('ai.chat.replyMeta.ariaLabel')}
+    >
+      <span className="flex items-center gap-1">
+        <ContextIcon className="h-3 w-3" aria-hidden="true" />
+        <span>{contextLabel}</span>
+        <span aria-hidden="true">·</span>
+        <span>{providerLabel}</span>
+      </span>
+      <span className="flex items-center gap-1">
+        {meta.targetKind === 'router' && <Route className="h-3 w-3" aria-hidden="true" />}
+        <span>
+          {aiT('ai.chat.replyMeta.requestedTarget')}:{' '}
+          <span className="font-mono">{meta.requestedTarget}</span>
+          {kindLabel && <span className="text-ink-faint"> ({kindLabel})</span>}
+        </span>
+      </span>
+      {meta.servingModel && meta.servingModel !== meta.requestedTarget && (
+        <span className="flex items-center gap-1">
+          <span aria-hidden="true">·</span>
+          <span>
+            {aiT('ai.chat.replyMeta.servingModel')}:{' '}
+            <span className="font-mono">{meta.servingModel}</span>
+          </span>
+        </span>
+      )}
+    </div>
+  )
+}
+
 /** Single chat message row with avatar and bubble styling. */
 const ChatMessageRow = ({ message, reducedMotion }: { message: ChatMessage; reducedMotion: boolean }) => (
   <motion.div
@@ -52,15 +112,20 @@ const ChatMessageRow = ({ message, reducedMotion }: { message: ChatMessage; redu
     >
       {message.role === 'user' ? <User className="h-3.5 w-3.5" /> : <Bot className="h-3.5 w-3.5" />}
     </div>
-    <div
-      className={cn(
-        'max-w-[80%] rounded-2xl px-3.5 py-2.5 text-body-sm leading-relaxed',
-        message.role === 'user'
-          ? 'bg-primary text-primary-foreground rounded-tr-sm'
-          : 'bg-muted text-ink rounded-tl-sm',
+    <div className={cn('max-w-[80%]', message.role === 'user' && 'flex flex-col items-end')}>
+      <div
+        className={cn(
+          'rounded-2xl px-3.5 py-2.5 text-body-sm leading-relaxed',
+          message.role === 'user'
+            ? 'bg-primary text-primary-foreground rounded-tr-sm'
+            : 'bg-muted text-ink rounded-tl-sm',
+        )}
+      >
+        {message.content}
+      </div>
+      {message.role === 'assistant' && message.replyMeta && (
+        <ReplyMetaDetail meta={message.replyMeta} />
       )}
-    >
-      {message.content}
     </div>
   </motion.div>
 )

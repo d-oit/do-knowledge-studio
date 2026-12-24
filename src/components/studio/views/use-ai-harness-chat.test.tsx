@@ -8,11 +8,15 @@ const { mockSendChatStream, mockBuildMessagesAsync, mockCanRequest } = vi.hoiste
   mockCanRequest: vi.fn(),
 }))
 
-vi.mock('@/lib/ai', () => ({
-  sendChatStream: mockSendChatStream,
-  buildMessagesAsync: mockBuildMessagesAsync,
-  useRateLimiter: () => ({ canRequest: mockCanRequest }),
-}))
+vi.mock('@/lib/ai', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/ai')>()
+  return {
+    ...actual,
+    sendChatStream: mockSendChatStream,
+    buildMessagesAsync: mockBuildMessagesAsync,
+    useRateLimiter: () => ({ canRequest: mockCanRequest }),
+  }
+})
 
 import { useAiHarnessChat, type UseAiHarnessChatOptions } from './use-ai-harness-chat'
 import { AppError, ErrorCode } from '@/lib/errors'
@@ -698,5 +702,226 @@ describe('useAiHarnessChat', () => {
     // Same message object identity chain: the second delta updated the bubble
     // in place rather than replacing it with a fresh id-less message.
     expect(finalAssistant?.id).toBe(midStreamId)
+  })
+
+  it('attaches reply metadata snapped at dispatch to a streamed reply', async () => {
+    mockSendChatStream.mockImplementation(async (_request, onChunk) => {
+      onChunk('Hello')
+      onChunk(' world')
+      return resultFor('Hello world')
+    })
+
+    const hook = renderHook(() =>
+      useAiHarnessChat({ ...baseOptions, provider: 'openrouter', model: 'openrouter/auto' }),
+    )
+    act(() => { hook.result.current.setInput('hi') })
+    await act(async () => { await hook.result.current.handleSend() })
+
+    const last = hook.result.current.messages.at(-1)
+    expect(last?.role).toBe('assistant')
+    expect(last?.replyMeta).toEqual({
+      provider: 'openrouter',
+      requestedTarget: 'openrouter/auto',
+      targetKind: 'router',
+    })
+  })
+
+  it('attaches reply metadata to a fallback (non-streamed) reply', async () => {
+    mockSendChatStream.mockResolvedValue(resultFor('A fallback answer'))
+
+    const hook = renderHook(() =>
+      useAiHarnessChat({ ...baseOptions, provider: 'openrouter', model: 'openai/gpt-4o-mini' }),
+    )
+    act(() => { hook.result.current.setInput('hi') })
+    await act(async () => { await hook.result.current.handleSend() })
+
+    const last = hook.result.current.messages.at(-1)
+    expect(last?.replyMeta).toEqual({
+      provider: 'openrouter',
+      requestedTarget: 'openai/gpt-4o-mini',
+      targetKind: 'model',
+    })
+  })
+
+  it('preserves reply metadata across streamed deltas', async () => {
+    const { promise: firstDeltaSeen, resolve: markFirstDelta } = Promise.withResolvers<void>()
+    const { promise: resumeStream, resolve: resume } = Promise.withResolvers<void>()
+
+    mockSendChatStream.mockImplementation(async (_request, onChunk) => {
+      onChunk('Chunk 1')
+      markFirstDelta()
+      await resumeStream
+      onChunk(' Chunk 2')
+      return resultFor('Chunk 1 Chunk 2')
+    })
+
+    const hook = renderHook(() =>
+      useAiHarnessChat({ ...baseOptions, provider: 'openrouter', model: 'openrouter/free' }),
+    )
+    act(() => { hook.result.current.setInput('hi') })
+    let pending: Promise<void> = Promise.resolve()
+    act(() => { pending = hook.result.current.handleSend() })
+
+    await act(async () => { await firstDeltaSeen })
+    const midStream = hook.result.current.messages.at(-1)
+    expect(midStream?.replyMeta?.requestedTarget).toBe('openrouter/free')
+
+    act(() => { resume() })
+    await act(async () => { await pending })
+
+    const final = hook.result.current.messages.at(-1)
+    expect(final?.replyMeta?.requestedTarget).toBe('openrouter/free')
+    expect(final?.replyMeta?.provider).toBe('openrouter')
+  })
+
+  it('keeps reply metadata accurate after switching targets between turns', async () => {
+    mockSendChatStream.mockResolvedValue(resultFor('answer'))
+
+    interface SwitchProps {
+      provider: 'openrouter' | 'local'
+      model: string
+    }
+
+    const hook = renderHook(
+      (props: SwitchProps) => useAiHarnessChat({ ...baseOptions, ...props }),
+      { initialProps: { provider: 'openrouter', model: 'openrouter/auto' } as SwitchProps },
+    )
+
+    // Turn 1: routed answer via OpenRouter auto router.
+    await act(async () => { await hook.result.current.handleSend('first') })
+
+    // Switch to a local model.
+    hook.rerender({ provider: 'local', model: 'onnx-community/Qwen2.5-0.5B-Instruct' })
+    await act(async () => { await hook.result.current.handleSend('second') })
+
+    // Switch back to a different router.
+    hook.rerender({ provider: 'openrouter', model: 'openrouter/free' })
+    await act(async () => { await hook.result.current.handleSend('third') })
+
+    const assistants = hook.result.current.messages.filter((m) => m.role === 'assistant' && m.replyMeta)
+    expect(assistants).toHaveLength(3)
+    expect(assistants[0]?.replyMeta).toEqual({
+      provider: 'openrouter',
+      requestedTarget: 'openrouter/auto',
+      targetKind: 'router',
+    })
+    expect(assistants[1]?.replyMeta).toEqual({
+      provider: 'local',
+      requestedTarget: 'onnx-community/Qwen2.5-0.5B-Instruct',
+      targetKind: undefined,
+    })
+    expect(assistants[2]?.replyMeta).toEqual({
+      provider: 'openrouter',
+      requestedTarget: 'openrouter/free',
+      targetKind: 'router',
+    })
+  })
+
+  it('does not attach reply metadata to error bubbles', async () => {
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    mockSendChatStream.mockRejectedValue(new Error('provider exploded'))
+
+    const hook = renderHook(() =>
+      useAiHarnessChat({ ...baseOptions, provider: 'openrouter', model: 'openrouter/auto' }),
+    )
+    act(() => { hook.result.current.setInput('hi') })
+    await act(async () => { await hook.result.current.handleSend() })
+
+    const last = hook.result.current.messages.at(-1)
+    expect(last?.role).toBe('assistant')
+    expect(last?.content).toContain('[Error]')
+    expect(last?.replyMeta).toBeUndefined()
+    consoleSpy.mockRestore()
+  })
+
+  it('does not attach reply metadata to rate-limit bubbles', async () => {
+    mockCanRequest.mockReturnValue({ allowed: false, retryAfterMs: 5000 })
+
+    const hook = renderHook(() =>
+      useAiHarnessChat({ ...baseOptions, provider: 'openrouter', model: 'openrouter/auto' }),
+    )
+    act(() => { hook.result.current.setInput('hi') })
+    await act(async () => { await hook.result.current.handleSend() })
+
+    const last = hook.result.current.messages.at(-1)
+    expect(last?.role).toBe('assistant')
+    expect(last?.replyMeta).toBeUndefined()
+  })
+
+  it('does not attach reply metadata to timeout bubbles', async () => {
+    const abortSignalStatics = AbortSignal as unknown as Record<string, unknown>
+    const anyBackup = abortSignalStatics.any
+    const timeoutBackup = abortSignalStatics.timeout
+    delete abortSignalStatics.any
+    delete abortSignalStatics.timeout
+
+    mockSendChatStream.mockImplementation((request) => {
+      const { promise, reject } = Promise.withResolvers<ChatResult>()
+      request.signal?.addEventListener('abort', () => {
+        reject(request.signal?.reason ?? new DOMException('Aborted', 'AbortError'))
+      })
+      return promise
+    })
+
+    const hook = renderHook(() =>
+      useAiHarnessChat({ ...baseOptions, provider: 'openrouter', model: 'openrouter/auto' }),
+    )
+    act(() => { hook.result.current.setInput('hi') })
+
+    vi.useFakeTimers()
+    try {
+      let turn: Promise<void> | undefined
+      await act(async () => {
+        turn = hook.result.current.handleSend()
+        await vi.advanceTimersByTimeAsync(120_000)
+      })
+      await act(async () => { await turn })
+    } finally {
+      vi.useRealTimers()
+      abortSignalStatics.any = anyBackup
+      abortSignalStatics.timeout = timeoutBackup
+    }
+
+    const last = hook.result.current.messages.at(-1)
+    expect(last?.role).toBe('assistant')
+    expect(last?.content).toContain('[Error]')
+    expect(last?.replyMeta).toBeUndefined()
+  })
+
+  it('leaves legacy messages without metadata untouched', async () => {
+    mockSendChatStream.mockResolvedValue(resultFor('answer'))
+
+    const hook = renderHook(() => useAiHarnessChat({ ...baseOptions }))
+
+    // The initial assistant message has no replyMeta (legacy/initial message).
+    expect(hook.result.current.messages[0]?.replyMeta).toBeUndefined()
+
+    await act(async () => { await hook.result.current.handleSend('hi') })
+
+    // Initial message still has no metadata; only the new reply does.
+    expect(hook.result.current.messages[0]?.replyMeta).toBeUndefined()
+    const last = hook.result.current.messages.at(-1)
+    expect(last?.replyMeta).toBeDefined()
+  })
+
+  it('does not invent a serving model from a router slug', async () => {
+    mockSendChatStream.mockImplementation(async (_request, onChunk) => {
+      onChunk('Routed answer')
+      // The result reports the router slug as model (the requested target),
+      // not an actual serving model. The metadata must not fabricate one.
+      return { content: 'Routed answer', provider: 'openrouter', model: 'openrouter/auto' }
+    })
+
+    const hook = renderHook(() =>
+      useAiHarnessChat({ ...baseOptions, provider: 'openrouter', model: 'openrouter/auto' }),
+    )
+    act(() => { hook.result.current.setInput('hi') })
+    await act(async () => { await hook.result.current.handleSend() })
+
+    const last = hook.result.current.messages.at(-1)
+    expect(last?.replyMeta?.requestedTarget).toBe('openrouter/auto')
+    expect(last?.replyMeta?.targetKind).toBe('router')
+    // No servingModel is set — it is never inferred from a router slug.
+    expect(last?.replyMeta?.servingModel).toBeUndefined()
   })
 })
