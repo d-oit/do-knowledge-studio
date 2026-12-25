@@ -77,6 +77,11 @@ export const bundleEntities = (bundle: LoadedBundle): PwaEntityLike[] =>
     description: concept.description,
     content: concept.content,
     tags: concept.tags,
+    // Aliases feed the shared BM25 engine (#1465). Conditionally spread:
+    // exactOptionalPropertyTypes rejects explicit undefined.
+    ...(concept.aliases !== undefined && concept.aliases.length > 0
+      ? { aliases: concept.aliases }
+      : {}),
   }))
 
 /**

@@ -86,4 +86,62 @@ describe('buildOkfBundle', () => {
     const paths = bundle.files.map((f) => f.path).filter((p) => p.startsWith('concepts/'))
     expect(paths).toEqual(['concepts/hello-world.md', 'concepts/hello-world-2.md'])
   })
+
+  it('emits aliases in frontmatter and round-trips them through the parser (#1465)', () => {
+    const withAliases: CoreExportEntity[] = [
+      {
+        id: 'concepts/robert',
+        name: 'Robert',
+        type: 'person',
+        description: 'A person',
+        content: 'Robert body.',
+        tags: [],
+        aliases: ['Bob', 'Bobby', 'Rob'],
+      },
+    ]
+    const bundle = buildOkfBundle(withAliases, [])
+    const doc = bundle.files.find((f) => f.path === 'persons/robert.md')
+    expect(doc?.content).toContain('aliases:')
+    expect(doc?.content).toContain('- Bob')
+    expect(doc?.content).toContain('- Bobby')
+    expect(doc?.content).toContain('- Rob')
+
+    // Round-trip: parser preserves exact aliases
+    const files = new Map(bundle.files.map((f) => [f.path, f.content]))
+    const loaded = parseBundleFiles(files)
+    const robert = loaded.concepts.find((c) => c.id === 'persons/robert')
+    expect(robert?.aliases).toEqual(['Bob', 'Bobby', 'Rob'])
+    expect(robert?.name).toBe('Robert')
+  })
+
+  it('omits aliases frontmatter when absent or empty (legacy byte-identical) (#1465)', () => {
+    const noAliases: CoreExportEntity[] = [
+      { id: 'a', name: 'Plain', type: 'concept', description: '', content: 'body', tags: [] },
+      { id: 'b', name: 'Empty', type: 'concept', description: '', content: 'body', tags: [], aliases: [] },
+    ]
+    const bundle = buildOkfBundle(noAliases, [])
+    for (const f of bundle.files) {
+      if (f.path === 'index.md' || f.path === 'log.md') continue
+      expect(f.content).not.toContain('aliases:')
+    }
+  })
+
+  it('preserves Unicode and YAML-sensitive aliases safely (#1465)', () => {
+    const tricky: CoreExportEntity[] = [
+      {
+        id: 'concepts/tricky',
+        name: 'Tricky',
+        type: 'concept',
+        description: '',
+        content: 'body',
+        tags: [],
+        aliases: ['café', 'naïve', 'quote"inside', "it's", 'colon: value', 'line\nbreak'],
+      },
+    ]
+    const bundle = buildOkfBundle(tricky, [])
+    const files = new Map(bundle.files.map((f) => [f.path, f.content]))
+    const loaded = parseBundleFiles(files)
+    const concept = loaded.concepts.find((c) => c.id === 'concepts/tricky')
+    expect(concept?.aliases).toEqual(['café', 'naïve', 'quote"inside', "it's", 'colon: value', 'line\nbreak'])
+  })
 })

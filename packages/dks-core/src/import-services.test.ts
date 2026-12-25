@@ -85,6 +85,36 @@ describe('parseOkfImportBundle (shared service)', () => {
     ]))
     expect(unsupported.errors.some((e) => e.includes('unsupported okf_version'))).toBe(true)
   })
+
+  it('preserves aliases from frontmatter through the import service (#1465)', () => {
+    const WITH_ALIASES = [
+      '---',
+      'type: Person',
+      'title: Robert',
+      'aliases:',
+      '  - Bob',
+      '  - Bobby',
+      '---',
+      '',
+      'Robert body.',
+    ].join('\n')
+    const result = parseOkfImportBundle(new Map([
+      ['index.md', INDEX],
+      ['persons/robert.md', WITH_ALIASES],
+    ]))
+    expect(result.errors).toEqual([])
+    expect(result.entities).toHaveLength(1)
+    expect(result.entities[0]?.aliases).toEqual(['Bob', 'Bobby'])
+    expect(result.entities[0]?.name).toBe('Robert')
+  })
+
+  it('omits aliases when frontmatter has none (#1465)', () => {
+    const result = parseOkfImportBundle(new Map([
+      ['index.md', INDEX],
+      ['concepts/beta.md', BETA],
+    ]))
+    expect(result.entities[0]?.aliases).toBeUndefined()
+  })
 })
 
 const VAULT = new Map<string, string>([

@@ -239,6 +239,8 @@ export interface ImportedEntityLike {
   description: string
   content: string
   tags: string[]
+  /** Alternate names from frontmatter `aliases` (#1465). */
+  aliases?: string[]
   createdAt: string
   updatedAt: string
   /** Bundle ids this concept links to from its `# Related` section. */
@@ -316,6 +318,9 @@ export const parseOkfImportBundle = (
       createdAt: nowIso,
       updatedAt: nowIso,
       relatedIds: concept.relatedIds,
+    }
+    if (concept.aliases !== undefined && concept.aliases.length > 0) {
+      entity.aliases = concept.aliases
     }
     result.entities.push(entity)
     for (const claim of concept.claims) {

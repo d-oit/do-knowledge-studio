@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { LoadedBundle } from 'dks-core'
 import {
   BUNDLE_ENV_VAR,
   DEFAULT_BUNDLE_PATH,
@@ -75,6 +76,25 @@ describe('bundle adapters', () => {
       const graphPerf = entities.find((entity) => entity.id === SEED_GRAPH_PERF_ID)
       expect(graphPerf?.type).toBe('Concept')
       expect(graphPerf?.tags).toEqual(['graph', 'perf'])
+    })
+  })
+
+  it('bundleEntities preserves concept aliases for alias-only search (#1465)', async () => {
+    await withTempDir(async (dir) => {
+      const bundle = await loadBundle(nodeFsPort, await seedBundle(dir))
+      // Inject aliases into a concept and verify they reach the search doc.
+      const withAliases: LoadedBundle = {
+        ...bundle,
+        concepts: bundle.concepts.map((c) =>
+          c.id === SEED_GRAPH_PERF_ID ? { ...c, aliases: ['GraphPerf', 'perf-graph'] } : c,
+        ),
+      }
+      const entities = bundleEntities(withAliases)
+      const graphPerf = entities.find((entity) => entity.id === SEED_GRAPH_PERF_ID)
+      expect(graphPerf?.aliases).toEqual(['GraphPerf', 'perf-graph'])
+      // Concepts without aliases must not gain an explicit undefined.
+      const orphan = entities.find((entity) => entity.id === SEED_ORPHAN_ID)
+      expect(orphan?.aliases).toBeUndefined()
     })
   })
 

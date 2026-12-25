@@ -19,6 +19,8 @@ export interface CoreExportEntity {
   description: string
   content: string
   tags: readonly string[]
+  /** Alternate names, emitted as frontmatter `aliases` when non-empty (#1465). */
+  aliases?: readonly string[]
 }
 
 /** Minimal structural shape of a claim to export (PWA `Claim` satisfies it). */
@@ -145,6 +147,11 @@ const buildConceptDoc = (e: CoreExportEntity, claims: CoreExportClaim[], studioV
     tags: e.tags,
     status: 'stable',
     generated: { by: `do-knowledge-studio/${studioVersion}`, at: now.toISOString() },
+  }
+  // Aliases are opt-in: omitted entirely when absent or empty so legacy
+  // alias-free bundles produce byte-identical output (#1465).
+  if (e.aliases !== undefined && e.aliases.length > 0) {
+    frontmatter.aliases = [...e.aliases]
   }
   if (sources.length) {
     frontmatter.sources = sources

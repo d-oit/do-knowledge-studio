@@ -194,6 +194,39 @@ Body text.
     const result = parseOkfBundle(filesMap)
     expect(result.errors).toHaveLength(0)
   })
+
+  it('preserves aliases from frontmatter onto the studio entity (#1465)', () => {
+    const filesMap = new Map<string, string>()
+    filesMap.set('index.md', '---\nokf_version: "0.2"\n---\n# Knowledge Bundle')
+    filesMap.set(
+      'persons/robert.md',
+      `---
+type: Person
+title: Robert
+aliases:
+  - Bob
+  - Bobby
+---
+
+Robert body.
+`,
+    )
+
+    const result = parseOkfBundle(filesMap)
+    expect(result.errors).toHaveLength(0)
+    expect(result.entities).toHaveLength(1)
+    expect(result.entities[0].aliases).toEqual(['Bob', 'Bobby'])
+    expect(result.entities[0].name).toBe('Robert')
+  })
+
+  it('leaves aliases undefined when frontmatter has none (#1465)', () => {
+    const filesMap = new Map<string, string>()
+    filesMap.set('index.md', '---\nokf_version: "0.2"\n---\n# Knowledge Bundle')
+    filesMap.set('concepts/plain.md', '---\ntype: Concept\ntitle: Plain\n---\n\nBody')
+
+    const result = parseOkfBundle(filesMap)
+    expect(result.entities[0].aliases).toBeUndefined()
+  })
 })
 describe('OKF Bundle Import — §2 bundle-relative path contract', () => {
   /** Builds a minimal valid bundle with one extra file at `path`. */

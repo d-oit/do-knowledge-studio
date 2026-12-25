@@ -145,4 +145,59 @@ describe('LibraryIndex', () => {
     pwaResetSearchCache()
     expect(index.search('alpha', 10).length).toBe(2)
   })
+
+  describe('aliases (#1465)', () => {
+    const aliasIndex = new LibraryIndex([
+      concept({ id: 'robert', name: 'Robert', aliases: ['Bob', 'Bobby'] }),
+      concept({ id: 'alice', name: 'Alice', aliases: ['Ally'] }),
+      concept({ id: 'charlie', name: 'Charlie' }),
+    ])
+
+    it('finds a concept by alias-only search term', () => {
+      const hits = aliasIndex.search('Bobby', 10)
+      expect(hits.map((h) => h.concept.id)).toContain('robert')
+    })
+
+    it('resolves a unique alias case-insensitively', () => {
+      const result = aliasIndex.resolve('bob')
+      expect('concept' in result && result.concept.id).toBe('robert')
+      const result2 = aliasIndex.resolve('ALLY')
+      expect('concept' in result2 && result2.concept.id).toBe('alice')
+    })
+
+    it('reports ambiguous aliases with candidate ids', () => {
+      const ambiguous = new LibraryIndex([
+        concept({ id: 'a1', name: 'Alpha One', aliases: ['Shared'] }),
+        concept({ id: 'a2', name: 'Alpha Two', aliases: ['shared'] }),
+      ])
+      const result = ambiguous.resolve('Shared')
+      expect('error' in result && result.error).toContain('alias of 2 concepts')
+      expect('error' in result && result.error).toContain('a1')
+      expect('error' in result && result.error).toContain('a2')
+    })
+
+    it('name match takes priority over another concept\'s alias', () => {
+      const collision = new LibraryIndex([
+        concept({ id: 'named', name: 'Bob' }),
+        concept({ id: 'aliased', name: 'Robert', aliases: ['Bob'] }),
+      ])
+      // "Bob" is the name of 'named' and an alias of 'aliased'.
+      // Name wins — deterministic, documented, never silently wrong.
+      const result = collision.resolve('Bob')
+      expect('concept' in result && result.concept.id).toBe('named')
+    })
+
+    it('returns absence error for unknown alias', () => {
+      const result = aliasIndex.resolve('Nonexistent')
+      expect('error' in result && result.error).toContain('No concept found')
+    })
+
+    it('does not duplicate a concept id when the same alias repeats on one concept', () => {
+      const dup = new LibraryIndex([
+        concept({ id: 'd1', name: 'Delta', aliases: ['D', 'D', 'd'] }),
+      ])
+      const result = dup.resolve('D')
+      expect('concept' in result && result.concept.id).toBe('d1')
+    })
+  })
 })
