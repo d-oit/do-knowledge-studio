@@ -8,7 +8,7 @@ vi.mock('lucide-react', () => {
   const Icon = ({ className }: { className?: string }) => (
     <span data-testid="icon" className={className} />
   )
-  return { AlertTriangle: Icon, Download: Icon, X: Icon }
+  return { AlertTriangle: Icon, Download: Icon, RefreshCw: Icon, X: Icon }
 })
 
 vi.mock('@/lib/utils', () => ({
@@ -17,6 +17,10 @@ vi.mock('@/lib/utils', () => ({
 
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
+}))
+
+vi.mock('@/lib/studio/canonical-storage-retry', () => ({
+  retryCanonicalStorageOpen: vi.fn(() => Promise.resolve({ ok: true, error: null })),
 }))
 
 /** A stored envelope containing one entity, as a real rejection would leave. */
@@ -148,5 +152,7 @@ describe('QuarantineBanner', () => {
     // Hiding "your work is not being saved" would hide the only warning.
     expect(screen.queryByRole('button', { name: /hide/i })).toBeNull()
     expect(screen.queryByRole('button', { name: /download copy/i })).toBeNull()
+    // A transient open failure offers a retry instead of a download (#1454).
+    expect(screen.getByRole('button', { name: /retry loading library/i })).toBeDefined()
   })
 })

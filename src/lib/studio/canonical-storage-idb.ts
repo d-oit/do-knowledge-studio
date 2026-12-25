@@ -34,17 +34,66 @@ export const REVISION_CREATED_INDEX = 'by-created'
 
 const log = logger.child({ area: 'store' })
 
-let dbPromise: Promise<IDBDatabase> | null = null
+/**
+ * A single open attempt (#1454).
+ *
+ * The previous code cached one module-level `dbPromise` and never cleared it
+ * on `onerror`/`onblocked`, so a transient open failure poisoned every
+ * subsequent call until a full page reload. Each attempt is now a distinct
+ * object; cache guards compare object identity (`currentAttempt === attempt`),
+ * so a late callback from a superseded attempt closes its database handle
+ * without touching the current attempt.
+ *
+ * Lifecycle:
+ * - **Pending**: concurrent callers share the same promise (single-flight).
+ * - **Resolved**: the healthy connection is cached and reused until
+ *   `onversionchange` fires.
+ * - **Rejected**: the attempt is cleared immediately so the next call starts
+ *   a fresh open — a transient failure never poisons future attempts.
+ */
+interface DbAttempt {
+  readonly promise: Promise<IDBDatabase>
+}
+
+let currentAttempt: DbAttempt | null = null
+
+/**
+ * Clears the cached attempt only when `attempt` is still the current one.
+ * A late callback from a superseded attempt must not evict a newer healthy
+ * attempt (#1454).
+ */
+const clearAttemptIfCurrent = (attempt: DbAttempt): void => {
+  if (currentAttempt === attempt) {
+    currentAttempt = null
+  }
+}
 
 /** Open (and cache) the canonical database. */
 export const openCanonicalDatabase = (): Promise<IDBDatabase> => {
-  if (dbPromise !== null) return dbPromise
+  // Reuse the cached attempt when one exists — whether still pending
+  // (single-flight) or already resolved (healthy connection). A rejected
+  // attempt clears itself in settleReject, so it never reaches this check.
+  if (currentAttempt !== null) {
+    return currentAttempt.promise
+  }
+
   const { promise, resolve, reject } = Promise.withResolvers<IDBDatabase>()
+  const attempt: DbAttempt = { promise }
+
+  const settleReject = (error: Error): void => {
+    // Clear the cached slot BEFORE rejecting so the next call to
+    // openCanonicalDatabase() starts a fresh attempt (#1454). The
+    // clearAttemptIfCurrent guard ensures a late rejection from a superseded
+    // attempt cannot evict a newer healthy one.
+    clearAttemptIfCurrent(attempt)
+    reject(error)
+  }
+
   if (typeof indexedDB === 'undefined') {
-    reject(new Error('IndexedDB is not available'))
-    dbPromise = promise
+    settleReject(new Error('IndexedDB is not available'))
     return promise
   }
+
   const request = indexedDB.open(CANONICAL_DB_NAME, CANONICAL_DB_VERSION)
   request.onupgradeneeded = () => {
     const db = request.result
@@ -59,15 +108,27 @@ export const openCanonicalDatabase = (): Promise<IDBDatabase> => {
   }
   request.onsuccess = () => {
     const db = request.result
+    // A late success from a superseded attempt must not resolve the current
+    // attempt's promise or leak an unclosed handle (#1454). The superseded
+    // promise is rejected (not left pending) so any code awaiting it — e.g.
+    // closeCanonicalDatabase() during test cleanup — unblocks instead of
+    // hanging forever.
+    if (currentAttempt !== attempt) {
+      db.close()
+      reject(new Error('IndexedDB open was superseded by a newer attempt'))
+      return
+    }
     db.onversionchange = () => {
       db.close()
-      dbPromise = null
+      clearAttemptIfCurrent(attempt)
     }
     resolve(db)
   }
-  request.onerror = () => reject(request.error ?? new Error('IndexedDB open failed'))
-  request.onblocked = () => reject(new Error('IndexedDB open was blocked by another tab'))
-  dbPromise = promise
+  request.onerror = () =>
+    settleReject(request.error ?? new Error('IndexedDB open failed'))
+  request.onblocked = () =>
+    settleReject(new Error('IndexedDB open was blocked by another tab'))
+  currentAttempt = attempt
   return promise
 }
 
@@ -197,11 +258,11 @@ export const deleteIndexedEnvelope = async (): Promise<void> =>
 
 /** Close the cached database handle (tests/reset). */
 export const closeCanonicalDatabase = async (): Promise<void> => {
-  const pending = dbPromise
-  dbPromise = null
-  if (pending === null) return
+  const attempt = currentAttempt
+  currentAttempt = null
+  if (attempt === null) return
   try {
-    ;(await pending).close()
+    ;(await attempt.promise).close()
   } catch (error) {
     log.warn('Failed to close the canonical test database', { error })
   }
