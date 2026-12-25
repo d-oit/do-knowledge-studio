@@ -67,6 +67,14 @@ const messages = {
   /** Body for the unpreserved case when the bytes could not be read back. */
   'announce.quarantineUnpreservedBodyUnreadable':
     'We could not keep a safe copy and cannot read the original bytes, so there is nothing to download. Nothing you change now will be saved. Free up storage or allow site data, then reload.',
+  /** Retry button for transient canonical storage open failures (#1454). */
+  'announce.quarantineRetryStorage': 'Retry loading library',
+  /** Spoken when the storage retry is in progress. */
+  'announce.quarantineRetryStorageBusy': 'Retrying…',
+  /** Toast when the storage retry succeeds. */
+  'announce.quarantineRetryStorageSucceeded': 'Library loaded successfully',
+  /** Toast when the storage retry fails. */
+  'announce.quarantineRetryStorageFailed': 'Could not load the library. Try again or reload the page.',
   /** Spoken confirmation after a download. */
   'announce.preservedLibraryDownloaded': 'Preserved library downloaded',
   /** Toast when the download fails. */

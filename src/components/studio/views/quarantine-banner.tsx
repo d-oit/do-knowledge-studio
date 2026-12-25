@@ -1,11 +1,12 @@
 'use client'
 
 import { useCallback, useState } from 'react'
-import { AlertTriangle, Download, X } from 'lucide-react'
+import { AlertTriangle, Download, RefreshCw, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAnnouncer } from '@/lib/a11y/announcer'
 import { translate as t } from '@/lib/i18n/messages/announce'
 import { describeQuarantine, type QuarantineRecord } from '@/lib/studio/hydration-quarantine'
+import { retryCanonicalStorageOpen } from '@/lib/studio/canonical-storage-retry'
 import { cn } from '@/lib/utils'
 import { logger } from '@/lib/logging/logger'
 
@@ -173,6 +174,47 @@ const PreservedBanner = ({ record }: { record: QuarantineRecord }) => {
   )
 }
 
+/** Retry button for transient canonical storage open failures (#1454). */
+const RetryStorageButton = () => {
+  const [retrying, setRetrying] = useState(false)
+  const announce = useAnnouncer()
+
+  const handleRetry = useCallback(async () => {
+    setRetrying(true)
+    try {
+      const result = await retryCanonicalStorageOpen()
+      if (result.ok) {
+        toast.success(t('announce.quarantineRetryStorageSucceeded'))
+        announce(t('announce.quarantineRetryStorageSucceeded'))
+      } else {
+        toast.error(result.error ?? t('announce.quarantineRetryStorageFailed'))
+      }
+    } finally {
+      setRetrying(false)
+    }
+  }, [announce])
+
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        void handleRetry()
+      }}
+      disabled={retrying}
+      aria-busy={retrying}
+      className={ACTION_CLASS}
+    >
+      <RefreshCw
+        aria-hidden="true"
+        className={cn('h-3.5 w-3.5', retrying && 'animate-spin')}
+      />
+      {retrying
+        ? t('announce.quarantineRetryStorageBusy')
+        : t('announce.quarantineRetryStorage')}
+    </button>
+  )
+}
+
 /** Urgent banner for a refusal with no preserved copy: nothing is being saved. */
 const UnpreservedBanner = ({ reason, raw }: { reason: string; raw: string | null }) => (
   <AlertShell
@@ -180,7 +222,16 @@ const UnpreservedBanner = ({ reason, raw }: { reason: string; raw: string | null
     testId="quarantine-unpreserved-banner"
     tone="border-destructive/50 bg-destructive/10"
     title={t('announce.quarantineUnpreservedTitle')}
-    actions={raw === null ? undefined : <RawBackupButton raw={raw} />}
+    actions={
+      <>
+        {/* When no bytes could be read at all (raw === null), the failure is
+            a transient storage open error — offer a retry without reload
+            (#1454). When bytes were read but failed validation, retrying the
+            open would not help; only the download is offered. */}
+        {raw === null && <RetryStorageButton />}
+        {raw !== null && <RawBackupButton raw={raw} />}
+      </>
+    }
   >
     <p className="mt-1 text-body-sm text-ink-soft">
       {raw === null
