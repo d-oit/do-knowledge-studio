@@ -35,14 +35,14 @@ export const REVISION_CREATED_INDEX = 'by-created'
 const log = logger.child({ area: 'store' })
 
 /**
- * A single open attempt with generation tracking (#1454).
+ * A single open attempt (#1454).
  *
  * The previous code cached one module-level `dbPromise` and never cleared it
  * on `onerror`/`onblocked`, so a transient open failure poisoned every
- * subsequent call until a full page reload. Each attempt now carries a
- * generation number; only the current generation may resolve, reject, or
- * clear the cached slot. A late callback from a superseded attempt closes its
- * database handle without touching the current attempt.
+ * subsequent call until a full page reload. Each attempt is now a distinct
+ * object; cache guards compare object identity (`currentAttempt === attempt`),
+ * so a late callback from a superseded attempt closes its database handle
+ * without touching the current attempt.
  *
  * Lifecycle:
  * - **Pending**: concurrent callers share the same promise (single-flight).
@@ -52,14 +52,10 @@ const log = logger.child({ area: 'store' })
  *   a fresh open — a transient failure never poisons future attempts.
  */
 interface DbAttempt {
-  readonly generation: number
   readonly promise: Promise<IDBDatabase>
-  /** True once resolved; false while pending or after rejection. */
-  resolved: boolean
 }
 
 let currentAttempt: DbAttempt | null = null
-let generationCounter = 0
 
 /**
  * Clears the cached attempt only when `attempt` is still the current one.
@@ -81,9 +77,8 @@ export const openCanonicalDatabase = (): Promise<IDBDatabase> => {
     return currentAttempt.promise
   }
 
-  const generation = ++generationCounter
   const { promise, resolve, reject } = Promise.withResolvers<IDBDatabase>()
-  const attempt: DbAttempt = { generation, promise, resolved: false }
+  const attempt: DbAttempt = { promise }
 
   const settleReject = (error: Error): void => {
     // Clear the cached slot BEFORE rejecting so the next call to
@@ -123,7 +118,6 @@ export const openCanonicalDatabase = (): Promise<IDBDatabase> => {
       reject(new Error('IndexedDB open was superseded by a newer attempt'))
       return
     }
-    attempt.resolved = true
     db.onversionchange = () => {
       db.close()
       clearAttemptIfCurrent(attempt)
