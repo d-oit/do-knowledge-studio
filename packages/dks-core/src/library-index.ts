@@ -43,6 +43,9 @@ const toEntityDoc = (c: BundleConcept): PwaEntityLike => {
     description: c.description,
     content: claimText.length === 0 ? c.content : `${c.content}\n${claimText}`,
     tags: c.tags,
+    // Aliases feed the shared BM25 engine, which already indexes them (#1465).
+    // Conditionally spread: exactOptionalPropertyTypes rejects explicit undefined.
+    ...(c.aliases !== undefined && c.aliases.length > 0 ? { aliases: c.aliases } : {}),
   }
 }
 
@@ -54,6 +57,8 @@ export class LibraryIndex {
   private readonly byId = new Map<string, BundleConcept>()
   /** Concept ids by lowercase name. */
   private readonly idsByName = new Map<string, string[]>()
+  /** Concept ids by lowercase alias (#1465). */
+  private readonly idsByAlias = new Map<string, string[]>()
   /** Concept docs laid out for the shared retrieval engine. */
   private readonly docs: PwaEntityLike[]
   /** Graph entities for the shared traversal engine. */
@@ -72,6 +77,13 @@ export class LibraryIndex {
       this.byId.set(c.id, c)
       const key = c.name.toLowerCase()
       this.idsByName.set(key, [...(this.idsByName.get(key) ?? []), c.id])
+      for (const alias of c.aliases ?? []) {
+        const aliasKey = alias.toLowerCase()
+        const ids = this.idsByAlias.get(aliasKey) ?? []
+        if (!ids.includes(c.id)) {
+          this.idsByAlias.set(aliasKey, [...ids, c.id])
+        }
+      }
     }
   }
 
@@ -90,21 +102,40 @@ export class LibraryIndex {
     return this.idsByName.get(name.toLowerCase()) ?? []
   }
 
+  /** Finds concept ids sharing a case-insensitive alias (#1465). */
+  getIdsByAlias(alias: string): string[] {
+    return this.idsByAlias.get(alias.toLowerCase()) ?? []
+  }
+
   /**
-   * Resolves an `id-or-name` reference: exact id first, then unique name.
-   * @param ref - Concept id or name.
+   * Resolves an `id-or-name-or-alias` reference: exact id first, then unique
+   * name, then unique alias (#1465).
+   *
+   * Name matches take priority over alias matches: a term that is both one
+   * concept's name and another's alias resolves to the named concept. This is
+   * deterministic and documented — aliases never silently override names.
+   *
+   * @param ref - Concept id, name, or alias.
    * @returns The concept, or an error describing ambiguity/absence.
    */
   resolve(ref: string): { concept: BundleConcept } | { error: string } {
     const byId = this.byId.get(ref)
     if (byId) return { concept: byId }
-    const ids = this.getIdsByName(ref)
-    if (ids.length === 1) {
-      const found = this.byId.get(ids[0] ?? '')
+    const nameIds = this.getIdsByName(ref)
+    if (nameIds.length === 1) {
+      const found = this.byId.get(nameIds[0] ?? '')
       if (found) return { concept: found }
     }
-    if (ids.length > 1) {
-      return { error: `"${ref}" names ${ids.length} concepts; pass an id instead: ${ids.join(', ')}.` }
+    if (nameIds.length > 1) {
+      return { error: `"${ref}" names ${nameIds.length} concepts; pass an id instead: ${nameIds.join(', ')}.` }
+    }
+    const aliasIds = this.getIdsByAlias(ref)
+    if (aliasIds.length === 1) {
+      const found = this.byId.get(aliasIds[0] ?? '')
+      if (found) return { concept: found }
+    }
+    if (aliasIds.length > 1) {
+      return { error: `"${ref}" is an alias of ${aliasIds.length} concepts; pass an id instead: ${aliasIds.join(', ')}.` }
     }
     return { error: `No concept found for "${ref}".` }
   }

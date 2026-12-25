@@ -57,6 +57,7 @@ export const parseOkfBundle = (files: Map<string, string>): OkfImportResult => {
     description: e.description,
     content: e.content,
     tags: e.tags,
+    ...(e.aliases !== undefined && e.aliases.length > 0 ? { aliases: e.aliases } : {}),
     createdAt: e.createdAt,
     updatedAt: e.updatedAt,
     links: e.relatedIds.map((targetId) => ({ targetId, relation: OKF_RELATED_RELATION })),
