@@ -2,12 +2,14 @@ import { describe, it, expect, vi } from 'vitest'
 import {
   runAutoBackup,
   defaultAutoBackupDeps,
+  stagingFileName,
   type AutoBackupCorpus,
   type AutoBackupDeps,
 } from './auto-backup-runner'
 import {
   corpusSignature,
   isBackupDue,
+  isManagedArchiveName,
   DEFAULT_AUTO_BACKUP_SETTINGS,
   type AutoBackupSettings,
 } from '@/lib/studio/auto-backup'
@@ -52,7 +54,10 @@ const makeDeps = (existingNewestFirst: string[] = []): AutoBackupDeps & {
     isDue: isBackupDue,
     buildArchive: vi.fn(async () => rawArchive),
     listArchives: vi.fn(async () =>
-      [...existingNewestFirst, ...written].sort().reverse(),
+      [...existingNewestFirst, ...written]
+        .filter(isManagedArchiveName)
+        .sort()
+        .reverse(),
     ),
     writeArchive: vi.fn(async (_dir: DirectoryHandle, name: string) => void written.push(name)),
     // Read-back returns the same raw content the build produced (#1455).
@@ -72,7 +77,11 @@ describe('runAutoBackup', () => {
 
     expect(outcome.ran).toBe(true)
     expect(outcome.fileName).toBe('dks-backup-20261204-110000.dksb')
-    expect(deps.written).toEqual(['dks-backup-20261204-110000.dksb'])
+    // Staged write first, then promotion to the final managed name (#1455 PR 4).
+    expect(deps.written).toEqual([
+      '.dks-staging-dks-backup-20261204-110000.dksb.tmp',
+      'dks-backup-20261204-110000.dksb',
+    ])
   })
 
   it('returns the computed signature and destination in the outcome (#1330, #1331)', async () => {
@@ -216,7 +225,8 @@ describe('runAutoBackup', () => {
       ignoreUnchanged: true,
     })
     expect(outcome.ran).toBe(true)
-    expect(deps.written).toHaveLength(1)
+    // Staging + final promotion (#1455 PR 4).
+    expect(deps.written).toHaveLength(2)
   })
 
   it('does not write an empty corpus', async () => {
@@ -242,7 +252,8 @@ describe('runAutoBackup', () => {
       isReady: () => true,
     })
     expect(outcome.ran).toBe(true)
-    expect(deps.written).toHaveLength(1)
+    // Staging + final promotion (#1455 PR 4).
+    expect(deps.written).toHaveLength(2)
   })
 
   it('rotates beyond keepLast, newest first, protecting the just-written file', async () => {
@@ -253,7 +264,10 @@ describe('runAutoBackup', () => {
     ])
     await runAutoBackup({ ...dueSettings, keepLast: 2 }, CORPUS, makeDir(), deps)
     // The new file occupies one slot, so only one older archive is kept.
-    expect(deps.removed).toEqual([
+    // Filter to managed names: the staging cleanup is also in `removed`
+    // (#1455 PR 4) but is not a rotation victim.
+    const rotationVictims = deps.removed.filter(isManagedArchiveName)
+    expect(rotationVictims).toEqual([
       'dks-backup-20261202-090000.dksb',
       'dks-backup-20261201-090000.dksb',
     ])
@@ -266,7 +280,9 @@ describe('runAutoBackup', () => {
     ])
     const outcome = await runAutoBackup({ ...dueSettings, keepLast: 1 }, CORPUS, makeDir(), deps)
     expect(outcome.ran).toBe(true)
-    expect(deps.removed).toEqual([])
+    // Only the staging cleanup is removed; no rotation victims (#1455 PR 4).
+    const rotationVictims = deps.removed.filter(isManagedArchiveName)
+    expect(rotationVictims).toEqual([])
   })
 
   it('never deletes the just-written file after clock rollback (#1329)', async () => {
@@ -275,17 +291,30 @@ describe('runAutoBackup', () => {
     const rolledBack = { ...dueSettings, keepLast: 2, lastRunAt: '2026-11-20T00:00:00.000Z' }
     const outcome = await runAutoBackup(rolledBack, CORPUS, makeDir(), deps)
     expect(outcome.ran).toBe(true)
-    expect(deps.written).toEqual(['dks-backup-20261201-110000.dksb'])
+    // Staging + final promotion (#1455 PR 4).
+    expect(deps.written).toEqual([
+      '.dks-staging-dks-backup-20261201-110000.dksb.tmp',
+      'dks-backup-20261201-110000.dksb',
+    ])
     // The older-stamped new file must survive the rotation pass.
-    expect(deps.removed).toEqual([])
+    expect(deps.removed).toEqual([
+      '.dks-staging-dks-backup-20261201-110000.dksb.tmp',
+    ])
   })
 
   it('reserves a fresh -N name instead of truncating on a same-second collision (#1329)', async () => {
     const deps = makeDeps(['dks-backup-20261204-110000.dksb'])
     const outcome = await runAutoBackup(dueSettings, CORPUS, makeDir(), deps)
     expect(outcome.ran).toBe(true)
-    expect(deps.written).toEqual(['dks-backup-20261204-110000-1.dksb'])
-    expect(deps.removed).toEqual([])
+    // Staging + final promotion (#1455 PR 4).
+    expect(deps.written).toEqual([
+      '.dks-staging-dks-backup-20261204-110000-1.dksb.tmp',
+      'dks-backup-20261204-110000-1.dksb',
+    ])
+    // Only the staging file is removed after promotion.
+    expect(deps.removed).toEqual([
+      '.dks-staging-dks-backup-20261204-110000-1.dksb.tmp',
+    ])
   })
 
   it('reports cleanup failure separately and keeps the new backup (#1329)', async () => {
@@ -337,15 +366,118 @@ describe('runAutoBackup', () => {
     ).toBe('no-directory')
   })
 
-  it('reads back and verifies the archive before reporting success (#1455)', async () => {
+  it('reads back and verifies both the staged and promoted files before success (#1455 PR 4)', async () => {
     const deps = makeDeps()
     const outcome = await runAutoBackup(dueSettings, CORPUS, makeDir(), deps)
     expect(outcome.ran).toBe(true)
-    expect(deps.readArchive).toHaveBeenCalledTimes(1)
-    expect(deps.verifyArchive).toHaveBeenCalledTimes(1)
+    // Once for the staging file, once for the promoted final file.
+    expect(deps.readArchive).toHaveBeenCalledTimes(2)
+    expect(deps.verifyArchive).toHaveBeenCalledTimes(2)
   })
 
-  it('reports verification-failed and removes the unverified archive on read-back failure (#1455)', async () => {
+  it('cleans up both files when the promoted file fails verification (#1455 PR 4 review)', async () => {
+    const deps = makeDeps(['dks-backup-20261203-090000.dksb'])
+    let verifyCount = 0
+    deps.verifyArchive = vi.fn(async () => {
+      verifyCount += 1
+      // Staging verification passes; promoted verification fails.
+      return verifyCount === 1 ? { ok: true } : { ok: false, errors: ['promoted corrupt'] }
+    })
+    const outcome = await runAutoBackup({ ...dueSettings, keepLast: 1 }, CORPUS, makeDir(), deps)
+    expect(outcome.ran).toBe(false)
+    expect(outcome.reason).toBe('verification-failed')
+    expect(outcome.verificationFailed).toBe(true)
+    // Both the corrupt final file and the staging file are removed.
+    expect(deps.removed).toContain(outcome.fileName)
+    expect(deps.removed).toContain(stagingFileName(outcome.fileName!))
+    // The pre-existing valid archive is NOT touched.
+    expect(deps.removed).not.toContain('dks-backup-20261203-090000.dksb')
+  })
+
+  it('cleans up both files when the promoted file read-back fails (#1455 PR 4 review)', async () => {
+    const deps = makeDeps(['dks-backup-20261203-090000.dksb'])
+    let readCount = 0
+    deps.readArchive = vi.fn(async () => {
+      readCount += 1
+      // Staging read succeeds; promoted read fails.
+      if (readCount === 2) throw new Error('promoted file disappeared')
+      return '{"format":"do-knowledge-studio-backup"}'
+    })
+    const outcome = await runAutoBackup({ ...dueSettings, keepLast: 1 }, CORPUS, makeDir(), deps)
+    expect(outcome.ran).toBe(false)
+    expect(outcome.reason).toBe('verification-failed')
+    expect(outcome.verificationFailed).toBe(true)
+    expect(deps.removed).toContain(outcome.fileName)
+    expect(deps.removed).toContain(stagingFileName(outcome.fileName!))
+    expect(deps.removed).not.toContain('dks-backup-20261203-090000.dksb')
+  })
+
+  // #1455 PR 4: staged temp-file → verified promotion. Unverified content
+  // must never exist at a managed archive name, even transiently.
+
+  it('never writes unverified content to the final managed name on verification failure (#1455 PR 4)', async () => {
+    const deps = makeDeps()
+    deps.verifyArchive = vi.fn(async () => ({ ok: false, errors: ['corrupt'] }))
+    const outcome = await runAutoBackup(dueSettings, CORPUS, makeDir(), deps)
+    expect(outcome.ran).toBe(false)
+    expect(outcome.reason).toBe('verification-failed')
+    // The final managed name must NEVER have been written.
+    expect(deps.written).not.toContain(outcome.fileName)
+    // Only the staging file was written and then removed.
+    const staging = stagingFileName(outcome.fileName!)
+    expect(deps.written).toEqual([staging])
+    expect(deps.removed).toEqual([staging])
+  })
+
+  it('never writes to the final managed name on staging read-back failure (#1455 PR 4)', async () => {
+    const deps = makeDeps(['dks-backup-20261203-090000.dksb'])
+    deps.readArchive = vi.fn(async () => {
+      throw new Error('file disappeared after write')
+    })
+    const outcome = await runAutoBackup({ ...dueSettings, keepLast: 1 }, CORPUS, makeDir(), deps)
+    expect(outcome.ran).toBe(false)
+    expect(outcome.reason).toBe('verification-failed')
+    expect(deps.written).not.toContain(outcome.fileName)
+    const staging = stagingFileName(outcome.fileName!)
+    expect(deps.written).toEqual([staging])
+    expect(deps.removed).toEqual([staging])
+    expect(deps.removed).not.toContain('dks-backup-20261203-090000.dksb')
+  })
+
+  it('stages first, then promotes verified content to the final name (#1455 PR 4)', async () => {
+    const deps = makeDeps()
+    const outcome = await runAutoBackup(dueSettings, CORPUS, makeDir(), deps)
+    expect(outcome.ran).toBe(true)
+    const staging = stagingFileName(outcome.fileName!)
+    // Write order: staging first, then the final managed name.
+    expect(deps.written).toEqual([staging, outcome.fileName])
+    // Staging file is cleaned up after promotion.
+    expect(deps.removed).toEqual([staging])
+  })
+
+  it('cleans up both staging and final names when the promotion write fails (#1455 PR 4)', async () => {
+    const deps = makeDeps()
+    let writeCount = 0
+    const originalWrite = deps.writeArchive
+    deps.writeArchive = vi.fn(async (dir: DirectoryHandle, name: string, raw: string) => {
+      writeCount += 1
+      if (writeCount === 2) throw new Error('disk full during promotion')
+      return originalWrite(dir, name, raw)
+    })
+    const outcome = await runAutoBackup(dueSettings, CORPUS, makeDir(), deps)
+    expect(outcome.ran).toBe(false)
+    expect(outcome.reason).toBe('verification-failed')
+    const staging = stagingFileName(outcome.fileName!)
+    // Both the staging file and any partial final file are cleaned up.
+    expect(deps.removed).toContain(staging)
+    expect(deps.removed).toContain(outcome.fileName)
+  })
+
+  it('staging name never matches the managed archive pattern (#1455 PR 4)', () => {
+    expect(isManagedArchiveName(stagingFileName('dks-backup-20261204-110000.dksb'))).toBe(false)
+  })
+
+  it('reports verification-failed and removes only the staging file on read-back failure (#1455 PR 4)', async () => {
     const deps = makeDeps(['dks-backup-20261203-090000.dksb'])
     deps.readArchive = vi.fn(async () => {
       throw new Error('file disappeared after write')
@@ -354,14 +486,14 @@ describe('runAutoBackup', () => {
     expect(outcome.ran).toBe(false)
     expect(outcome.reason).toBe('verification-failed')
     expect(outcome.verificationFailed).toBe(true)
-    // The unverified just-written file is removed so a later rotation cannot
-    // count it as newest (#1455 review). The pre-existing valid archive is
-    // NOT touched.
-    expect(deps.removed).toEqual([outcome.fileName])
+    // Only the staging file is removed; the pre-existing valid archive and
+    // the (never-written) final name are NOT touched.
+    expect(deps.removed).toEqual([stagingFileName(outcome.fileName!)])
     expect(deps.removed).not.toContain('dks-backup-20261203-090000.dksb')
+    expect(deps.removed).not.toContain(outcome.fileName)
   })
 
-  it('reports verification-failed and removes the unverified archive when verification rejects (#1455)', async () => {
+  it('reports verification-failed and removes only the staging file when verification rejects (#1455 PR 4)', async () => {
     const deps = makeDeps(['dks-backup-20261203-090000.dksb'])
     deps.verifyArchive = vi.fn(async () => ({
       ok: false,
@@ -371,11 +503,11 @@ describe('runAutoBackup', () => {
     expect(outcome.ran).toBe(false)
     expect(outcome.reason).toBe('verification-failed')
     expect(outcome.verificationFailed).toBe(true)
-    expect(deps.removed).toEqual([outcome.fileName])
+    expect(deps.removed).toEqual([stagingFileName(outcome.fileName!)])
     expect(deps.removed).not.toContain('dks-backup-20261203-090000.dksb')
   })
 
-  it('does not advance rotation when the written archive is corrupt (#1455)', async () => {
+  it('does not advance rotation when the staged archive is corrupt (#1455 PR 4)', async () => {
     const deps = makeDeps([
       'dks-backup-20261203-090000.dksb',
       'dks-backup-20261202-090000.dksb',
@@ -389,14 +521,13 @@ describe('runAutoBackup', () => {
     const outcome = await runAutoBackup({ ...dueSettings, keepLast: 1 }, CORPUS, makeDir(), deps)
     expect(outcome.ran).toBe(false)
     expect(outcome.verificationFailed).toBe(true)
-    // Only the unverified new file is removed; both pre-existing archives
-    // survive.
-    expect(deps.removed).toEqual([outcome.fileName])
+    // Only the staging file is removed; both pre-existing archives survive.
+    expect(deps.removed).toEqual([stagingFileName(outcome.fileName!)])
     expect(deps.removed).not.toContain('dks-backup-20261203-090000.dksb')
     expect(deps.removed).not.toContain('dks-backup-20261202-090000.dksb')
   })
 
-  it('still reports verification-failed when removing the unverified archive also fails (#1455)', async () => {
+  it('still reports verification-failed when removing the staging file also fails (#1455 PR 4)', async () => {
     const deps = makeDeps()
     deps.verifyArchive = vi.fn(async () => ({ ok: false, errors: ['corrupt'] }))
     deps.removeArchive = vi.fn(async () => {
