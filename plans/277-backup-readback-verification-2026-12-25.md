@@ -24,9 +24,28 @@ the previous valid archive — all on an unverified artifact.
 ## Out of scope (future PRs)
 
 - `isSameEntry()` directory identity (same-name different-handle detection)
-- `whenCanonicalWriteSettles()` gating before archive build
 - Explicit plaintext/encrypted choice for at-rest workspaces
 - Staged → verified file promotion (temp file + rename)
+
+## PR 2 (this PR): canonical write settling gate
+
+- `use-auto-backup.ts`: `isWorkspaceReadyForBackup()` now also checks
+  `getCanonicalStorageStatus().mode !== 'write-failed'`
+- `runOnce` awaits `whenCanonicalWriteSettles()` after directory load and
+  before corpus snapshot, then re-checks readiness — a backup taken mid-write
+  could capture a state that never reached IndexedDB
+- `verification-failed` is deliberately NOT in `isIgnorableSkip` — the user
+  must be toasted when a backup fails verification
+
+### PR 2 tests
+- 1 new test: `isWorkspaceReadyForBackup()` returns false in write-failed state
+
+## Files (PR 2)
+
+| File | Change |
+|------|--------|
+| `src/components/studio/views/use-auto-backup.ts` | Settling gate, write-failed check, verification-failed toast |
+| `src/components/studio/views/use-auto-backup.test.tsx` | New readiness gate test |
 
 ## Files
 
