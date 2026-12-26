@@ -341,7 +341,7 @@ describe('useAutoBackup readiness gating', () => {
     fixtures.failWrite = false
   })
 
-  it('writes nothing while canonical storage is in write-failed state (#1455)', async () => {
+  it('isWorkspaceReadyForBackup refuses when canonical storage is write-failed (#1455)', async () => {
     // Unit-test the readiness gate directly: rehydrate() resets storage
     // status, so setting write-failed before triggerDueCheck() would be
     // overwritten by the getItem() success path.
