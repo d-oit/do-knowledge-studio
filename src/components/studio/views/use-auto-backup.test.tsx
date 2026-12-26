@@ -20,6 +20,7 @@ import {
   loadAutoBackupSettings,
   AUTO_BACKUP_SETTINGS_KEY,
   DEFAULT_AUTO_BACKUP_SETTINGS,
+  isManagedArchiveName,
 } from '@/lib/studio/auto-backup'
 import {
   saveBackupDirectory,
@@ -76,7 +77,8 @@ vi.mock('@/lib/backup/auto-backup-runner', async (importOriginal) => {
       fixtures.archiveInputs.push(corpus)
       return JSON.stringify({ format: 'do-knowledge-studio-backup' })
     },
-    listArchives: async () => [...fixtures.written].sort().reverse(),
+    listArchives: async () =>
+      [...fixtures.written].filter(isManagedArchiveName).sort().reverse(),
     writeArchive: async (_dir: unknown, name: string) => {
       if (fixtures.failWrite) throw new Error('disk full')
       fixtures.written.push(name)
@@ -105,6 +107,12 @@ vi.mock('@/lib/backup/auto-backup-store', async (importOriginal) => {
 
 /** Directory handle fixture; no permission methods means granted. */
 const makeHandle = (name: string): DirectoryHandle => ({ name, kind: 'directory' }) as DirectoryHandle
+
+/**
+ * Managed archive writes only — excludes staging files (#1455 PR 4 stages
+ * under a non-managed name before promoting to the final name).
+ */
+const managedWrites = (): string[] => fixtures.written.filter(isManagedArchiveName)
 
 /** Resolves after the microtask queue and short timers drain. */
 const settle = (ms = 50): Promise<void> =>
@@ -228,7 +236,7 @@ describe('useAutoBackup readiness gating', () => {
 
     hasHydrated.mockRestore()
     await triggerDueCheck()
-    await waitFor(() => expect(fixtures.written).toHaveLength(1), {
+    await waitFor(() => expect(managedWrites()).toHaveLength(1), {
       timeout: ASYNC_CHAIN_WAIT_MS,
     })
     expect(loadAutoBackupSettings().lastRunAt).not.toBeNull()
@@ -245,7 +253,7 @@ describe('useAutoBackup readiness gating', () => {
     expect(loadAutoBackupSettings().lastRunAt).toBe(SEED_LAST_RUN_AT)
 
     act(() => clearHydrationRefusalForVerifiedRecovery())
-    await waitFor(() => expect(fixtures.written).toHaveLength(1), {
+    await waitFor(() => expect(managedWrites()).toHaveLength(1), {
       timeout: ASYNC_CHAIN_WAIT_MS,
     })
     expect(loadAutoBackupSettings().lastRunAt).not.toBeNull()
@@ -269,7 +277,7 @@ describe('useAutoBackup readiness gating', () => {
       const result = await unlockWorkspace(PASSPHRASE)
       expect(result.ok).toBe(true)
     })
-    await waitFor(() => expect(fixtures.written).toHaveLength(1), {
+    await waitFor(() => expect(managedWrites()).toHaveLength(1), {
       timeout: ASYNC_CHAIN_WAIT_MS,
     })
     const corpus = fixtures.archiveInputs.at(-1) as { entities: { name: string }[] }
@@ -300,7 +308,7 @@ describe('useAutoBackup readiness gating', () => {
 
     // The workspace recovering still triggers a fresh due check.
     act(() => clearHydrationRefusalForVerifiedRecovery())
-    await waitFor(() => expect(fixtures.written).toHaveLength(1), {
+    await waitFor(() => expect(managedWrites()).toHaveLength(1), {
       timeout: ASYNC_CHAIN_WAIT_MS,
     })
     fixtures.loadOverride = null
@@ -314,7 +322,7 @@ describe('useAutoBackup readiness gating', () => {
     }
     renderHook(() => useAutoBackup())
     await triggerDueCheck()
-    await waitFor(() => expect(fixtures.written).toHaveLength(1), {
+    await waitFor(() => expect(managedWrites()).toHaveLength(1), {
       timeout: ASYNC_CHAIN_WAIT_MS,
     })
     await settle()

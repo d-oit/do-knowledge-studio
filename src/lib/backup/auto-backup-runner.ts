@@ -27,6 +27,14 @@ import {
 /** Subsystem tag for auto-backup logs. */
 const log = logger.child({ area: 'backup' })
 
+/**
+ * Staging filename for a managed archive name (#1455 PR 4). Starts with '.'
+ * and carries a `.tmp` suffix so `isManagedArchiveName` never matches it —
+ * rotation and `reserveArchiveName` never see staging files, and a crash
+ * mid-attempt leaves an obvious orphan rather than a corrupt managed archive.
+ */
+export const stagingFileName = (fileName: string): string => `.dks-staging-${fileName}.tmp`
+
 /** Corpus snapshot the runner needs: the archive builder's source minus appVersion. */
 export type AutoBackupCorpus = Omit<BackupSource, 'appVersion'>
 
@@ -243,40 +251,112 @@ export const runAutoBackup = async (
     const stampBase = backupFileName(nowDate).replace(/\.json$/, '')
     const existing = (await deps.listArchives(dir)).filter(isManagedArchiveName)
     const fileName = reserveArchiveName(stampBase, existing)
-    await deps.writeArchive(dir, fileName, raw)
 
-    // Read-back verification (#1455): a close() that silently truncates or a
-    // short write must not report success, advance the signature, or rotate
-    // away the previous valid archive. The just-written file is read back and
-    // run through the same verification the restore path uses.
+    // Stage the write under a non-managed name (#1455 PR 4): unverified
+    // content must never exist at a managed archive name, even transiently,
+    // where rotation or a later run could mistake it for a valid backup.
+    const staging = stagingFileName(fileName)
+    await deps.writeArchive(dir, staging, raw)
+
+    // Read back and verify the STAGED file (#1455): a close() that silently
+    // truncates or a short write must not report success, advance the
+    // signature, or rotate away the previous valid archive.
     let readBack: string
     try {
-      readBack = await deps.readArchive(dir, fileName)
+      readBack = await deps.readArchive(dir, staging)
     } catch (error) {
-      log.error('Automatic backup read-back failed', { error, fileName })
-      // Delete the unverified archive so a later run's rotation cannot count
-      // it as newest and evict a valid older archive (#1455 review). A removal
-      // failure is logged but must not mask the verification-failed outcome.
+      log.error('Automatic backup staging read-back failed', { error, staging })
+      // Delete the unverified staging file so a later run cannot mistake it
+      // for a valid archive. A removal failure is logged but must not mask
+      // the verification-failed outcome.
       try {
-        await deps.removeArchive(dir, fileName)
+        await deps.removeArchive(dir, staging)
       } catch (removeError) {
-        log.warn('Unverified archive could not be removed', { error: removeError, fileName })
+        log.warn('Unverified staging file could not be removed', { error: removeError, staging })
       }
       return { ran: false, reason: 'verification-failed', verificationFailed: true, fileName, signature, destination }
     }
     const verification = await deps.verifyArchive(readBack)
     if (!verification.ok) {
-      log.error('Automatic backup verification failed', {
-        fileName,
+      log.error('Automatic backup staging verification failed', {
+        staging,
         errors: verification.errors,
       })
-      // Same cleanup as the read-back failure path above (#1455 review).
+      try {
+        await deps.removeArchive(dir, staging)
+      } catch (removeError) {
+        log.warn('Unverified staging file could not be removed', { error: removeError, staging })
+      }
+      return { ran: false, reason: 'verification-failed', verificationFailed: true, fileName, signature, destination }
+    }
+
+    // Promote: write the VERIFIED content to the final managed name (#1455
+    // PR 4). The final name only ever receives content that passed
+    // verification. On promotion failure, clean up both the staging file and
+    // any partial final file so no uncertain artifact survives.
+    try {
+      await deps.writeArchive(dir, fileName, readBack)
+    } catch (error) {
+      log.error('Automatic backup promotion write failed', { error, fileName })
+      try {
+        await deps.removeArchive(dir, staging)
+      } catch (removeError) {
+        log.warn('Staging file could not be removed after promotion failure', { error: removeError, staging })
+      }
       try {
         await deps.removeArchive(dir, fileName)
       } catch (removeError) {
-        log.warn('Unverified archive could not be removed', { error: removeError, fileName })
+        log.warn('Partial final file could not be removed after promotion failure', { error: removeError, fileName })
       }
       return { ran: false, reason: 'verification-failed', verificationFailed: true, fileName, signature, destination }
+    }
+
+    // Verify the PROMOTED file (#1455 PR 4 review): the promotion write
+    // itself can be silently truncated, so the final managed name must be
+    // read back and verified before success is reported. On failure, remove
+    // both the corrupt final file and the staging file.
+    let promotedReadBack: string
+    try {
+      promotedReadBack = await deps.readArchive(dir, fileName)
+    } catch (error) {
+      log.error('Automatic backup promoted read-back failed', { error, fileName })
+      try {
+        await deps.removeArchive(dir, fileName)
+      } catch (removeError) {
+        log.warn('Corrupt final file could not be removed', { error: removeError, fileName })
+      }
+      try {
+        await deps.removeArchive(dir, staging)
+      } catch (removeError) {
+        log.warn('Staging file could not be removed', { error: removeError, staging })
+      }
+      return { ran: false, reason: 'verification-failed', verificationFailed: true, fileName, signature, destination }
+    }
+    const promotedVerification = await deps.verifyArchive(promotedReadBack)
+    if (!promotedVerification.ok) {
+      log.error('Automatic backup promoted verification failed', {
+        fileName,
+        errors: promotedVerification.errors,
+      })
+      try {
+        await deps.removeArchive(dir, fileName)
+      } catch (removeError) {
+        log.warn('Corrupt final file could not be removed', { error: removeError, fileName })
+      }
+      try {
+        await deps.removeArchive(dir, staging)
+      } catch (removeError) {
+        log.warn('Staging file could not be removed', { error: removeError, staging })
+      }
+      return { ran: false, reason: 'verification-failed', verificationFailed: true, fileName, signature, destination }
+    }
+
+    // Clean up the staging file (best-effort; a leftover staging file is
+    // harmless since it never matches the managed archive pattern).
+    try {
+      await deps.removeArchive(dir, staging)
+    } catch (removeError) {
+      log.warn('Staging file could not be removed after promotion', { error: removeError, staging })
     }
 
     // Rotation re-lists so concurrent archives are counted, but only strictly
