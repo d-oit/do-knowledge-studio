@@ -269,6 +269,25 @@ export const AppShell = () => {
   const atRestStatus = useAtRestSessionStatus()
   const workspaceBlocked = atRestStatus === 'locked' || atRestStatus === 'transitioning'
 
+  // Bind the cross-tab writer lease to the at-rest session lifecycle
+  // (#1453 PR 2). Acquires the lease on unlock, releases on lock, disable,
+  // or page teardown. Client-only: AppShell never renders during SSR or in
+  // unit tests that import store modules directly.
+  useEffect(() => {
+    let unbind: (() => void) | undefined
+    // PR Lens review: guard against the dynamic import resolving after
+    // unmount — without this, the binding would leak past cleanup.
+    let cancelled = false
+    void import('@/lib/studio/writer-lease-session').then((mod) => {
+      if (cancelled) return
+      unbind = mod.bindWriterLeaseToSession()
+    })
+    return () => {
+      cancelled = true
+      unbind?.()
+    }
+  }, [])
+
   useEffect(() => {
     if (getHydrationRefusal() !== null) return
     return startViewHashSync()
