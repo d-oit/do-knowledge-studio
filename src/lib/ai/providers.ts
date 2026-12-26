@@ -3,6 +3,7 @@ import type {
   ProviderAdapter,
   ChatRequest,
   ChatResult,
+  ChatAttribution,
   ProviderId,
   OpenRouterTarget,
 } from './types'
@@ -12,6 +13,11 @@ import { chromeAdapter } from './chrome-adapter'
 import { toProviderMessages } from './provider-messages'
 import { validateOllamaUrl } from './url-guard'
 import { fetchProviderWithRetry, parseProviderResponse } from './provider-errors'
+import {
+  buildOpenRouterAttribution,
+  buildOllamaAttribution,
+  mergeAttribution,
+} from './attribution'
 import { AppError, ErrorCode } from '@/lib/errors'
 import { logger } from '@/lib/logging/logger'
 
@@ -30,16 +36,35 @@ const OPENROUTER_LABEL = 'OpenRouter'
 const OLLAMA_LABEL = 'Ollama'
 
 
+/**
+ * Token usage as reported by OpenRouter. All fields optional and nullish:
+ * OpenAI-compatible providers emit explicit `null` for unreported values,
+ * which must parse without discarding the frame (#1463 review).
+ */
+const OpenRouterUsageSchema = z.object({
+  prompt_tokens: z.number().int().nonnegative().nullish(),
+  completion_tokens: z.number().int().nonnegative().nullish(),
+  total_tokens: z.number().int().nonnegative().nullish(),
+}).nullish()
+
 const OpenRouterResponseSchema = z.object({
+  id: z.string().nullish(),
+  model: z.string().nullish(),
+  usage: OpenRouterUsageSchema,
   choices: z.array(
     z.object({
       message: z.object({ content: z.string() }).optional(),
+      finish_reason: z.string().nullish(),
     }),
   ).optional(),
 })
 
 const OllamaResponseSchema = z.object({
+  model: z.string().nullish(),
   message: z.object({ content: z.string() }).optional(),
+  done_reason: z.string().nullish(),
+  prompt_eval_count: z.number().int().nonnegative().nullish(),
+  eval_count: z.number().int().nonnegative().nullish(),
 })
 
 const OllamaTagsSchema = z.object({
@@ -47,11 +72,23 @@ const OllamaTagsSchema = z.object({
 })
 
 const SseDeltaSchema = z.object({
-  choices: z.array(z.object({ delta: z.object({ content: z.string() }).optional() })).optional(),
+  id: z.string().nullish(),
+  model: z.string().nullish(),
+  usage: OpenRouterUsageSchema,
+  choices: z.array(z.object({
+    // content is optional: final chunks carry finish_reason with an empty delta.
+    // finish_reason is nullish: in-progress chunks emit explicit null (#1463).
+    delta: z.object({ content: z.string().optional() }).optional(),
+    finish_reason: z.string().nullish(),
+  })).optional(),
 })
 
 const NdjsonChunkSchema = z.object({
+  model: z.string().nullish(),
   message: z.object({ content: z.string() }).optional(),
+  done_reason: z.string().nullish(),
+  prompt_eval_count: z.number().int().nonnegative().nullish(),
+  eval_count: z.number().int().nonnegative().nullish(),
 })
 
 /** Split buffer into lines, handling both LF and CRLF framings. */
@@ -91,10 +128,11 @@ export const readStreamLines = async (
 async function consumeSSE(
   response: Response,
   onChunk: (chunk: string) => void,
-): Promise<string> {
+): Promise<{ content: string; attribution: ChatAttribution | undefined }> {
   const reader = response.body?.getReader()
   if (!reader) throw new AppError(ErrorCode.AI_PROVIDER_ERROR, 'Provider returned no response body')
   let fullContent = ''
+  let attribution: ChatAttribution | undefined
   const handleLine = (line: string): void => {
     if (!line.startsWith('data:')) return
     const data = line.slice(5).trim()
@@ -111,6 +149,9 @@ async function consumeSSE(
       log.warn('Skipping malformed SSE frame during streaming')
       return
     }
+    // Capture attribution from every frame; the final chunk carries usage
+    // and finish_reason. Later defined fields supersede earlier ones (#1463).
+    attribution = mergeAttribution(attribution, buildOpenRouterAttribution(parsed.data))
     const content = parsed.data.choices?.[0]?.delta?.content
     if (content) {
       fullContent += content
@@ -118,16 +159,17 @@ async function consumeSSE(
     }
   }
   await readStreamLines(reader, handleLine)
-  return fullContent
+  return { content: fullContent, attribution }
 }
 
 async function consumeNDJSON(
   response: Response,
   onChunk: (chunk: string) => void,
-): Promise<string> {
+): Promise<{ content: string; attribution: ChatAttribution | undefined }> {
   const reader = response.body?.getReader()
   if (!reader) throw new AppError(ErrorCode.AI_PROVIDER_ERROR, 'Provider returned no response body')
   let fullContent = ''
+  let attribution: ChatAttribution | undefined
   const handleLine = (line: string): void => {
     if (!line.trim()) return
     let raw: unknown
@@ -142,6 +184,8 @@ async function consumeNDJSON(
       log.warn('Skipping malformed NDJSON frame during streaming')
       return
     }
+    // Ollama's final chunk carries done_reason and eval counts (#1463).
+    attribution = mergeAttribution(attribution, buildOllamaAttribution(parsed.data))
     const content = parsed.data.message?.content
     if (content) {
       fullContent += content
@@ -149,7 +193,7 @@ async function consumeNDJSON(
     }
   }
   await readStreamLines(reader, handleLine)
-  return fullContent
+  return { content: fullContent, attribution }
 }
 
 /** Resolves a model slug (or an explicit target) to a full OpenRouter target. */
@@ -274,7 +318,13 @@ class OpenRouterAdapter implements ProviderAdapter {
     const data = await parseProviderResponse('OpenRouter', OpenRouterResponseSchema, res)
     const content = data.choices?.[0]?.message?.content
     if (!content) throw new AppError(ErrorCode.AI_PROVIDER_ERROR, 'OpenRouter returned an empty response')
-    return { content, provider: 'openrouter', model: resolveOpenRouterTarget(request.model).slug }
+    const attribution = buildOpenRouterAttribution(data)
+    return {
+      content,
+      provider: 'openrouter',
+      model: resolveOpenRouterTarget(request.model).slug,
+      ...(attribution !== undefined ? { attribution } : {}),
+    }
   }
 
   async sendStream(
@@ -289,9 +339,14 @@ class OpenRouterAdapter implements ProviderAdapter {
       signal: request.signal,
     })
 
-    const content = await consumeSSE(res, onChunk)
+    const { content, attribution } = await consumeSSE(res, onChunk)
     if (!content) throw new AppError(ErrorCode.AI_PROVIDER_ERROR, 'OpenRouter returned an empty response')
-    return { content, provider: 'openrouter', model: resolveOpenRouterTarget(request.model).slug }
+    return {
+      content,
+      provider: 'openrouter',
+      model: resolveOpenRouterTarget(request.model).slug,
+      ...(attribution !== undefined ? { attribution } : {}),
+    }
   }
 }
 
@@ -311,7 +366,13 @@ class OllamaAdapter implements ProviderAdapter {
     const data = await parseProviderResponse('Ollama', OllamaResponseSchema, res)
     const content = data.message?.content
     if (!content) throw new AppError(ErrorCode.AI_PROVIDER_ERROR, 'Ollama returned an empty response')
-    return { content, provider: 'ollama', model: resolveOllamaTarget(request).modelSlug }
+    const attribution = buildOllamaAttribution(data)
+    return {
+      content,
+      provider: 'ollama',
+      model: resolveOllamaTarget(request).modelSlug,
+      ...(attribution !== undefined ? { attribution } : {}),
+    }
   }
 
   async sendStream(
@@ -326,9 +387,14 @@ class OllamaAdapter implements ProviderAdapter {
       signal: request.signal,
     })
 
-    const content = await consumeNDJSON(res, onChunk)
+    const { content, attribution } = await consumeNDJSON(res, onChunk)
     if (!content) throw new AppError(ErrorCode.AI_PROVIDER_ERROR, 'Ollama returned an empty response')
-    return { content, provider: 'ollama', model: resolveOllamaTarget(request).modelSlug }
+    return {
+      content,
+      provider: 'ollama',
+      model: resolveOllamaTarget(request).modelSlug,
+      ...(attribution !== undefined ? { attribution } : {}),
+    }
   }
 }
 

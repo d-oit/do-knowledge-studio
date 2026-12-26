@@ -5,6 +5,33 @@ export type ProviderId = 'openrouter' | 'ollama' | 'local' | 'chrome-ai'
 export type OpenRouterTargetKind = 'model' | 'router'
 
 /**
+ * Provider-reported attribution for a completed chat turn (#1463).
+ *
+ * Every field is optional and only set when the provider explicitly reports
+ * it. Missing or malformed fields are dropped without invalidating content.
+ * Nothing here is inferred, estimated, or fabricated — `servingModel` is
+ * never derived from a router slug, and token counts are never synthesized
+ * for providers that omit usage.
+ *
+ * Privacy: this record never carries secrets, prompt content, or raw
+ * provider bodies. It is safe to persist and display.
+ */
+export interface ChatAttribution {
+  /** Actual serving model, only when explicitly reported by the provider. */
+  servingModel?: string
+  /** Provider request ID, when reported. */
+  requestId?: string
+  /** Token usage, only when reported. Never fabricated. */
+  usage?: {
+    promptTokens?: number
+    completionTokens?: number
+    totalTokens?: number
+  }
+  /** Stream completion reason (e.g. 'stop', 'length'), when reported. */
+  finishReason?: string
+}
+
+/**
  * Minimal reply attribution snapshotted at dispatch time.
  *
  * UI-only metadata: `toProviderMessages` strips it before any outbound
@@ -25,6 +52,12 @@ export interface ChatReplyMeta {
    * Never inferred from a router slug.
    */
   servingModel?: string
+  /** Provider request ID, when reported (#1463). */
+  requestId?: string
+  /** Token usage, only when reported (#1463). */
+  usage?: ChatAttribution['usage']
+  /** Stream completion reason, when reported (#1463). */
+  finishReason?: string
 }
 
 /** Chat message with role and content for AI conversation. */
@@ -137,6 +170,8 @@ export interface ChatResult {
   content: string
   provider: ProviderId
   model: string
+  /** Provider-reported attribution; absent when the provider omits it (#1463). */
+  attribution?: ChatAttribution
 }
 
 /** Interface for provider-specific chat adapters. */
