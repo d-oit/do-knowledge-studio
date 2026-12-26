@@ -4,7 +4,7 @@ import { useState, useRef, useCallback, useEffect } from 'react'
 import { toast } from 'sonner'
 import { sendChatStream, buildMessagesAsync, useRateLimiter } from '@/lib/ai'
 import { translate } from '@/lib/i18n/messages/ai'
-import type { ChatMessage, ChatReplyMeta, OpenRouterTargetKind } from '@/lib/ai'
+import type { ChatMessage, ChatReplyMeta, ChatAttribution, OpenRouterTargetKind } from '@/lib/ai'
 import { OPENROUTER_DEFAULT_TARGETS } from '@/lib/ai'
 import type { Entity, Claim } from '@/lib/studio/types'
 import type { AIProvider } from '@/lib/studio/ai-settings'
@@ -109,6 +109,33 @@ const withTrailingAssistantMessage = (
   const updated = [...messages]
   const last = updated[updated.length - 1]
   updated[updated.length - 1] = { ...last, role: 'assistant', content }
+  return updated
+}
+
+/**
+ * Merges provider-reported attribution into the trailing assistant message's
+ * replyMeta (#1463). Called once the stream settles, when `ChatResult`
+ * carries the provider-reported serving model, request ID, usage, and finish
+ * reason. Only defined fields are merged — absent fields stay absent, never
+ * fabricated. Returns the original array when there is nothing to merge or
+ * no assistant bubble exists yet.
+ */
+const withMergedAttribution = (
+  messages: ChatMessage[],
+  attribution: ChatAttribution | undefined,
+): ChatMessage[] => {
+  if (attribution === undefined) return messages
+  const last = messages[messages.length - 1]
+  if (last === undefined || last.role !== 'assistant' || last.replyMeta === undefined) {
+    return messages
+  }
+  const merged: ChatReplyMeta = { ...last.replyMeta }
+  if (attribution.servingModel !== undefined) merged.servingModel = attribution.servingModel
+  if (attribution.requestId !== undefined) merged.requestId = attribution.requestId
+  if (attribution.finishReason !== undefined) merged.finishReason = attribution.finishReason
+  if (attribution.usage !== undefined) merged.usage = attribution.usage
+  const updated = [...messages]
+  updated[updated.length - 1] = { ...last, replyMeta: merged }
   return updated
 }
 
@@ -316,6 +343,14 @@ export const useAiHarnessChat = ({
       // awaited result whenever nothing was streamed.
       if (streamedContent === '' && result.content !== '') {
         upsertAssistantBubble(result.content)
+      }
+
+      // Merge provider-reported attribution (serving model, request ID, usage,
+      // finish reason) into the turn's replyMeta now that the stream has
+      // settled (#1463). Guarded by isAborted above: a stopped or superseded
+      // turn must not receive a late response's identity.
+      if (result.attribution !== undefined) {
+        setMessages((m) => withMergedAttribution(m, result.attribution))
       }
 
       // Reached only by a turn that settled normally, so this is the success

@@ -84,9 +84,23 @@ Add the same optional fields so the UI can display them per-turn:
 - AI suite: 301 passed (18 files)
 - Lint: zero warnings | Typecheck: pass
 
-## PR 2 (next): UI disclosure
+## PR 2 (this PR): UI disclosure
 Merge `ChatResult.attribution` into `ChatReplyMeta` in `use-ai-harness-chat.ts`;
 per-turn detail disclosure component; requested-vs-served model display.
+
+### PR 2 changes
+- `use-ai-harness-chat.ts`: `withMergedAttribution()` merges `result.attribution`
+  into the trailing assistant message's `replyMeta` after the stream settles.
+  Guarded by `isAborted()` — superseded turns never receive stale attribution.
+- `ai-harness-chat.tsx`: `ReplyMetaDetail` extended to display `requestId`,
+  `usage` (in/out/total tokens), and `finishReason` when reported.
+- `src/lib/i18n/messages/ai.ts`: new keys for requestId/usage/finishReason labels.
+- `src/lib/ai/index.ts`: export `ChatAttribution` type.
+
+### PR 2 tests
+- 4 new hook tests: attribution merge, absent attribution, partial attribution,
+  superseded-turn guard
+- 3 new UI tests: full attribution display, partial usage, absent fields
 
 ## PR 3 (blocked on #1446): Persistence
 Persist attribution via the resumable-turn repository from #1446.
