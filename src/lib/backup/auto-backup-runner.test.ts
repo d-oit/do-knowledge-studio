@@ -46,14 +46,19 @@ const makeDeps = (existingNewestFirst: string[] = []): AutoBackupDeps & {
 } => {
   const written: string[] = []
   const removed: string[] = []
+  const rawArchive = '{"format":"do-knowledge-studio-backup"}'
   return {
     now: () => new Date('2026-12-04T11:00:00Z'),
     isDue: isBackupDue,
-    buildArchive: vi.fn(async () => '{"format":"do-knowledge-studio-backup"}'),
+    buildArchive: vi.fn(async () => rawArchive),
     listArchives: vi.fn(async () =>
       [...existingNewestFirst, ...written].sort().reverse(),
     ),
     writeArchive: vi.fn(async (_dir: DirectoryHandle, name: string) => void written.push(name)),
+    // Read-back returns the same raw content the build produced (#1455).
+    readArchive: vi.fn(async () => rawArchive),
+    // Default mock: verification passes. Tests override to simulate failure.
+    verifyArchive: vi.fn(async () => ({ ok: true })),
     removeArchive: vi.fn(async (_dir: DirectoryHandle, name: string) => void removed.push(name)),
     written,
     removed,
@@ -243,6 +248,77 @@ describe('runAutoBackup', () => {
     expect(
       (await runAutoBackup(offSettings, CORPUS, null, deps, { ignoreSchedule: true })).reason,
     ).toBe('no-directory')
+  })
+
+  it('reads back and verifies the archive before reporting success (#1455)', async () => {
+    const deps = makeDeps()
+    const outcome = await runAutoBackup(dueSettings, CORPUS, makeDir(), deps)
+    expect(outcome.ran).toBe(true)
+    expect(deps.readArchive).toHaveBeenCalledTimes(1)
+    expect(deps.verifyArchive).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports verification-failed and removes the unverified archive on read-back failure (#1455)', async () => {
+    const deps = makeDeps(['dks-backup-20261203-090000.dksb'])
+    deps.readArchive = vi.fn(async () => {
+      throw new Error('file disappeared after write')
+    })
+    const outcome = await runAutoBackup({ ...dueSettings, keepLast: 1 }, CORPUS, makeDir(), deps)
+    expect(outcome.ran).toBe(false)
+    expect(outcome.reason).toBe('verification-failed')
+    expect(outcome.verificationFailed).toBe(true)
+    // The unverified just-written file is removed so a later rotation cannot
+    // count it as newest (#1455 review). The pre-existing valid archive is
+    // NOT touched.
+    expect(deps.removed).toEqual([outcome.fileName])
+    expect(deps.removed).not.toContain('dks-backup-20261203-090000.dksb')
+  })
+
+  it('reports verification-failed and removes the unverified archive when verification rejects (#1455)', async () => {
+    const deps = makeDeps(['dks-backup-20261203-090000.dksb'])
+    deps.verifyArchive = vi.fn(async () => ({
+      ok: false,
+      errors: ['digest mismatch'],
+    }))
+    const outcome = await runAutoBackup({ ...dueSettings, keepLast: 1 }, CORPUS, makeDir(), deps)
+    expect(outcome.ran).toBe(false)
+    expect(outcome.reason).toBe('verification-failed')
+    expect(outcome.verificationFailed).toBe(true)
+    expect(deps.removed).toEqual([outcome.fileName])
+    expect(deps.removed).not.toContain('dks-backup-20261203-090000.dksb')
+  })
+
+  it('does not advance rotation when the written archive is corrupt (#1455)', async () => {
+    const deps = makeDeps([
+      'dks-backup-20261203-090000.dksb',
+      'dks-backup-20261202-090000.dksb',
+    ])
+    // Simulate a short write: read-back returns truncated content.
+    deps.readArchive = vi.fn(async () => '{"format":"do-knowledge-studio-backup"')
+    deps.verifyArchive = vi.fn(async () => ({
+      ok: false,
+      errors: ['backup file is not valid JSON'],
+    }))
+    const outcome = await runAutoBackup({ ...dueSettings, keepLast: 1 }, CORPUS, makeDir(), deps)
+    expect(outcome.ran).toBe(false)
+    expect(outcome.verificationFailed).toBe(true)
+    // Only the unverified new file is removed; both pre-existing archives
+    // survive.
+    expect(deps.removed).toEqual([outcome.fileName])
+    expect(deps.removed).not.toContain('dks-backup-20261203-090000.dksb')
+    expect(deps.removed).not.toContain('dks-backup-20261202-090000.dksb')
+  })
+
+  it('still reports verification-failed when removing the unverified archive also fails (#1455)', async () => {
+    const deps = makeDeps()
+    deps.verifyArchive = vi.fn(async () => ({ ok: false, errors: ['corrupt'] }))
+    deps.removeArchive = vi.fn(async () => {
+      throw new Error('permission revoked')
+    })
+    const outcome = await runAutoBackup(dueSettings, CORPUS, makeDir(), deps)
+    expect(outcome.ran).toBe(false)
+    expect(outcome.reason).toBe('verification-failed')
+    expect(outcome.verificationFailed).toBe(true)
   })
 })
 

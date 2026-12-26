@@ -81,6 +81,10 @@ vi.mock('@/lib/backup/auto-backup-runner', async (importOriginal) => {
       if (fixtures.failWrite) throw new Error('disk full')
       fixtures.written.push(name)
     },
+    // Read-back returns the same raw content the build produced (#1455).
+    readArchive: async () => JSON.stringify({ format: 'do-knowledge-studio-backup' }),
+    // Default mock: verification passes. Tests override to simulate failure.
+    verifyArchive: async () => ({ ok: true }),
     removeArchive: async (_dir: unknown, name: string) => void fixtures.removed.push(name),
   })
   return {

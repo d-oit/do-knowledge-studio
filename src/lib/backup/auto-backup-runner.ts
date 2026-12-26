@@ -6,7 +6,7 @@
  * settings advance. Dependencies are injected so the whole flow is testable
  * without a real File System Access directory.
  */
-import { buildBackupArchive } from '@/lib/backup/archive'
+import { buildBackupArchive, verifyBackupArchive } from '@/lib/backup/archive'
 import type { BackupSource } from '@/lib/backup/archive-format'
 import { logger } from '@/lib/logging/logger'
 import packageJson from '../../../package.json'
@@ -40,6 +40,13 @@ export interface AutoBackupDeps {
   listArchives: (dir: DirectoryHandle) => Promise<string[]>
   /** Writes one archive under `name`. */
   writeArchive: (dir: DirectoryHandle, name: string, raw: string) => Promise<void>
+  /** Reads one archive's raw content back for post-write verification (#1455). */
+  readArchive: (dir: DirectoryHandle, name: string) => Promise<string>
+  /**
+   * Verifies a raw archive string parses and passes all integrity checks.
+   * Defaults to `verifyBackupArchive` (#1455).
+   */
+  verifyArchive: (raw: string) => Promise<{ ok: boolean; errors?: string[] }>
   /** Deletes one archive by name. */
   removeArchive: (dir: DirectoryHandle, name: string) => Promise<void>
 }
@@ -53,6 +60,7 @@ export type AutoBackupSkipReason =
   | 'unchanged'
   | 'empty-corpus'
   | 'not-ready'
+  | 'verification-failed'
 
 /** Outcome of one runner invocation; drives toasts and panel status. */
 export interface AutoBackupOutcome {
@@ -65,6 +73,8 @@ export interface AutoBackupOutcome {
   destination?: string
   /** True when the write succeeded but rotation cleanup failed (issue #1329). */
   cleanupFailed?: boolean
+  /** True when the write landed but read-back verification failed (#1455). */
+  verificationFailed?: boolean
 }
 
 /** Options for one runner invocation. */
@@ -105,6 +115,17 @@ export const defaultAutoBackupDeps = (): AutoBackupDeps => ({
     const writable = await file.createWritable()
     await writable.write(new Blob([raw], { type: 'application/json' }))
     await writable.close()
+  },
+  readArchive: async (handle, name) => {
+    const file = await handle.getFileHandle(name)
+    const blob = await file.getFile()
+    return blob.text()
+  },
+  verifyArchive: async (raw) => {
+    const result = await verifyBackupArchive(raw)
+    return result.ok
+      ? { ok: true }
+      : { ok: false, errors: 'errors' in result ? result.errors : ['verification failed'] }
   },
   removeArchive: async (handle, name) => {
     await handle.removeEntry(name)
@@ -188,9 +209,45 @@ export const runAutoBackup = async (
     const existing = (await deps.listArchives(dir)).filter(isManagedArchiveName)
     const fileName = reserveArchiveName(stampBase, existing)
     await deps.writeArchive(dir, fileName, raw)
+
+    // Read-back verification (#1455): a close() that silently truncates or a
+    // short write must not report success, advance the signature, or rotate
+    // away the previous valid archive. The just-written file is read back and
+    // run through the same verification the restore path uses.
+    let readBack: string
+    try {
+      readBack = await deps.readArchive(dir, fileName)
+    } catch (error) {
+      log.error('Automatic backup read-back failed', { error, fileName })
+      // Delete the unverified archive so a later run's rotation cannot count
+      // it as newest and evict a valid older archive (#1455 review). A removal
+      // failure is logged but must not mask the verification-failed outcome.
+      try {
+        await deps.removeArchive(dir, fileName)
+      } catch (removeError) {
+        log.warn('Unverified archive could not be removed', { error: removeError, fileName })
+      }
+      return { ran: false, reason: 'verification-failed', verificationFailed: true, fileName, signature, destination }
+    }
+    const verification = await deps.verifyArchive(readBack)
+    if (!verification.ok) {
+      log.error('Automatic backup verification failed', {
+        fileName,
+        errors: verification.errors,
+      })
+      // Same cleanup as the read-back failure path above (#1455 review).
+      try {
+        await deps.removeArchive(dir, fileName)
+      } catch (removeError) {
+        log.warn('Unverified archive could not be removed', { error: removeError, fileName })
+      }
+      return { ran: false, reason: 'verification-failed', verificationFailed: true, fileName, signature, destination }
+    }
+
     // Rotation re-lists so concurrent archives are counted, but only strictly
     // generated names are eligible and the just-written file reserves one
-    // retention slot (issue #1329).
+    // retention slot (issue #1329). Rotation only runs after verification
+    // passes, so an unverified archive never evicts a previously verified one.
     const names = await deps.listArchives(dir)
     const managed = names.filter(isManagedArchiveName)
     const cleanupFailed = await rotate(deps, dir, managed, settings.keepLast, [fileName])
