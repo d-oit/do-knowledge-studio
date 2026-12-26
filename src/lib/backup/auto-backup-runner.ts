@@ -49,6 +49,12 @@ export interface AutoBackupDeps {
   verifyArchive: (raw: string) => Promise<{ ok: boolean; errors?: string[] }>
   /** Deletes one archive by name. */
   removeArchive: (dir: DirectoryHandle, name: string) => Promise<void>
+  /**
+   * Compares two directory handles for identity via the FSA `isSameEntry()`
+   * (#1455). Optional: when absent, identity cannot be confirmed and the
+   * runner must not suppress a backup on a name match alone.
+   */
+  isSameEntry?: (a: DirectoryHandle, b: DirectoryHandle) => Promise<boolean>
 }
 
 /** Why a run skipped writing. */
@@ -89,6 +95,13 @@ export interface AutoBackupOptions {
    * publishes an archive (issue #1328).
    */
   isReady?: () => boolean
+  /**
+   * Handle the last successful run wrote into, for identity comparison
+   * (#1455). `undefined` means the caller did not check (legacy name-based
+   * comparison applies); `null` means the caller checked and none was
+   * recorded — identity is unknown, so the backup must not be suppressed.
+   */
+  previousHandle?: DirectoryHandle | null
 }
 
 /** Default File System Access side effects. */
@@ -129,6 +142,12 @@ export const defaultAutoBackupDeps = (): AutoBackupDeps => ({
   },
   removeArchive: async (handle, name) => {
     await handle.removeEntry(name)
+  },
+  isSameEntry: async (a, b) => {
+    // Handles without isSameEntry() cannot confirm identity; returning false
+    // means "treat as different" — the conservative choice (#1455).
+    if (typeof a.isSameEntry !== 'function') return false
+    return a.isSameEntry(b)
   },
 })
 
@@ -183,9 +202,25 @@ export const runAutoBackup = async (
   // caller advances settings without recomputing (issue #1330).
   const signature = corpusSignature(corpus)
   const destination = dir.name
-  // The stored signature belongs to lastRunDestination only: after a folder
-  // switch it must not suppress the first run into the new folder (#1331).
-  const destinationMatches = settings.lastRunDestination === destination
+  // Destination identity (#1455): a name match alone must never suppress a
+  // backup — two distinct directories can share a display name. When the
+  // caller provides a previous handle, identity is confirmed via
+  // `isSameEntry()`; when identity cannot be determined, the conservative
+  // choice is to run the backup. Only a legacy caller that provides no
+  // `previousHandle` at all falls back to name comparison.
+  const destinationMatches = await (async (): Promise<boolean> => {
+    if (options.previousHandle === undefined) {
+      return settings.lastRunDestination === destination
+    }
+    if (options.previousHandle === null) return false
+    if (deps.isSameEntry === undefined) return false
+    try {
+      return await deps.isSameEntry(dir, options.previousHandle)
+    } catch (error) {
+      log.warn('Directory identity comparison failed; running backup conservatively', { error })
+      return false
+    }
+  })()
   if (
     !options.ignoreUnchanged &&
     destinationMatches &&

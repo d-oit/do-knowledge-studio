@@ -233,13 +233,22 @@ export const isBackupDue = (settings: AutoBackupSettings, now: number = Date.now
  * re-baseline so the next due check starts fresh in that folder. Returns the
  * settings to run with, or the input untouched when the destination already
  * matches.
+ *
+ * `identityMatches` (#1455): when provided, overrides the name comparison
+ * with the result of an `isSameEntry()` check. `false` means the handles are
+ * confirmed distinct — or identity could not be determined — so the run
+ * state is re-baselined even when the display names match. `undefined`
+ * preserves the legacy name-only comparison for callers that have not yet
+ * adopted identity checking.
  */
 export const rebaselineForDestination = (
   settings: AutoBackupSettings,
   destination: string,
   storage: Storage | null = null,
+  identityMatches?: boolean,
 ): AutoBackupSettings => {
-  if (settings.lastRunDestination === destination) return settings
+  const matches = identityMatches ?? settings.lastRunDestination === destination
+  if (matches) return settings
   const next: AutoBackupSettings = {
     ...settings,
     lastRunAt: null,

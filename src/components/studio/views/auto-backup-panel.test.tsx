@@ -18,6 +18,10 @@ const fixtures = vi.hoisted(() => ({
   handle: null as DirectoryHandle | null,
   /** Directory handles saved through the panel's picker flow. */
   savedHandles: [] as DirectoryHandle[],
+  /** Last-run handle recorded by the mocked store (#1455). */
+  lastRunHandle: null as DirectoryHandle | null,
+  /** Identity comparison result; null means unavailable (#1455). */
+  identityMatch: null as boolean | null,
 }))
 
 vi.mock('sonner', async (importOriginal) => {
@@ -51,6 +55,20 @@ vi.mock('@/lib/backup/auto-backup-store', async (importOriginal) => {
       fixtures.savedHandles.push(handle)
       fixtures.handle = handle
     }),
+    clearBackupDirectory: vi.fn(async () => {
+      fixtures.handle = null
+    }),
+    loadLastRunBackupDirectory: vi.fn(async () => fixtures.lastRunHandle),
+    saveLastRunBackupDirectory: vi.fn(async (handle: DirectoryHandle) => {
+      fixtures.lastRunHandle = handle
+    }),
+    trySaveLastRunBackupDirectory: vi.fn(async (handle: DirectoryHandle) => {
+      fixtures.lastRunHandle = handle
+    }),
+    clearLastRunBackupDirectory: vi.fn(async () => {
+      fixtures.lastRunHandle = null
+    }),
+    compareDirectoryIdentity: vi.fn(async () => fixtures.identityMatch),
   }
 })
 
@@ -88,6 +106,8 @@ describe('AutoBackupPanel', () => {
     fixtures.outcome = null
     fixtures.handle = null
     fixtures.savedHandles = []
+    fixtures.lastRunHandle = null
+    fixtures.identityMatch = null
     vi.stubGlobal('localStorage', makeStorage())
   })
 

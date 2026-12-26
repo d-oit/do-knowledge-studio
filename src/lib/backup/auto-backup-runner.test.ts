@@ -117,6 +117,93 @@ describe('runAutoBackup', () => {
     expect(outcome.ran).toBe(true)
   })
 
+  // #1455 PR 3: directory identity must not rely on the name string alone.
+  // Two distinct directories can share a display name; suppressing on name
+  // match alone can skip a required first backup into the new directory.
+
+  it('runs when isSameEntry reports a different handle despite the same name (#1455)', async () => {
+    const deps = makeDeps()
+    const previous = makeDir('Backups')
+    const current = makeDir('Backups')
+    deps.isSameEntry = vi.fn(async () => false)
+    const settings = {
+      ...dueSettings,
+      lastSignature: corpusSignature(CORPUS),
+      lastRunDestination: 'Backups',
+    }
+    const outcome = await runAutoBackup(settings, CORPUS, current, deps, {
+      previousHandle: previous,
+    })
+    expect(deps.isSameEntry).toHaveBeenCalledWith(current, previous)
+    expect(outcome.ran).toBe(true)
+    expect(outcome.reason).not.toBe('unchanged')
+  })
+
+  it('suppresses when isSameEntry confirms the same handle and the signature matches (#1455)', async () => {
+    const deps = makeDeps()
+    const previous = makeDir('Backups')
+    const current = makeDir('Backups')
+    deps.isSameEntry = vi.fn(async () => true)
+    const settings = {
+      ...dueSettings,
+      lastSignature: corpusSignature(CORPUS),
+      lastRunDestination: 'Backups',
+    }
+    const outcome = await runAutoBackup(settings, CORPUS, current, deps, {
+      previousHandle: previous,
+    })
+    expect(outcome.ran).toBe(false)
+    expect(outcome.reason).toBe('unchanged')
+    expect(deps.buildArchive).not.toHaveBeenCalled()
+  })
+
+  it('runs when isSameEntry is unavailable — name alone must not suppress (#1455)', async () => {
+    const deps = makeDeps()
+    // No isSameEntry dep: identity cannot be confirmed.
+    const previous = makeDir('Backups')
+    const current = makeDir('Backups')
+    const settings = {
+      ...dueSettings,
+      lastSignature: corpusSignature(CORPUS),
+      lastRunDestination: 'Backups',
+    }
+    const outcome = await runAutoBackup(settings, CORPUS, current, deps, {
+      previousHandle: previous,
+    })
+    expect(outcome.ran).toBe(true)
+    expect(outcome.reason).not.toBe('unchanged')
+  })
+
+  it('runs when no previous handle was recorded — identity unknown (#1455)', async () => {
+    const deps = makeDeps()
+    deps.isSameEntry = vi.fn(async () => true)
+    const settings = {
+      ...dueSettings,
+      lastSignature: corpusSignature(CORPUS),
+      lastRunDestination: 'Backups',
+    }
+    const outcome = await runAutoBackup(settings, CORPUS, makeDir('Backups'), deps, {
+      previousHandle: null,
+    })
+    // previousHandle: null means the caller checked and none was recorded.
+    // Identity cannot be confirmed, so the backup must run.
+    expect(outcome.ran).toBe(true)
+    expect(deps.isSameEntry).not.toHaveBeenCalled()
+  })
+
+  it('falls back to name comparison when previousHandle is not provided (backward compat) (#1455)', async () => {
+    const deps = makeDeps()
+    const settings = {
+      ...dueSettings,
+      lastSignature: corpusSignature(CORPUS),
+      lastRunDestination: 'Backups',
+    }
+    // No previousHandle option at all — legacy caller. Name comparison applies.
+    const outcome = await runAutoBackup(settings, CORPUS, makeDir('Backups'), deps)
+    expect(outcome.ran).toBe(false)
+    expect(outcome.reason).toBe('unchanged')
+  })
+
   it('bypasses the unchanged check for explicit runs (#1331)', async () => {
     const deps = makeDeps()
     const unchanged = {
