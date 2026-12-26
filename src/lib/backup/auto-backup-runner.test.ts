@@ -473,6 +473,33 @@ describe('runAutoBackup', () => {
     expect(deps.removed).toContain(outcome.fileName)
   })
 
+  it('skips with plaintext-not-approved when at-rest is on and not acknowledged (#1455 PR 5)', async () => {
+    const deps = makeDeps()
+    const outcome = await runAutoBackup(dueSettings, CORPUS, makeDir(), deps, {
+      requirePlaintextAck: true,
+    })
+    expect(outcome.ran).toBe(false)
+    expect(outcome.reason).toBe('plaintext-not-approved')
+    expect(deps.buildArchive).not.toHaveBeenCalled()
+    expect(deps.written).toHaveLength(0)
+  })
+
+  it('runs when plaintext is acknowledged and at-rest requires it (#1455 PR 5)', async () => {
+    const deps = makeDeps()
+    const acknowledged = { ...dueSettings, plaintextAcknowledged: true }
+    const outcome = await runAutoBackup(acknowledged, CORPUS, makeDir(), deps, {
+      requirePlaintextAck: true,
+    })
+    expect(outcome.ran).toBe(true)
+  })
+
+  it('runs without acknowledgment when at-rest does not require it (#1455 PR 5)', async () => {
+    const deps = makeDeps()
+    // requirePlaintextAck not set (workspace encryption off).
+    const outcome = await runAutoBackup(dueSettings, CORPUS, makeDir(), deps)
+    expect(outcome.ran).toBe(true)
+  })
+
   it('staging name never matches the managed archive pattern (#1455 PR 4)', () => {
     expect(isManagedArchiveName(stagingFileName('dks-backup-20261204-110000.dksb'))).toBe(false)
   })

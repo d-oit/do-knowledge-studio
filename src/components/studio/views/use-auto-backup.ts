@@ -14,6 +14,7 @@ import { useStudioStore } from '@/lib/studio/store'
 import { getHydrationRefusal, subscribeToHydrationRefusal } from '@/lib/studio/hydration-guard'
 import {
   getAtRestSessionStatus,
+  isAtRestEncryptionEnabled,
   subscribeToAtRestSession,
   type AtRestSessionStatus,
 } from '@/lib/studio/at-rest-session'
@@ -63,7 +64,10 @@ const isIgnorableSkip = (reason: AutoBackupOutcome['reason']): boolean =>
   reason === 'unchanged' ||
   reason === 'empty-corpus' ||
   reason === 'no-directory' ||
-  reason === 'not-ready'
+  reason === 'not-ready' ||
+  // Plaintext-not-approved is surfaced in the panel's acknowledgment UI, not
+  // as a scheduled-run error toast (#1455 PR 5).
+  reason === 'plaintext-not-approved'
 // Note: 'verification-failed' is deliberately NOT ignorable — the user must
 // know their backup did not verify (#1455).
 
@@ -147,6 +151,9 @@ export function useAutoBackup(): void {
         const outcome = await runAutoBackup(runSettings, corpus, handle, defaultAutoBackupDeps(), {
           isReady: isWorkspaceReadyForBackup,
           previousHandle,
+          // When the workspace uses at-rest encryption, folder archives are
+          // NOT encrypted — require explicit user acknowledgment (#1455 PR 5).
+          requirePlaintextAck: isAtRestEncryptionEnabled(),
         })
         if (isStaleRun(startedGeneration)) return
         if (outcome.ran) {

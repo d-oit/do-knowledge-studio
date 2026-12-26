@@ -33,6 +33,13 @@ export const AutoBackupSettingsSchema = z.object({
    * earlier builds still parse; normalized to null on load.
    */
   lastRunDestination: z.string().nullable().optional(),
+  /**
+   * Explicit user acknowledgment that backup archives are plaintext (#1455
+   * PR 5). When the workspace uses at-rest encryption, archives written to
+   * the chosen folder are NOT encrypted — the user must acknowledge this
+   * before the first write. Optional so earlier settings still parse.
+   */
+  plaintextAcknowledged: z.boolean().optional(),
 })
 
 /** Auto-backup settings. */
@@ -49,6 +56,7 @@ export const DEFAULT_AUTO_BACKUP_SETTINGS: AutoBackupSettings = {
   lastRunAt: null,
   lastSignature: null,
   lastRunDestination: null,
+  plaintextAcknowledged: false,
 }
 
 /** Cadence the panel suggests when auto-backup is off (issue #1334). */
@@ -93,8 +101,10 @@ export const loadAutoBackupSettings = (storage: Storage | null = null): AutoBack
     const parsed = AutoBackupSettingsSchema.safeParse(JSON.parse(raw))
     if (!parsed.success) return { ...DEFAULT_AUTO_BACKUP_SETTINGS }
     // Settings stored before issue #1331 lack the destination field; fill it
-    // so destination comparisons always see a string-or-null.
-    return { lastRunDestination: null, ...parsed.data }
+    // so destination comparisons always see a string-or-null. Settings stored
+    // before #1455 PR 5 lack the plaintext acknowledgment; default to false
+    // so at-rest workspaces must explicitly approve plaintext archives.
+    return { lastRunDestination: null, plaintextAcknowledged: false, ...parsed.data }
   } catch (error) {
     log.warn('Auto-backup settings could not be read; using defaults', { error })
     return { ...DEFAULT_AUTO_BACKUP_SETTINGS }

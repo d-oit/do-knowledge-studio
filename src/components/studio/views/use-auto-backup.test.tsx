@@ -143,6 +143,9 @@ const seedDueSettings = (): void => {
       cadence: 'daily',
       lastRunAt: SEED_LAST_RUN_AT,
       lastSignature: null,
+      // Acknowledge plaintext so the #1455 PR 5 gate does not interfere with
+      // readiness-gating tests; the gate itself is tested at the runner level.
+      plaintextAcknowledged: true,
     }),
   )
 }

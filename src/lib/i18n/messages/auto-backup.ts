@@ -45,6 +45,14 @@ const messages = {
     'The library is still loading or locked. Try again once the workspace is ready.',
   'autoBackup.destinationChangedDuringRun':
     'The backup finished, but the connected folder changed. Check the archive and run again.',
+  'autoBackup.plaintextAckRequired':
+    'Workspace encryption is on, but folder archives (.dksb) are written unencrypted — anyone who can read the backup folder can read your library. Acknowledge below to allow plaintext archives, or use encrypted export instead.',
+  'autoBackup.plaintextAckCheckbox':
+    'I understand that backup archives in this folder are not encrypted.',
+  'autoBackup.plaintextAcknowledgedNotice':
+    'Folder archives are written unencrypted, even though workspace encryption is on. Use encrypted export for a passphrase-protected copy.',
+  'autoBackup.plaintextNotApprovedManual':
+    'Workspace encryption is on. Acknowledge that folder archives are unencrypted below, then run the backup again.',
   'autoBackup.lastRun': 'Last automatic backup',
   'autoBackup.never': 'Never',
   'autoBackup.unavailable':

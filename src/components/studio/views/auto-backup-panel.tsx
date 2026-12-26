@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { FolderOpen, FolderSync, HardDriveDownload, Lock, Unlink } from 'lucide-react'
+import { FolderOpen, FolderSync, HardDriveDownload, Unlink } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   corpusSignature,
@@ -32,6 +32,8 @@ import {
   type DirectoryHandle,
 } from '@/lib/backup/auto-backup-store'
 import { isWorkspaceReadyForBackup } from './use-auto-backup'
+import { AutoBackupConfidentialityNotice } from './auto-backup-confidentiality-notice'
+import { isAtRestEncryptionEnabled } from '@/lib/studio/at-rest-session'
 import { translate as t } from '@/lib/i18n/messages/auto-backup'
 import { cn } from '@/lib/utils'
 
@@ -79,6 +81,8 @@ export const AutoBackupPanel = () => {
   const [busy, setBusy] = useState(false)
   const [saveFailed, setSaveFailed] = useState(false)
   const supported = isAutoBackupSupported()
+  // Drives the plaintext acknowledgment gate (#1455 PR 5).
+  const atRestEnabled = isAtRestEncryptionEnabled()
   // Live flag for the async folder probe: a mutable ref survives closure
   // re-entry without being narrowed away by control-flow analysis.
   const probeAliveRef = useRef(false)
@@ -219,6 +223,9 @@ export const AutoBackupPanel = () => {
         ignoreUnchanged: true,
         isReady: isWorkspaceReadyForBackup,
         previousHandle,
+        // At-rest encryption on → folder archives are NOT encrypted; require
+        // explicit acknowledgment (#1455 PR 5).
+        requirePlaintextAck: atRestEnabled,
       })
       if (outcome.ran) {
         // Late-completion guard: never mark a folder that is no longer
@@ -271,13 +278,16 @@ export const AutoBackupPanel = () => {
         case 'not-ready':
           toast.info(t('autoBackup.notReadyManual'))
           break
+        case 'plaintext-not-approved':
+          toast.info(t('autoBackup.plaintextNotApprovedManual'))
+          break
         default:
           toast.error(t('autoBackup.backupFailed'))
       }
     } finally {
       setBusy(false)
     }
-  }, [applySettings])
+  }, [applySettings, atRestEnabled])
 
   const openEncryptedExport = useCallback(() => {
     useStudioStore.getState().setView('export')
@@ -411,7 +421,7 @@ export const AutoBackupPanel = () => {
           ) : null}
           <button
             type="button"
-            disabled={busy || folder.kind === 'unsupported'}
+            disabled={busy || folder.kind === 'unsupported' || (atRestEnabled && !settings.plaintextAcknowledged)}
             onClick={() => {
               void backupNow()
             }}
@@ -423,22 +433,14 @@ export const AutoBackupPanel = () => {
         </div>
       </div>
 
-      <div
-        role="note"
-        className="mt-4 rounded-md border border-border bg-muted/40 p-3"
-      >
-        <p className="flex items-start gap-2 text-caption text-ink-mute">
-          <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>{t('autoBackup.folderUnencryptedWarning')}</span>
-        </p>
-        <button
-          type="button"
-          onClick={openEncryptedExport}
-          className="mt-2 min-h-touch rounded-md px-2 py-1 text-caption font-medium text-ink-soft underline-offset-2 transition-colors hover:text-ink hover:underline focus-ring"
-        >
-          {t('autoBackup.openEncryptedExport')}
-        </button>
-      </div>
+      <AutoBackupConfidentialityNotice
+        atRestEnabled={atRestEnabled}
+        acknowledged={settings.plaintextAcknowledged === true}
+        onAcknowledge={() => {
+          updateSettings({ plaintextAcknowledged: true })
+        }}
+        onOpenEncryptedExport={openEncryptedExport}
+      />
 
       <p className="mt-3 text-caption text-ink-faint">
         {t('autoBackup.lastRun')}:{' '}
