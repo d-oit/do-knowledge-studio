@@ -174,6 +174,18 @@ const messages = {
   'ai.chat.replyMeta.remoteContext': 'Remote',
   /** Label for the actually-served model when the provider explicitly reports it. */
   'ai.chat.replyMeta.servingModel': 'Served by',
+  /** Label for the provider request ID (#1463). */
+  'ai.chat.replyMeta.requestId': 'Request',
+  /** Label for token usage when the provider reports it (#1463). */
+  'ai.chat.replyMeta.usage': 'Tokens',
+  /** Label for prompt (input) token count within the usage detail (#1463). */
+  'ai.chat.replyMeta.usageIn': (count: string) => `in ${count}`,
+  /** Label for completion (output) token count within the usage detail (#1463). */
+  'ai.chat.replyMeta.usageOut': (count: string) => `out ${count}`,
+  /** Label for total token count within the usage detail (#1463). */
+  'ai.chat.replyMeta.usageTotal': (count: string) => `total ${count}`,
+  /** Label for the stream completion reason (#1463). */
+  'ai.chat.replyMeta.finishReason': 'Finish',
 } as const
 
 export const translate = makeT(messages)

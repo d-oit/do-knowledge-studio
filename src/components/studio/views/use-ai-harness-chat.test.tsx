@@ -924,4 +924,146 @@ describe('useAiHarnessChat', () => {
     // No servingModel is set — it is never inferred from a router slug.
     expect(last?.replyMeta?.servingModel).toBeUndefined()
   })
+
+  it('merges provider-reported attribution into replyMeta after stream settles (#1463)', async () => {
+    mockSendChatStream.mockImplementation(async (_request, onChunk) => {
+      onChunk('Hello world')
+      return {
+        content: 'Hello world',
+        provider: 'openrouter',
+        model: 'openrouter/auto',
+        attribution: {
+          servingModel: 'openai/gpt-4o-mini',
+          requestId: 'gen-abc123',
+          usage: { promptTokens: 100, completionTokens: 50, totalTokens: 150 },
+          finishReason: 'stop',
+        },
+      }
+    })
+
+    const hook = renderHook(() =>
+      useAiHarnessChat({ ...baseOptions, provider: 'openrouter', model: 'openrouter/auto' }),
+    )
+    act(() => { hook.result.current.setInput('hi') })
+    await act(async () => { await hook.result.current.handleSend() })
+
+    const last = hook.result.current.messages.at(-1)
+    expect(last?.replyMeta).toEqual({
+      provider: 'openrouter',
+      requestedTarget: 'openrouter/auto',
+      targetKind: 'router',
+      servingModel: 'openai/gpt-4o-mini',
+      requestId: 'gen-abc123',
+      usage: { promptTokens: 100, completionTokens: 50, totalTokens: 150 },
+      finishReason: 'stop',
+    })
+  })
+
+  it('leaves replyMeta unchanged when result has no attribution (#1463)', async () => {
+    mockSendChatStream.mockImplementation(async (_request, onChunk) => {
+      onChunk('Hello')
+      return { content: 'Hello', provider: 'openrouter', model: 'openrouter/auto' }
+    })
+
+    const hook = renderHook(() =>
+      useAiHarnessChat({ ...baseOptions, provider: 'openrouter', model: 'openrouter/auto' }),
+    )
+    act(() => { hook.result.current.setInput('hi') })
+    await act(async () => { await hook.result.current.handleSend() })
+
+    const last = hook.result.current.messages.at(-1)
+    expect(last?.replyMeta).toEqual({
+      provider: 'openrouter',
+      requestedTarget: 'openrouter/auto',
+      targetKind: 'router',
+    })
+    expect(last?.replyMeta?.servingModel).toBeUndefined()
+    expect(last?.replyMeta?.requestId).toBeUndefined()
+    expect(last?.replyMeta?.usage).toBeUndefined()
+    expect(last?.replyMeta?.finishReason).toBeUndefined()
+  })
+
+  it('merges partial attribution without fabricating absent fields (#1463)', async () => {
+    mockSendChatStream.mockImplementation(async (_request, onChunk) => {
+      onChunk('Hi')
+      return {
+        content: 'Hi',
+        provider: 'openrouter',
+        model: 'openrouter/auto',
+        attribution: {
+          servingModel: 'openai/gpt-4o-mini',
+          usage: { promptTokens: 42 },
+        },
+      }
+    })
+
+    const hook = renderHook(() =>
+      useAiHarnessChat({ ...baseOptions, provider: 'openrouter', model: 'openrouter/auto' }),
+    )
+    act(() => { hook.result.current.setInput('hi') })
+    await act(async () => { await hook.result.current.handleSend() })
+
+    const last = hook.result.current.messages.at(-1)
+    expect(last?.replyMeta?.servingModel).toBe('openai/gpt-4o-mini')
+    expect(last?.replyMeta?.usage).toEqual({ promptTokens: 42 })
+    expect(last?.replyMeta?.requestId).toBeUndefined()
+    expect(last?.replyMeta?.finishReason).toBeUndefined()
+    expect(last?.replyMeta?.usage?.totalTokens).toBeUndefined()
+  })
+
+  it('does not merge attribution into a superseded turn (#1463)', async () => {
+    const turns: { onChunk: ((chunk: string) => void) | null }[] = []
+    const releases: Array<(result: ChatResult) => void> = []
+
+    mockSendChatStream.mockImplementation((_request, onChunk) => {
+      turns.push({ onChunk })
+      const { promise, resolve } = Promise.withResolvers<ChatResult>()
+      releases.push(resolve)
+      return promise
+    })
+
+    const hook = renderHook(() =>
+      useAiHarnessChat({ ...baseOptions, provider: 'openrouter', model: 'openrouter/auto' }),
+    )
+    act(() => { hook.result.current.setInput('first') })
+    let firstTurn: Promise<void> = Promise.resolve()
+    act(() => { firstTurn = hook.result.current.handleSend() })
+    await waitFor(() => { expect(turns).toHaveLength(1) })
+
+    act(() => { turns[0]?.onChunk?.('A partial') })
+
+    // B starts while A is still streaming: A is aborted but its provider
+    // promise settles later with attribution that must NOT land on B's bubble.
+    let secondTurn: Promise<void> = Promise.resolve()
+    act(() => { secondTurn = hook.result.current.handleSend('second') })
+    await waitFor(() => { expect(turns).toHaveLength(2) })
+
+    // A's late result carries stale attribution — must not touch B's bubble.
+    releases[0]?.({
+      content: 'A partial',
+      provider: 'openrouter',
+      model: 'openrouter/auto',
+      attribution: { requestId: 'gen-stale', servingModel: 'stale-model' },
+    })
+    await act(async () => { await firstTurn })
+
+    act(() => { turns[1]?.onChunk?.('B answer') })
+    releases[1]?.({
+      content: 'B answer',
+      provider: 'openrouter',
+      model: 'openrouter/auto',
+      attribution: { requestId: 'gen-fresh', servingModel: 'fresh-model' },
+    })
+    await act(async () => { await secondTurn })
+    await waitFor(() => { expect(hook.result.current.isLoading).toBe(false) })
+
+    const last = hook.result.current.messages.at(-1)
+    expect(last?.content).toBe('B answer')
+    expect(last?.replyMeta?.requestId).toBe('gen-fresh')
+    expect(last?.replyMeta?.servingModel).toBe('fresh-model')
+    // The stale attribution must not appear anywhere in the transcript.
+    expect(
+      hook.result.current.messages.some((m) => m.replyMeta?.requestId === 'gen-stale'),
+    ).toBe(false)
+  })
 })

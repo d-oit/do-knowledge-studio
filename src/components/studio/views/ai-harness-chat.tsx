@@ -44,9 +44,10 @@ const LOCAL_PROVIDERS = new Set(['local', 'chrome-ai', 'ollama'])
  * Displays the provider context (local vs remote) and the requested model or
  * router slug snapped at dispatch time. The actually-served model is shown
  * only when the provider explicitly reported it — never inferred from a
- * router slug. Rendered as a non-interactive detail region; keyboard users
- * reach it through standard browse mode since it carries no focusable
- * elements.
+ * router slug. Provider-reported request ID, token usage, and finish reason
+ * are shown when present (#1463). Rendered as a non-interactive detail
+ * region; keyboard users reach it through standard browse mode since it
+ * carries no focusable elements.
  */
 const ReplyMetaDetail = ({ meta }: { meta: ChatReplyMeta }) => {
   const isLocal = LOCAL_PROVIDERS.has(meta.provider)
@@ -60,6 +61,20 @@ const ReplyMetaDetail = ({ meta }: { meta: ChatReplyMeta }) => {
     : meta.targetKind === 'model'
       ? aiT('ai.chat.replyMeta.model')
       : null
+
+  // Format token usage compactly: only fields the provider reported (#1463).
+  // Labels go through aiT so non-English locales are not stuck with English.
+  const usageParts: string[] = []
+  if (meta.usage?.promptTokens !== undefined) {
+    usageParts.push(aiT('ai.chat.replyMeta.usageIn', String(meta.usage.promptTokens)))
+  }
+  if (meta.usage?.completionTokens !== undefined) {
+    usageParts.push(aiT('ai.chat.replyMeta.usageOut', String(meta.usage.completionTokens)))
+  }
+  if (meta.usage?.totalTokens !== undefined) {
+    usageParts.push(aiT('ai.chat.replyMeta.usageTotal', String(meta.usage.totalTokens)))
+  }
+  const usageLabel = usageParts.length > 0 ? usageParts.join(' · ') : null
 
   return (
     <div
@@ -87,6 +102,33 @@ const ReplyMetaDetail = ({ meta }: { meta: ChatReplyMeta }) => {
           <span>
             {aiT('ai.chat.replyMeta.servingModel')}:{' '}
             <span className="font-mono">{meta.servingModel}</span>
+          </span>
+        </span>
+      )}
+      {meta.requestId !== undefined && (
+        <span className="flex items-center gap-1">
+          <span aria-hidden="true">·</span>
+          <span>
+            {aiT('ai.chat.replyMeta.requestId')}:{' '}
+            <span className="font-mono">{meta.requestId}</span>
+          </span>
+        </span>
+      )}
+      {usageLabel !== null && (
+        <span className="flex items-center gap-1">
+          <span aria-hidden="true">·</span>
+          <span>
+            {aiT('ai.chat.replyMeta.usage')}:{' '}
+            <span className="font-mono">{usageLabel}</span>
+          </span>
+        </span>
+      )}
+      {meta.finishReason !== undefined && (
+        <span className="flex items-center gap-1">
+          <span aria-hidden="true">·</span>
+          <span>
+            {aiT('ai.chat.replyMeta.finishReason')}:{' '}
+            <span className="font-mono">{meta.finishReason}</span>
           </span>
         </span>
       )}

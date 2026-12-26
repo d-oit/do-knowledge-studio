@@ -2,6 +2,7 @@ export type {
   ProviderId,
   ChatMessage,
   ChatReplyMeta,
+  ChatAttribution,
   ChatRequest,
   ChatResult,
   ProviderAdapter,

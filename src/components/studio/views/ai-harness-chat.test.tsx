@@ -524,6 +524,82 @@ describe('AiHarnessChatPanel reply metadata', () => {
     expect(detail.textContent).not.toContain('Served by')
   })
 
+  it('shows request ID, usage, and finish reason when reported (#1463)', () => {
+    const messages: ChatMessage[] = [
+      {
+        id: 'a-1',
+        role: 'assistant',
+        content: 'Hello',
+        replyMeta: {
+          provider: 'openrouter',
+          requestedTarget: 'openrouter/auto',
+          targetKind: 'router',
+          servingModel: 'openai/gpt-4o-mini',
+          requestId: 'gen-abc123',
+          usage: { promptTokens: 100, completionTokens: 50, totalTokens: 150 },
+          finishReason: 'stop',
+        },
+      },
+    ]
+    render(<AiHarnessChatPanel {...defaultProps} messages={messages} />)
+
+    const detail = screen.getByRole('note', { name: 'Reply target detail' })
+    expect(detail.textContent).toContain('Request')
+    expect(detail.textContent).toContain('gen-abc123')
+    expect(detail.textContent).toContain('Tokens')
+    expect(detail.textContent).toContain('in 100')
+    expect(detail.textContent).toContain('out 50')
+    expect(detail.textContent).toContain('total 150')
+    expect(detail.textContent).toContain('Finish')
+    expect(detail.textContent).toContain('stop')
+  })
+
+  it('shows partial usage without fabricating missing fields (#1463)', () => {
+    const messages: ChatMessage[] = [
+      {
+        id: 'a-1',
+        role: 'assistant',
+        content: 'Hello',
+        replyMeta: {
+          provider: 'openrouter',
+          requestedTarget: 'openrouter/auto',
+          targetKind: 'router',
+          usage: { promptTokens: 42 },
+        },
+      },
+    ]
+    render(<AiHarnessChatPanel {...defaultProps} messages={messages} />)
+
+    const detail = screen.getByRole('note', { name: 'Reply target detail' })
+    expect(detail.textContent).toContain('in 42')
+    // "out" and "total" must not appear as usage labels — use word-boundary
+    // checks to avoid matching substrings of "OpenRouter" or "Requested".
+    expect(detail.textContent).not.toMatch(/\bout \d/)
+    expect(detail.textContent).not.toMatch(/\btotal \d/)
+  })
+
+  it('hides request ID, usage, and finish reason when absent (#1463)', () => {
+    const messages: ChatMessage[] = [
+      {
+        id: 'a-1',
+        role: 'assistant',
+        content: 'Hello',
+        replyMeta: {
+          provider: 'openrouter',
+          requestedTarget: 'openrouter/auto',
+          targetKind: 'router',
+        },
+      },
+    ]
+    render(<AiHarnessChatPanel {...defaultProps} messages={messages} />)
+
+    const detail = screen.getByRole('note', { name: 'Reply target detail' })
+    // Use label-with-colon patterns to avoid matching "Requested".
+    expect(detail.textContent).not.toMatch(/Request:/)
+    expect(detail.textContent).not.toMatch(/Tokens:/)
+    expect(detail.textContent).not.toMatch(/Finish:/)
+  })
+
   it('does not render reply detail for messages without metadata', () => {
     const messages: ChatMessage[] = [
       { id: 'u-1', role: 'user', content: 'hi' },
