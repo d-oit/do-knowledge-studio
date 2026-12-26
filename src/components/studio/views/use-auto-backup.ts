@@ -17,6 +17,10 @@ import {
   subscribeToAtRestSession,
   type AtRestSessionStatus,
 } from '@/lib/studio/at-rest-session'
+import {
+  getCanonicalStorageStatus,
+  whenCanonicalWriteSettles,
+} from '@/lib/studio/canonical-storage'
 import { defaultAutoBackupDeps, runAutoBackup, type AutoBackupOutcome } from '@/lib/backup/auto-backup-runner'
 import { loadBackupDirectory, type DirectoryHandle } from '@/lib/backup/auto-backup-store'
 import { logger } from '@/lib/logging/logger'
@@ -33,16 +37,18 @@ const isSessionReady = (status: AtRestSessionStatus): boolean =>
   status === 'off' || status === 'unlocked'
 
 /**
- * Workspace readiness for a backup run (issue #1328, ADR 059 §4): the store
- * must have finished hydrating, hydration must not have been refused (a
- * refused workspace holds temporary seed data), and an encrypted session must
- * not be locked or mid-migration — archiving under any of those states would
- * write demo/seed data over a valid archive and rotate it away.
+ * Workspace readiness for a backup run (issue #1328, #1455, ADR 059 §4): the
+ * store must have finished hydrating, hydration must not have been refused (a
+ * refused workspace holds temporary seed data), an encrypted session must not
+ * be locked or mid-migration, and canonical writes must not be in a failed
+ * state — archiving under any of those states would write demo/seed data or
+ * an unverified snapshot over a valid archive and rotate it away.
  */
 export const isWorkspaceReadyForBackup = (): boolean =>
   useStudioStore.persist.hasHydrated() &&
   getHydrationRefusal() === null &&
-  isSessionReady(getAtRestSessionStatus())
+  isSessionReady(getAtRestSessionStatus()) &&
+  getCanonicalStorageStatus().mode !== 'write-failed'
 
 /** Skips a scheduled outcome that must stay quiet (ADR 059 §7). */
 const isIgnorableSkip = (reason: AutoBackupOutcome['reason']): boolean =>
@@ -52,6 +58,8 @@ const isIgnorableSkip = (reason: AutoBackupOutcome['reason']): boolean =>
   reason === 'empty-corpus' ||
   reason === 'no-directory' ||
   reason === 'not-ready'
+// Note: 'verification-failed' is deliberately NOT ignorable — the user must
+// know their backup did not verify (#1455).
 
 /**
  * Runs the scheduled auto-backup (ADR 059 §4): once shortly after mount and
@@ -94,6 +102,15 @@ export function useAutoBackup(): void {
         // directory access was pending; a stale run must not publish.
         if (isStaleRun(startedGeneration) || !isWorkspaceReadyForBackup()) return
         if (handle === null) return
+
+        // Drain the canonical write queue before snapshotting the corpus
+        // (#1455). A backup taken mid-write could capture a state that never
+        // reached IndexedDB, so the archive would not match what a reload
+        // restores. After settling, re-check readiness: the drained write may
+        // have flipped storage status (e.g. to write-failed).
+        await whenCanonicalWriteSettles()
+        if (isStaleRun(startedGeneration) || !isWorkspaceReadyForBackup()) return
+
         const runSettings = rebaselineForDestination(settings, handle.name)
         const state = useStudioStore.getState()
         const corpus = {

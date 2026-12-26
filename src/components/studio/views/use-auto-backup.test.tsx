@@ -340,4 +340,22 @@ describe('useAutoBackup readiness gating', () => {
     expect(loadAutoBackupSettings().lastRunAt).toBeNull()
     fixtures.failWrite = false
   })
+
+  it('isWorkspaceReadyForBackup refuses when canonical storage is write-failed (#1455)', async () => {
+    // Unit-test the readiness gate directly: rehydrate() resets storage
+    // status, so setting write-failed before triggerDueCheck() would be
+    // overwritten by the getItem() success path.
+    const { setStatus } = await import('@/lib/studio/canonical-storage-status')
+    const { isWorkspaceReadyForBackup } = await import('./use-auto-backup')
+
+    setStatus('indexeddb')
+    expect(isWorkspaceReadyForBackup()).toBe(true)
+
+    setStatus('write-failed', 'simulated write failure')
+    expect(isWorkspaceReadyForBackup()).toBe(false)
+
+    // Restore a healthy status so other tests are unaffected.
+    setStatus('indexeddb')
+    expect(isWorkspaceReadyForBackup()).toBe(true)
+  })
 })

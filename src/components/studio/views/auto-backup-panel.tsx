@@ -14,6 +14,7 @@ import {
   type BackupCadence,
 } from '@/lib/studio/auto-backup'
 import { useStudioStore } from '@/lib/studio/store'
+import { whenCanonicalWriteSettles } from '@/lib/studio/canonical-storage'
 import {
   defaultAutoBackupDeps,
   runAutoBackup,
@@ -165,6 +166,14 @@ export const AutoBackupPanel = () => {
       const handle = await loadBackupDirectory()
       if (handle === null) {
         toast.info(t('autoBackup.noFolderForManual'))
+        return
+      }
+      // Drain the canonical write queue before snapshotting the corpus
+      // (#1455). A manual backup taken mid-write could archive a state that
+      // never reached IndexedDB — mirroring the scheduled runOnce gate.
+      await whenCanonicalWriteSettles()
+      if (!isWorkspaceReadyForBackup()) {
+        toast.error(t('autoBackup.backupFailed'))
         return
       }
       const runSettings = rebaselineForDestination(loadAutoBackupSettings(), handle.name)
