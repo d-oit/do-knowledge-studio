@@ -22,7 +22,13 @@ import {
   whenCanonicalWriteSettles,
 } from '@/lib/studio/canonical-storage'
 import { defaultAutoBackupDeps, runAutoBackup, type AutoBackupOutcome } from '@/lib/backup/auto-backup-runner'
-import { loadBackupDirectory, type DirectoryHandle } from '@/lib/backup/auto-backup-store'
+import {
+  loadBackupDirectory,
+  loadLastRunBackupDirectory,
+  trySaveLastRunBackupDirectory,
+  compareDirectoryIdentity,
+  type DirectoryHandle,
+} from '@/lib/backup/auto-backup-store'
 import { logger } from '@/lib/logging/logger'
 import { translate as t } from '@/lib/i18n/messages/auto-backup'
 
@@ -103,6 +109,13 @@ export function useAutoBackup(): void {
         if (isStaleRun(startedGeneration) || !isWorkspaceReadyForBackup()) return
         if (handle === null) return
 
+        // Load the handle the last successful run wrote into, for identity
+        // comparison (#1455). A name match alone must never suppress a
+        // backup — two distinct directories can share a display name.
+        const previousHandle = await loadLastRunBackupDirectory()
+        if (isStaleRun(startedGeneration)) return
+        const identityMatches = await compareDirectoryIdentity(handle, previousHandle)
+
         // Drain the canonical write queue before snapshotting the corpus
         // (#1455). A backup taken mid-write could capture a state that never
         // reached IndexedDB, so the archive would not match what a reload
@@ -111,7 +124,14 @@ export function useAutoBackup(): void {
         await whenCanonicalWriteSettles()
         if (isStaleRun(startedGeneration) || !isWorkspaceReadyForBackup()) return
 
-        const runSettings = rebaselineForDestination(settings, handle.name)
+        // Rebaseline when identity is confirmed different or cannot be
+        // determined (null); only a confirmed-same handle keeps run state.
+        const runSettings = rebaselineForDestination(
+          settings,
+          handle.name,
+          null,
+          identityMatches === null ? false : identityMatches,
+        )
         const state = useStudioStore.getState()
         const corpus = {
           entities: state.entities,
@@ -126,6 +146,7 @@ export function useAutoBackup(): void {
         }
         const outcome = await runAutoBackup(runSettings, corpus, handle, defaultAutoBackupDeps(), {
           isReady: isWorkspaceReadyForBackup,
+          previousHandle,
         })
         if (isStaleRun(startedGeneration)) return
         if (outcome.ran) {
@@ -134,10 +155,20 @@ export function useAutoBackup(): void {
             toast.warning(t('autoBackup.cleanupFailed'))
           }
           // Late-completion guard: a run that finished against folder A must
-          // not mark folder B as backed up (issue #1331).
+          // not mark folder B as backed up (issue #1331, #1455). Identity is
+          // compared via isSameEntry() when available; a name match alone is
+          // insufficient since two directories can share a display name.
           const currentHandle: DirectoryHandle | null = await loadBackupDirectory()
           if (isStaleRun(startedGeneration)) return
-          if (currentHandle === null || currentHandle.name !== outcome.destination) return
+          if (currentHandle === null) return
+          const stillSame = await compareDirectoryIdentity(currentHandle, handle)
+          if (stillSame === false) return
+          // stillSame === null means identity cannot be confirmed; fall back
+          // to the name check as a best-effort guard.
+          if (stillSame === null && currentHandle.name !== outcome.destination) return
+          // Record the handle this successful run wrote into (#1455).
+          // Best-effort: a failure must not abort the settings save below.
+          await trySaveLastRunBackupDirectory(handle)
           const now = new Date()
           const latest = loadAutoBackupSettings()
           const next: AutoBackupSettings = {

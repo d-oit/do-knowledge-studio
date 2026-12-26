@@ -21,7 +21,11 @@ import {
 } from '@/lib/backup/auto-backup-runner'
 import {
   clearBackupDirectory,
+  clearLastRunBackupDirectory,
   loadBackupDirectory,
+  loadLastRunBackupDirectory,
+  trySaveLastRunBackupDirectory,
+  compareDirectoryIdentity,
   queryBackupPermission,
   requestBackupPermission,
   saveBackupDirectory,
@@ -136,8 +140,20 @@ export const AutoBackupPanel = () => {
       const handle = await picker({ mode: 'readwrite' })
       await saveBackupDirectory(handle)
       // A cancelled picker keeps prior settings; a chosen folder the schedule
-      // never ran against re-baselines its run state (issue #1331).
-      applySettings(rebaselineForDestination(loadAutoBackupSettings(), handle.name))
+      // never ran against re-baselines its run state (issue #1331, #1455).
+      // Identity is compared via isSameEntry() when available — a name match
+      // alone must not suppress re-baselining since two directories can
+      // share a display name.
+      const previousHandle = await loadLastRunBackupDirectory()
+      const identityMatches = await compareDirectoryIdentity(handle, previousHandle)
+      applySettings(
+        rebaselineForDestination(
+          loadAutoBackupSettings(),
+          handle.name,
+          null,
+          identityMatches === null ? false : identityMatches,
+        ),
+      )
       setFolder({ kind: 'connected', name: handle.name })
     } catch (error) {
       // AbortError is the user cancelling the picker; anything else is real.
@@ -157,6 +173,7 @@ export const AutoBackupPanel = () => {
 
   const disconnect = useCallback(async () => {
     await clearBackupDirectory()
+    await clearLastRunBackupDirectory()
     setFolder({ kind: 'none' })
   }, [])
 
@@ -168,6 +185,9 @@ export const AutoBackupPanel = () => {
         toast.info(t('autoBackup.noFolderForManual'))
         return
       }
+      // Load the last-run handle for identity comparison (#1455).
+      const previousHandle = await loadLastRunBackupDirectory()
+      const identityMatches = await compareDirectoryIdentity(handle, previousHandle)
       // Drain the canonical write queue before snapshotting the corpus
       // (#1455). A manual backup taken mid-write could archive a state that
       // never reached IndexedDB — mirroring the scheduled runOnce gate.
@@ -176,7 +196,12 @@ export const AutoBackupPanel = () => {
         toast.error(t('autoBackup.backupFailed'))
         return
       }
-      const runSettings = rebaselineForDestination(loadAutoBackupSettings(), handle.name)
+      const runSettings = rebaselineForDestination(
+        loadAutoBackupSettings(),
+        handle.name,
+        null,
+        identityMatches === null ? false : identityMatches,
+      )
       const state = useStudioStore.getState()
       const corpus = {
         entities: state.entities,
@@ -193,15 +218,29 @@ export const AutoBackupPanel = () => {
         ignoreSchedule: true,
         ignoreUnchanged: true,
         isReady: isWorkspaceReadyForBackup,
+        previousHandle,
       })
       if (outcome.ran) {
         // Late-completion guard: never mark a folder that is no longer
-        // connected as backed up (issue #1331).
+        // connected as backed up (issue #1331, #1455). Identity comparison
+        // via isSameEntry() when available; name alone is insufficient.
         const currentHandle = await loadBackupDirectory()
-        if (currentHandle === null || currentHandle.name !== outcome.destination) {
+        if (currentHandle === null) {
           toast.info(t('autoBackup.destinationChangedDuringRun'))
           return
         }
+        const stillSame = await compareDirectoryIdentity(currentHandle, handle)
+        if (stillSame === false) {
+          toast.info(t('autoBackup.destinationChangedDuringRun'))
+          return
+        }
+        if (stillSame === null && currentHandle.name !== outcome.destination) {
+          toast.info(t('autoBackup.destinationChangedDuringRun'))
+          return
+        }
+        // Record the handle this successful run wrote into (#1455).
+        // Best-effort: a failure must not abort the settings save below.
+        await trySaveLastRunBackupDirectory(handle)
         const now = new Date()
         applySettings({
           ...loadAutoBackupSettings(),
