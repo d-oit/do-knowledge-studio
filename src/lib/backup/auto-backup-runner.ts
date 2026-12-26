@@ -75,6 +75,7 @@ export type AutoBackupSkipReason =
   | 'empty-corpus'
   | 'not-ready'
   | 'verification-failed'
+  | 'plaintext-not-approved'
 
 /** Outcome of one runner invocation; drives toasts and panel status. */
 export interface AutoBackupOutcome {
@@ -110,6 +111,14 @@ export interface AutoBackupOptions {
    * recorded — identity is unknown, so the backup must not be suppressed.
    */
   previousHandle?: DirectoryHandle | null
+  /**
+   * When true, the run requires explicit user acknowledgment that archives
+   * are plaintext (#1455 PR 5). Set by the caller when the workspace uses
+   * at-rest encryption — folder archives are NOT encrypted even when the
+   * corpus is. The run skips with 'plaintext-not-approved' until the user
+   * acknowledges in settings.
+   */
+  requirePlaintextAck?: boolean
 }
 
 /** Default File System Access side effects. */
@@ -205,6 +214,12 @@ export const runAutoBackup = async (
   if (dir === null) return { ran: false, reason: 'no-directory' }
   if ((await queryBackupPermission(dir)) !== 'granted') {
     return { ran: false, reason: 'no-permission' }
+  }
+  // Plaintext acknowledgment gate (#1455 PR 5): when the workspace uses
+  // at-rest encryption, folder archives are NOT encrypted. The user must
+  // explicitly acknowledge this before any write — scheduled or manual.
+  if (options.requirePlaintextAck === true && settings.plaintextAcknowledged !== true) {
+    return { ran: false, reason: 'plaintext-not-approved' }
   }
   // Computed once, only when a run is due; the outcome carries it so the
   // caller advances settings without recomputing (issue #1330).
