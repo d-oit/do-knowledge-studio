@@ -63,10 +63,17 @@ const ReplyMetaDetail = ({ meta }: { meta: ChatReplyMeta }) => {
       : null
 
   // Format token usage compactly: only fields the provider reported (#1463).
+  // Labels go through aiT so non-English locales are not stuck with English.
   const usageParts: string[] = []
-  if (meta.usage?.promptTokens !== undefined) usageParts.push(`in ${meta.usage.promptTokens}`)
-  if (meta.usage?.completionTokens !== undefined) usageParts.push(`out ${meta.usage.completionTokens}`)
-  if (meta.usage?.totalTokens !== undefined) usageParts.push(`total ${meta.usage.totalTokens}`)
+  if (meta.usage?.promptTokens !== undefined) {
+    usageParts.push(aiT('ai.chat.replyMeta.usageIn', String(meta.usage.promptTokens)))
+  }
+  if (meta.usage?.completionTokens !== undefined) {
+    usageParts.push(aiT('ai.chat.replyMeta.usageOut', String(meta.usage.completionTokens)))
+  }
+  if (meta.usage?.totalTokens !== undefined) {
+    usageParts.push(aiT('ai.chat.replyMeta.usageTotal', String(meta.usage.totalTokens)))
+  }
   const usageLabel = usageParts.length > 0 ? usageParts.join(' · ') : null
 
   return (
