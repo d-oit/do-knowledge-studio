@@ -219,6 +219,14 @@ export const runAutoBackup = async (
       readBack = await deps.readArchive(dir, fileName)
     } catch (error) {
       log.error('Automatic backup read-back failed', { error, fileName })
+      // Delete the unverified archive so a later run's rotation cannot count
+      // it as newest and evict a valid older archive (#1455 review). A removal
+      // failure is logged but must not mask the verification-failed outcome.
+      try {
+        await deps.removeArchive(dir, fileName)
+      } catch (removeError) {
+        log.warn('Unverified archive could not be removed', { error: removeError, fileName })
+      }
       return { ran: false, reason: 'verification-failed', verificationFailed: true, fileName, signature, destination }
     }
     const verification = await deps.verifyArchive(readBack)
@@ -227,6 +235,12 @@ export const runAutoBackup = async (
         fileName,
         errors: verification.errors,
       })
+      // Same cleanup as the read-back failure path above (#1455 review).
+      try {
+        await deps.removeArchive(dir, fileName)
+      } catch (removeError) {
+        log.warn('Unverified archive could not be removed', { error: removeError, fileName })
+      }
       return { ran: false, reason: 'verification-failed', verificationFailed: true, fileName, signature, destination }
     }
 
