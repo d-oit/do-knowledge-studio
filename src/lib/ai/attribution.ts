@@ -14,44 +14,46 @@ import type { ChatAttribution } from './types'
 
 /** OpenRouter-shaped fields the attribution builders read. */
 export interface OpenRouterAttributionFields {
-  id?: string
-  model?: string
+  id?: string | null
+  model?: string | null
   usage?: {
-    prompt_tokens?: number
-    completion_tokens?: number
-    total_tokens?: number
-  }
-  choices?: Array<{ finish_reason?: string }>
+    prompt_tokens?: number | null
+    completion_tokens?: number | null
+    total_tokens?: number | null
+  } | null
+  choices?: Array<{ finish_reason?: string | null }>
 }
 
 /** Ollama-shaped fields the attribution builders read. */
 export interface OllamaAttributionFields {
-  model?: string
-  done_reason?: string
-  prompt_eval_count?: number
-  eval_count?: number
+  model?: string | null
+  done_reason?: string | null
+  prompt_eval_count?: number | null
+  eval_count?: number | null
 }
 
 /**
  * Builds a ChatAttribution from OpenRouter-shaped response fields.
  * Only explicitly reported values are included; nothing is inferred.
+ * `null` is treated the same as absent — providers emit explicit nulls for
+ * unreported fields, and null must not leak into the attribution record.
  * Returns undefined when no attribution fields are present.
  */
 export const buildOpenRouterAttribution = (
   data: OpenRouterAttributionFields,
 ): ChatAttribution | undefined => {
   const attribution: ChatAttribution = {}
-  if (data.id !== undefined) attribution.requestId = data.id
-  if (data.model !== undefined) attribution.servingModel = data.model
-  if (data.usage !== undefined) {
+  if (data.id != null) attribution.requestId = data.id
+  if (data.model != null) attribution.servingModel = data.model
+  if (data.usage != null) {
     const usage: ChatAttribution['usage'] = {}
-    if (data.usage.prompt_tokens !== undefined) usage.promptTokens = data.usage.prompt_tokens
-    if (data.usage.completion_tokens !== undefined) usage.completionTokens = data.usage.completion_tokens
-    if (data.usage.total_tokens !== undefined) usage.totalTokens = data.usage.total_tokens
+    if (data.usage.prompt_tokens != null) usage.promptTokens = data.usage.prompt_tokens
+    if (data.usage.completion_tokens != null) usage.completionTokens = data.usage.completion_tokens
+    if (data.usage.total_tokens != null) usage.totalTokens = data.usage.total_tokens
     if (Object.keys(usage).length > 0) attribution.usage = usage
   }
   const finishReason = data.choices?.[0]?.finish_reason
-  if (finishReason !== undefined) attribution.finishReason = finishReason
+  if (finishReason != null) attribution.finishReason = finishReason
   return Object.keys(attribution).length > 0 ? attribution : undefined
 }
 
@@ -59,19 +61,19 @@ export const buildOpenRouterAttribution = (
  * Builds a ChatAttribution from Ollama-shaped response fields.
  * Ollama reports `model`, `done_reason`, `prompt_eval_count`, `eval_count`.
  * `totalTokens` is the sum when both counts are present — Ollama does not
- * report a total directly.
+ * report a total directly. `null` is treated as absent.
  */
 export const buildOllamaAttribution = (
   data: OllamaAttributionFields,
 ): ChatAttribution | undefined => {
   const attribution: ChatAttribution = {}
-  if (data.model !== undefined) attribution.servingModel = data.model
-  if (data.done_reason !== undefined) attribution.finishReason = data.done_reason
-  if (data.prompt_eval_count !== undefined || data.eval_count !== undefined) {
+  if (data.model != null) attribution.servingModel = data.model
+  if (data.done_reason != null) attribution.finishReason = data.done_reason
+  if (data.prompt_eval_count != null || data.eval_count != null) {
     const usage: ChatAttribution['usage'] = {}
-    if (data.prompt_eval_count !== undefined) usage.promptTokens = data.prompt_eval_count
-    if (data.eval_count !== undefined) usage.completionTokens = data.eval_count
-    if (data.prompt_eval_count !== undefined && data.eval_count !== undefined) {
+    if (data.prompt_eval_count != null) usage.promptTokens = data.prompt_eval_count
+    if (data.eval_count != null) usage.completionTokens = data.eval_count
+    if (data.prompt_eval_count != null && data.eval_count != null) {
       usage.totalTokens = data.prompt_eval_count + data.eval_count
     }
     attribution.usage = usage

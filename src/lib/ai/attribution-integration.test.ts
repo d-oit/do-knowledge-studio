@@ -165,6 +165,66 @@ describe('OpenRouter adapter attribution (#1463)', () => {
     expect(result.content).toBe('hi')
     expect(result.attribution).toBeUndefined()
   })
+
+  it('sendStream() tolerates explicit null finish_reason in progress chunks (#1463 review)', async () => {
+    // OpenRouter emits finish_reason: null for in-progress chunks. With
+    // .optional() the frame was rejected and its content dropped; .nullish()
+    // parses it and null is treated as absent by the attribution builder.
+    const sseBody = [
+      'data: {"id":"gen-null-1","model":"openai/gpt-4o-mini","choices":[{"delta":{"content":"Hello"},"finish_reason":null}]}',
+      '',
+      'data: {"choices":[{"delta":{"content":" world"},"finish_reason":null}]}',
+      '',
+      'data: {"choices":[{"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":20,"total_tokens":30}}',
+      '',
+      'data: [DONE]',
+      '',
+    ].join('\n')
+
+    const encoder = new TextEncoder()
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(encoder.encode(sseBody))
+        controller.close()
+      },
+    })
+
+    globalThis.fetch = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      body: stream,
+    } as unknown as Response)
+
+    const chunks: string[] = []
+    const result = await getAdapter('openrouter').sendStream(openRouterRequest, (c) => chunks.push(c))
+
+    // Content from null-finish_reason chunks must NOT be dropped.
+    expect(result.content).toBe('Hello world')
+    expect(chunks).toEqual(['Hello', ' world'])
+    // null finish_reason is treated as absent; only the final "stop" is kept.
+    expect(result.attribution?.finishReason).toBe('stop')
+    expect(result.attribution?.requestId).toBe('gen-null-1')
+    expect(result.attribution?.servingModel).toBe('openai/gpt-4o-mini')
+  })
+
+  it('send() tolerates explicit null usage fields (#1463 review)', async () => {
+    globalThis.fetch = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      json: () => ({
+        id: null,
+        model: 'openai/gpt-4o-mini',
+        usage: { prompt_tokens: null, completion_tokens: 50, total_tokens: null },
+        choices: [{ message: { content: 'hi' }, finish_reason: null }],
+      }),
+    } as unknown as Response)
+
+    const result = await getAdapter('openrouter').send(openRouterRequest)
+    expect(result.content).toBe('hi')
+    // null fields are treated as absent, not leaked into attribution.
+    expect(result.attribution?.requestId).toBeUndefined()
+    expect(result.attribution?.servingModel).toBe('openai/gpt-4o-mini')
+    expect(result.attribution?.usage).toEqual({ completionTokens: 50 })
+    expect(result.attribution?.finishReason).toBeUndefined()
+  })
 })
 
 describe('Ollama adapter attribution (#1463)', () => {
@@ -259,17 +319,9 @@ describe('Ollama adapter attribution (#1463)', () => {
   })
 })
 
-describe('Local and Chrome adapters (#1463)', () => {
-  it('local adapter produces no attribution (on-device, no usage reporting)', () => {
-    // The local adapter returns ChatResult without attribution — verified by
-    // type: attribution is optional and the local adapter never sets it.
-    // This test documents the contract rather than mocking transformers.js.
-    const adapter = getAdapter('local')
-    expect(adapter.id).toBe('local')
-  })
-
-  it('chrome adapter produces no attribution (on-device, no usage reporting)', () => {
-    const adapter = getAdapter('chrome-ai')
-    expect(adapter.id).toBe('chrome-ai')
-  })
-})
+// Local and Chrome adapters return object literals without an `attribution`
+// key — verified by code inspection of local-adapter.ts and chrome-adapter.ts
+// (both return `{ content, provider, model }` with no attribution field).
+// Their dedicated test files (local-adapter.test.ts, chrome-adapter.test.ts)
+// cover send/sendStream behavior with mocked transports. The ChatResult type
+// marks attribution as optional, so omitting it is type-safe (#1463).

@@ -37,33 +37,34 @@ const OLLAMA_LABEL = 'Ollama'
 
 
 /**
- * Token usage as reported by OpenRouter. All fields optional; non-negative
- * integers only. Malformed values are dropped by the schema, not coerced.
+ * Token usage as reported by OpenRouter. All fields optional and nullish:
+ * OpenAI-compatible providers emit explicit `null` for unreported values,
+ * which must parse without discarding the frame (#1463 review).
  */
 const OpenRouterUsageSchema = z.object({
-  prompt_tokens: z.number().int().nonnegative().optional(),
-  completion_tokens: z.number().int().nonnegative().optional(),
-  total_tokens: z.number().int().nonnegative().optional(),
-}).optional()
+  prompt_tokens: z.number().int().nonnegative().nullish(),
+  completion_tokens: z.number().int().nonnegative().nullish(),
+  total_tokens: z.number().int().nonnegative().nullish(),
+}).nullish()
 
 const OpenRouterResponseSchema = z.object({
-  id: z.string().optional(),
-  model: z.string().optional(),
+  id: z.string().nullish(),
+  model: z.string().nullish(),
   usage: OpenRouterUsageSchema,
   choices: z.array(
     z.object({
       message: z.object({ content: z.string() }).optional(),
-      finish_reason: z.string().optional(),
+      finish_reason: z.string().nullish(),
     }),
   ).optional(),
 })
 
 const OllamaResponseSchema = z.object({
-  model: z.string().optional(),
+  model: z.string().nullish(),
   message: z.object({ content: z.string() }).optional(),
-  done_reason: z.string().optional(),
-  prompt_eval_count: z.number().int().nonnegative().optional(),
-  eval_count: z.number().int().nonnegative().optional(),
+  done_reason: z.string().nullish(),
+  prompt_eval_count: z.number().int().nonnegative().nullish(),
+  eval_count: z.number().int().nonnegative().nullish(),
 })
 
 const OllamaTagsSchema = z.object({
@@ -71,22 +72,23 @@ const OllamaTagsSchema = z.object({
 })
 
 const SseDeltaSchema = z.object({
-  id: z.string().optional(),
-  model: z.string().optional(),
+  id: z.string().nullish(),
+  model: z.string().nullish(),
   usage: OpenRouterUsageSchema,
   choices: z.array(z.object({
     // content is optional: final chunks carry finish_reason with an empty delta.
+    // finish_reason is nullish: in-progress chunks emit explicit null (#1463).
     delta: z.object({ content: z.string().optional() }).optional(),
-    finish_reason: z.string().optional(),
+    finish_reason: z.string().nullish(),
   })).optional(),
 })
 
 const NdjsonChunkSchema = z.object({
-  model: z.string().optional(),
+  model: z.string().nullish(),
   message: z.object({ content: z.string() }).optional(),
-  done_reason: z.string().optional(),
-  prompt_eval_count: z.number().int().nonnegative().optional(),
-  eval_count: z.number().int().nonnegative().optional(),
+  done_reason: z.string().nullish(),
+  prompt_eval_count: z.number().int().nonnegative().nullish(),
+  eval_count: z.number().int().nonnegative().nullish(),
 })
 
 /** Split buffer into lines, handling both LF and CRLF framings. */

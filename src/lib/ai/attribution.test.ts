@@ -76,6 +76,29 @@ describe('buildOpenRouterAttribution', () => {
     expect(result?.requestId).toBe('gen-xyz')
     expect(result?.servingModel).toBe('anthropic/claude-3.5-sonnet')
   })
+
+  it('treats explicit null fields as absent (#1463 review)', () => {
+    const result = buildOpenRouterAttribution({
+      id: null,
+      model: 'openai/gpt-4o-mini',
+      usage: { prompt_tokens: null, completion_tokens: 50, total_tokens: null },
+      choices: [{ finish_reason: null }],
+    })
+    expect(result?.requestId).toBeUndefined()
+    expect(result?.servingModel).toBe('openai/gpt-4o-mini')
+    expect(result?.usage).toEqual({ completionTokens: 50 })
+    expect(result?.finishReason).toBeUndefined()
+  })
+
+  it('returns undefined when all fields are explicit null', () => {
+    const result = buildOpenRouterAttribution({
+      id: null,
+      model: null,
+      usage: null,
+      choices: [{ finish_reason: null }],
+    })
+    expect(result).toBeUndefined()
+  })
 })
 
 describe('buildOllamaAttribution', () => {
@@ -128,6 +151,19 @@ describe('buildOllamaAttribution', () => {
       finishReason: 'length',
       usage: { promptTokens: 500, completionTokens: 1000, totalTokens: 1500 },
     })
+  })
+
+  it('treats explicit null fields as absent (#1463 review)', () => {
+    const result = buildOllamaAttribution({
+      model: null,
+      done_reason: 'stop',
+      prompt_eval_count: null,
+      eval_count: 42,
+    })
+    expect(result?.servingModel).toBeUndefined()
+    expect(result?.finishReason).toBe('stop')
+    expect(result?.usage).toEqual({ completionTokens: 42 })
+    expect(result?.usage?.totalTokens).toBeUndefined()
   })
 })
 
