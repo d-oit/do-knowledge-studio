@@ -26,6 +26,7 @@ vi.mock('lucide-react', () => {
     MoreHorizontal: I,
     HelpCircle: I,
     X: I,
+    PanelTopOpen: I,
     Sliders: I,
     PlusCircle: I,
     MinusCircle: I,

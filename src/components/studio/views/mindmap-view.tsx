@@ -22,6 +22,7 @@ import { translate as announceT } from '@/lib/i18n/messages/announce'
 import { useAnnouncer } from '@/lib/a11y/announcer'
 import { logger } from '@/lib/logging/logger'
 import { MindMapNode, type TreeNode } from './mindmap-node'
+import { MobileInspectorSheet } from '../mobile-inspector-sheet'
 
 /** Subsystem tag for mind-map PNG export logs. */
 const log = logger.child({ area: 'export' })
@@ -379,6 +380,10 @@ export const MindMapView = () => {
             ].join(' · ')
           : t('mindmap.status.empty')}
       </div>
+
+      {/* Mobile inspector: floating "Inspect" button + bottom sheet, visible
+          only below `wide` where the desktop sidebar inspector is hidden. */}
+      <MobileInspectorSheet />
     </div>
   )
 }
