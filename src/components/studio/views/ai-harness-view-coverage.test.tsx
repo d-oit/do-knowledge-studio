@@ -199,6 +199,12 @@ vi.mock('@/lib/studio/store', () => ({
     }),
 }))
 
+// AiSessionSwitcher has its own test file; mock it here to keep view tests
+// focused on view behavior (the switcher reads IndexedDB via the repository).
+vi.mock('./ai-session-switcher', () => ({
+  AiSessionSwitcher: () => <div data-testid="ai-session-switcher" />,
+}))
+
 import { AIHarnessView } from './ai-harness-view'
 import { AI_SETTINGS_SAVE_DEBOUNCE_MS } from './use-debounced-settings-save'
 

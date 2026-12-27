@@ -14,6 +14,7 @@ import { OLLAMA_DEFAULT_MODELS, DEFAULT_OLLAMA_BASE_URL, DEFAULT_MODEL } from '@
 import { LOCAL_DEFAULT_DEVICE } from '@/lib/ai'
 import { AiHarnessSettingsPanel } from './ai-harness-settings-panel'
 import { AiHarnessChatPanel } from './ai-harness-chat'
+import { AiSessionSwitcher } from './ai-session-switcher'
 import { AiHarnessProviderSetup } from './ai-harness-provider-setup'
 import { PROVIDERS } from './ai-harness-settings'
 import { useAiHarnessChat } from './use-ai-harness-chat'
@@ -68,6 +69,7 @@ const useAIHarnessViewState = () => {
 
   const {
     messages,
+    setMessages,
     input,
     setInput,
     isLoading,
@@ -170,6 +172,7 @@ const useAIHarnessViewState = () => {
     needsProviderSetup,
     suggestions,
     messages,
+    setMessages,
     input,
     setInput,
     isLoading,
@@ -254,6 +257,7 @@ export const AIHarnessView = () => {
     needsProviderSetup,
     suggestions,
     messages,
+    setMessages,
     input,
     setInput,
     isLoading,
@@ -300,6 +304,10 @@ export const AIHarnessView = () => {
           {needsProviderSetup && messages.length === 1 && !isLoading && (
             <AiHarnessProviderSetup onOpenSettings={() => { setShowSettings(true) }} />
           )}
+          <AiSessionSwitcher
+            messages={messages}
+            onLoadMessages={(loaded) => { setMessages(loaded) }}
+          />
           <AiHarnessChatPanel
             messages={messages}
             isLoading={isLoading}

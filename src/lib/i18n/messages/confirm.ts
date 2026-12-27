@@ -21,6 +21,14 @@ const messages = {
   /** Delete-entity confirming action. */
   'confirm.deleteEntity.confirm': 'Delete',
 
+  /** Delete-AI-session confirmation heading (#1446). */
+  'confirm.deleteAiSession.title': 'Delete session?',
+  /** Delete-AI-session confirmation body; names the session. */
+  'confirm.deleteAiSession.body': (name: string) =>
+    `"${name}" and all its messages will be permanently deleted. This cannot be undone.`,
+  /** Delete-AI-session confirming action. */
+  'confirm.deleteAiSession.confirm': 'Delete',
+
   /** Clear-chat confirmation heading. */
   'confirm.clearChat.title': 'Clear chat history?',
   /** Clear-chat confirmation body. */
