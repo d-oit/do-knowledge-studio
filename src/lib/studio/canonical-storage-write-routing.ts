@@ -43,6 +43,8 @@ let unlockWriteWarned = false
 let cachedRaw: string | null = null
 /** Whether the last read produced a decodable envelope value. */
 let hasCachedEnvelope = false
+/** Log the lease-denied write refusal once per denial, not once per keystroke. */
+let leaseDeniedWarned = false
 
 /** Whether this session is stuck routing writes to the legacy key. */
 export const isLegacyPreferred = (): boolean => preferLegacy
@@ -78,6 +80,15 @@ export const markUnlockWriteWarned = (): void => {
 export const clearWriteWarningLatches = (): void => {
   lockedWriteWarned = false
   unlockWriteWarned = false
+  leaseDeniedWarned = false
+}
+
+/** Whether the lease-denied refusal was already logged this denial. */
+export const wasLeaseDeniedWarned = (): boolean => leaseDeniedWarned
+
+/** Records that the lease-denied refusal was logged. */
+export const markLeaseDeniedWarned = (): void => {
+  leaseDeniedWarned = true
 }
 
 /** The newest accepted envelope, i.e. the retry target at the current turn. */
@@ -112,6 +123,7 @@ export const resetWriteRoutingForTests = (): void => {
   latestEnvelope = null
   lockedWriteWarned = false
   unlockWriteWarned = false
+  leaseDeniedWarned = false
   cachedRaw = null
   hasCachedEnvelope = false
 }

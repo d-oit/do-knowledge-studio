@@ -20,7 +20,7 @@
  */
 import type { StateStorage, StorageValue } from 'zustand/middleware'
 import { STUDIO_STORAGE_KEY } from './hydration'
-import { getGuardedStorage, getHydrationWriteRefusal, isSyncBlocked } from './hydration-guard'
+import { getGuardedStorage } from './hydration-guard'
 import {
   AtRestWriteBlockedError,
   decodeCanonicalRecord,
@@ -36,20 +36,20 @@ import {
 import { getSafeLocalStorage, writeMetadata } from './canonical-storage-meta'
 import { parseLegacyEnvelope, removeLegacyAfterVerifiedWrite } from './canonical-storage-legacy'
 import { isAtRestEnvelope } from './at-rest-crypto'
-import { hasAtRestSessionKey, isAtRestEncryptionEnabled, isAtRestUnlockInFlight } from './at-rest-session'
+import { isAtRestEncryptionEnabled } from './at-rest-session'
 import { getCanonicalStorageStatus, setStatus } from './canonical-storage-status'
 import {
   cacheRawEnvelope,
   clearWriteWarningLatches,
   getRetryEnvelope,
   isLegacyPreferred,
-  markLockedWriteWarned,
-  markUnlockWriteWarned,
   resetWriteRoutingForTests,
   setRetryEnvelope,
-  wasLockedWriteWarned,
-  wasUnlockWriteWarned,
 } from './canonical-storage-write-routing'
+import {
+  checkWriteEligibility,
+  type CanonicalWriteResult,
+} from './canonical-storage-write-guards'
 import { logger } from '@/lib/logging/logger'
 
 export {
@@ -60,6 +60,9 @@ export {
   resetLockedWriteWarning,
   setLegacyPreferred,
 } from './canonical-storage-write-routing'
+
+// Re-export the shared result type for existing callers.
+export type { CanonicalWriteResult } from './canonical-storage-write-guards'
 
 /** Subsystem tag for canonical-storage write-path logs. */
 const log = logger.child({ area: 'store' })
@@ -81,16 +84,6 @@ const legacyStorage = (): StateStorage | null => {
   } catch {
     return null
   }
-}
-
-/** Outcome of one canonical persistence attempt (#1327). */
-export interface CanonicalWriteResult {
-  /** Whether the envelope reached storage at all. */
-  ok: boolean
-  /** Whether a read-back proved the stored record matches what was written. */
-  verified: boolean
-  /** Human-readable failure reason, or null on success. */
-  error: string | null
 }
 
 /** Result reported before any write of this page has settled. */
@@ -159,66 +152,16 @@ type WriteLaunch =
  * The IndexedDB path is inherently async and returns its promise.
  */
 const launchCanonicalWrite = (value: StorageValue<unknown>): WriteLaunch => {
-  if (isSyncBlocked()) {
-    log.warn(
-      'Studio is not saving: your stored library could not be loaded, so the ' +
-        'temporary workspace is left in memory only.',
-    )
-    return {
-      settled: true,
-      result: {
-        ok: false,
-        verified: false,
-        error: 'the workspace is not saving because the stored library could not be loaded',
-      },
-    }
-  }
-
-  // Persist hydration has not installed the stored corpus yet; refuse before
-  // setRetryEnvelope so seed-state writes cannot overwrite it (Plan 272).
-  const hydrationError = getHydrationWriteRefusal()
-  if (hydrationError !== null) {
-    return { settled: true, result: { ok: false, verified: false, error: hydrationError } }
+  // All pre-write eligibility guards (sync blocked, hydration refusal,
+  // locked workspace, unlock in flight, writer lease denied/acquiring) live
+  // in canonical-storage-write-guards.ts (Plan 283). The extraction is
+  // behavior-preserving; the lease gate (#1453 PR 3) is the only new logic.
+  const refused = checkWriteEligibility()
+  if (refused !== null) {
+    return { settled: true, result: refused }
   }
 
   const encrypted = isAtRestEncryptionEnabled()
-  if (encrypted && !hasAtRestSessionKey()) {
-    if (!wasLockedWriteWarned()) {
-      log.warn(
-        'Studio is not saving: the encrypted workspace is locked, so this ' +
-          'session holds no key. Unlock it to save changes; the encrypted ' +
-          'library on disk is untouched.',
-      )
-      markLockedWriteWarned()
-    }
-    setStatus('locked', 'the encrypted workspace is locked')
-    return {
-      settled: true,
-      result: { ok: false, verified: false, error: 'the encrypted workspace is locked' },
-    }
-  }
-
-  // An unlock has installed its key but has not rehydrated the corpus yet;
-  // the live store still holds the locked (empty) workspace, and persisting
-  // it now would encrypt that emptiness over the real encrypted library.
-  // A refused write must not become the retry target: the retry entry point
-  // would otherwise re-offer that stale emptiness after the unlock settles.
-  if (encrypted && isAtRestUnlockInFlight()) {
-    if (!wasUnlockWriteWarned()) {
-      log.warn('Studio is not saving: the encrypted library is still being reloaded after unlock')
-      markUnlockWriteWarned()
-    }
-    setStatus('locked', 'the encrypted library is still being reloaded')
-    return {
-      settled: true,
-      result: {
-        ok: false,
-        verified: false,
-        error: 'the encrypted library is still being reloaded after unlock',
-      },
-    }
-  }
-
   setRetryEnvelope(value)
 
   const legacy = encrypted ? null : legacyStorage()
