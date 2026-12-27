@@ -28,6 +28,7 @@ vi.mock('lucide-react', () => {
     ChevronRight: I,
     ChevronDown: I,
     Sliders: I,
+    PanelTopOpen: I,
   }
 })
 

@@ -29,6 +29,7 @@ import { translate as navT } from '@/lib/i18n/messages/nav'
 import { ViewHeader, VIEW_CONTAINER_CLASS } from '../ui/shared-primitives'
 import type { GraphLayout } from '@/lib/studio/graph-snapshot'
 import { GraphComparisonDialog } from './graph-comparison-dialog'
+import { MobileInspectorSheet } from '../mobile-inspector-sheet'
 import { useGraphKeyboard } from './use-graph-keyboard'
 import { useGraphSnapshotComparison } from './use-graph-snapshot-comparison'
 import { GraphEdgeElement, GraphNodeElement } from './graph-elements'
@@ -478,6 +479,10 @@ export const GraphView = () => {
         onClose={closeCompare}
         diff={comparisonDiff}
       />
+
+      {/* Mobile inspector: floating "Inspect" button + bottom sheet, visible
+          only below `wide` where the desktop sidebar inspector is hidden. */}
+      <MobileInspectorSheet />
     </div>
   )
 }

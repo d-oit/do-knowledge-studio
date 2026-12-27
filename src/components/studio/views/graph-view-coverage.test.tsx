@@ -36,6 +36,7 @@ vi.mock('lucide-react', () => {
     Play: I,
     Sliders: I,
     CheckCircle2: I,
+    PanelTopOpen: I,
   }
 })
 

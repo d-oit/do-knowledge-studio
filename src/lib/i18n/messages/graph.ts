@@ -95,6 +95,8 @@ const messages = {
   'graph.inspector.referencedBy': (count: string) => `Referenced by (${count})`,
   /** Last-updated line in the right-panel inspector. */
   'graph.inspector.updated': (date: string) => `Updated ${date}`,
+  /** Floating action button that opens the mobile inspector bottom sheet (#1460). */
+  'graph.inspector.inspectAction': 'Inspect',
 
   /** Accessible name of the graph toolbar. */
   'graph.toolbar.ariaLabel': 'Graph controls',
