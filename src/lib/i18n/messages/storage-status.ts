@@ -17,6 +17,10 @@ const messages = {
   'storage.writeFailed.export': 'Export a backup',
   'storage.writeFailed.retrySucceeded': 'Saving works again — your library is stored.',
   'storage.writeFailed.retryFailed': 'The save failed again. Export a backup to keep your edits.',
+  'writerLease.readOnlyBanner':
+    'Read-only: another tab is editing this encrypted workspace. Your edits here are not being saved.',
+  'writerLease.degradedBanner':
+    'Warning: this browser cannot coordinate tabs. Avoid editing this encrypted workspace in multiple tabs — changes may be lost.',
 } as const
 
 /** Typed `translate` helper bound to the storage-status message scope. */

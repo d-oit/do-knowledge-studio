@@ -47,13 +47,41 @@ export type WriterLeaseStatus =
 /** Module-level status, updated by each binding's sync. */
 let currentStatus: WriterLeaseStatus = 'not-required'
 
+/** Listeners notified whenever the writer lease status changes. */
+const statusListeners = new Set<() => void>()
+
+/** Sets the status and notifies listeners if it changed. */
+const setStatus = (status: WriterLeaseStatus): void => {
+  if (currentStatus === status) return
+  currentStatus = status
+  for (const listener of statusListeners) {
+    try {
+      listener()
+    } catch (error) {
+      log.error('Writer lease status listener failed', { error })
+    }
+  }
+}
+
 /** Returns the current writer lease status for the write path and UI. */
 export const getWriterLeaseStatus = (): WriterLeaseStatus => currentStatus
 
+/**
+ * Subscribes to writer lease status changes. Returns an unsubscribe function.
+ * The listener fires only when the status actually changes.
+ */
+export const subscribeToWriterLeaseStatus = (listener: () => void): (() => void) => {
+  statusListeners.add(listener)
+  return () => statusListeners.delete(listener)
+}
+
 /** Overrides the status. For tests only. */
 export const setWriterLeaseStatusForTests = (status: WriterLeaseStatus): void => {
-  currentStatus = status
+  setStatus(status)
 }
+
+/** Returns the number of active status listeners. For tests only. */
+export const getWriterLeaseListenerCountForTests = (): number => statusListeners.size
 
 /**
  * Binds the writer lease to the at-rest session lifecycle. Returns an
@@ -85,23 +113,23 @@ export const bindWriterLeaseToSession = (
       }
       // No lease is held when the session is not unlocked. The write path
       // separately checks the session status for lock state.
-      currentStatus = 'not-required'
+      setStatus('not-required')
       return
     }
 
     // Already holding the lease — nothing to do.
     if (currentHandle?.held === true) {
-      currentStatus = 'held'
+      setStatus('held')
       return
     }
 
     // Revalidate before acquiring: encryption must still be enabled.
     if (!isAtRestEncryptionEnabled()) {
-      currentStatus = 'not-required'
+      setStatus('not-required')
       return
     }
 
-    currentStatus = 'acquiring'
+    setStatus('acquiring')
     const handle = await acquireWriterLease(deps)
     if (disposed) {
       handle.release()
@@ -118,7 +146,7 @@ export const bindWriterLeaseToSession = (
     // or migrating) — release immediately rather than writing stale.
     if (getAtRestSessionStatus() !== 'unlocked') {
       handle.release()
-      currentStatus = 'not-required'
+      setStatus('not-required')
       return
     }
 
@@ -129,7 +157,7 @@ export const bindWriterLeaseToSession = (
       const locksAvailable =
         deps.locks !== undefined ||
         (typeof navigator !== 'undefined' && navigator.locks !== undefined)
-      currentStatus = locksAvailable ? 'held' : 'degraded'
+      setStatus(locksAvailable ? 'held' : 'degraded')
       if (!locksAvailable) {
         log.warn(
           'Writer lease granted in degraded mode: Web Locks unavailable. ' +
@@ -138,7 +166,7 @@ export const bindWriterLeaseToSession = (
       }
     } else {
       // Another tab holds the lease — this tab must go read-only.
-      currentStatus = 'denied'
+      setStatus('denied')
       log.warn(
         'Writer lease denied: another tab holds the encrypted-workspace ' +
           'writer lease. This tab is read-only until the lease is released (#1453).',
@@ -157,7 +185,7 @@ export const bindWriterLeaseToSession = (
   const onTeardown = (): void => {
     currentHandle?.release()
     currentHandle = null
-    currentStatus = 'not-required'
+    setStatus('not-required')
   }
   window.addEventListener('pagehide', onTeardown)
 
@@ -167,7 +195,7 @@ export const bindWriterLeaseToSession = (
     unsubscribe()
     window.removeEventListener('pagehide', onTeardown)
     onTeardown()
-    currentStatus = 'not-required'
+    setStatus('not-required')
   }
 }
 

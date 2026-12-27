@@ -5,6 +5,7 @@ import { Toaster as SonnerToaster } from "@/components/ui/sonner";
 import { StudioThemeProvider } from "@/components/studio/theme-provider";
 import { ServiceWorkerRegistration } from "@/components/studio/service-worker-registration";
 import { OfflineIndicator } from "@/components/studio/offline-indicator";
+import { WriterLeaseBanner } from "@/components/studio/writer-lease-banner";
 import { Announcer } from "@/lib/a11y/announcer";
 import { THEME_COLOR_DARK, THEME_COLOR_LIGHT } from "@/lib/studio/theme-colors";
 
@@ -103,6 +104,7 @@ export default function RootLayout({
               would silently fall back to the no-op. */}
           <Announcer>
             <OfflineIndicator />
+            <WriterLeaseBanner />
             {children}
           </Announcer>
         </StudioThemeProvider>
