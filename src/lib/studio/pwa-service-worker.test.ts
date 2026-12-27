@@ -382,7 +382,11 @@ describe('service worker runtime', () => {
 
   describe('install', () => {
     it('precaches the manifest URLs and activates immediately', async () => {
-      const cache = makeCache()
+      // match returns a Response: the read-back verification (#1457) needs
+      // to see every precached URL as readable after cache.add().
+      const cache = makeCache({
+        match: vi.fn(async () => ok('cached', 'text/plain')),
+      })
       const fetchImpl = vi.fn(async () =>
         ok(JSON.stringify({ urls: ['/', '/app.js'] }), 'application/json'),
       )
@@ -399,7 +403,9 @@ describe('service worker runtime', () => {
     })
 
     it('falls back to the shell list when the manifest cannot be fetched', async () => {
-      const cache = makeCache()
+      const cache = makeCache({
+        match: vi.fn(async () => ok('cached', 'text/plain')),
+      })
       const worker = loadWorker(
         { open: vi.fn(async () => cache), match: vi.fn(async () => undefined) },
         async () => {
@@ -412,6 +418,43 @@ describe('service worker runtime', () => {
       // Four fallback shell URLs, not zero: a partial shell still beats none.
       expect(cache.add).toHaveBeenCalledTimes(4)
       expect(worker.self.skipWaiting).toHaveBeenCalledOnce()
+    })
+
+    it('aborts install when a precache URL fails (#1457 fail-closed)', async () => {
+      const cache = makeCache({
+        add: vi.fn(async (request: Request) => {
+          if (request.url.includes('app.js')) throw new Error('network error')
+          return undefined
+        }),
+      })
+      const fetchImpl = vi.fn(async () =>
+        ok(JSON.stringify({ urls: ['/', '/app.js'] }), 'application/json'),
+      )
+      const worker = loadWorker(
+        { open: vi.fn(async () => cache), match: vi.fn(async () => undefined) },
+        fetchImpl,
+      )
+
+      await expect(worker.dispatchInstall()).rejects.toThrow('Precache incomplete')
+      expect(worker.self.skipWaiting).not.toHaveBeenCalled()
+    })
+
+    it('aborts install when read-back verification fails (#1457)', async () => {
+      // cache.add succeeds but match returns undefined — simulates a quota
+      // eviction or corrupted entry that leaves the shell incomplete.
+      const cache = makeCache({
+        match: vi.fn(async () => undefined),
+      })
+      const fetchImpl = vi.fn(async () =>
+        ok(JSON.stringify({ urls: ['/', '/app.js'] }), 'application/json'),
+      )
+      const worker = loadWorker(
+        { open: vi.fn(async () => cache), match: vi.fn(async () => undefined) },
+        fetchImpl,
+      )
+
+      await expect(worker.dispatchInstall()).rejects.toThrow('verification failed')
+      expect(worker.self.skipWaiting).not.toHaveBeenCalled()
     })
   })
 })

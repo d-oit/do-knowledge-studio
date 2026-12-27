@@ -148,26 +148,74 @@ function isUncacheableResponse(response) {
 }
 
 // ── Install: pre-cache static app shell ──
+//
+// Fail-closed (#1457, Plan 288): every precache URL must cache successfully
+// AND be readable back from the cache before skipWaiting() is called. A
+// partial shell never activates — the previous worker stays active with its
+// previous cache. This is the atomicity guarantee: a failed upgrade is
+// invisible to the user, not a broken offline experience.
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
     resolvePrecacheUrls()
-      .then((urls) =>
-        caches.open(STATIC_CACHE).then((cache) =>
-          Promise.all(
-            urls.map((url) =>
-              cache.add(new Request(url, { cache: "reload" })).catch((error) => {
-                console.warn("[sw] precache miss", url, error);
-              })
-            )
+      .then(async (urls) => {
+        const cache = await caches.open(STATIC_CACHE);
+        const failures = [];
+
+        // Cache every URL, collecting failures instead of swallowing them.
+        await Promise.all(
+          urls.map((url) =>
+            cache.add(new Request(url, { cache: "reload" })).catch((error) => {
+              failures.push({
+                url,
+                reason: error instanceof Error ? error.message : String(error),
+              });
+            })
           )
-        )
-      )
+        );
+
+        // Fail closed: any missing URL aborts the install. The old worker
+        // stays active — skipWaiting() is never reached.
+        if (failures.length > 0) {
+          const summary = failures.map((f) => `${f.url} (${f.reason})`).join("; ");
+          throw new Error(
+            `Precache incomplete: ${failures.length}/${urls.length} failed: ${summary}`
+          );
+        }
+
+        // Read-back verification: prove every URL is readable from the cache.
+        // cache.add() resolving means the response was stored, but a quota
+        // eviction or corrupted entry could still leave the shell incomplete.
+        for (const url of urls) {
+          const cached = await cache.match(url);
+          if (!cached) {
+            throw new Error(`Precache verification failed: ${url} not readable after write`);
+          }
+        }
+      })
       .then(() => self.skipWaiting())
+      .catch((error) => {
+        // Install aborted — do NOT call skipWaiting(). The previous worker
+        // remains active and its cache remains untouched by this failure.
+        console.error(
+          "[sw] install aborted (previous worker stays active):",
+          error instanceof Error ? error.message : error
+        );
+        throw error;
+      })
   );
 });
 
 // ── Activate: purge old caches ──
+//
+// Safe because install is now fail-closed (#1457, Plan 288): this handler
+// only runs after the new cache is fully cached AND read-back verified.
+// A partial shell never reaches this point — the old worker stays active.
+//
+// Known limitation (PR 2 follow-up): the previous generation's cache is
+// deleted immediately on activate. If the new worker later fails at runtime
+// (not during install), there is no rollback. Generation-based cache naming
+// with a rollback window is planned for PR 2.
 
 self.addEventListener("activate", (event) => {
   const validCaches = [STATIC_CACHE, MODEL_CACHE];
