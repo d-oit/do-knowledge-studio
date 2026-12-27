@@ -186,6 +186,13 @@ const messages = {
   'ai.chat.replyMeta.usageTotal': (count: string) => `total ${count}`,
   /** Label for the stream completion reason (#1463). */
   'ai.chat.replyMeta.finishReason': 'Finish',
+
+  /** AI session switcher (#1446). */
+  'ai.sessions.switchLabel': 'Switch session',
+  'ai.sessions.ephemeral': 'New conversation (not saved)',
+  'ai.sessions.new': 'New session',
+  'ai.sessions.delete': 'Delete session',
+  'ai.sessions.error': (operation: string) => `Failed to ${operation}. Please try again.`,
 } as const
 
 export const translate = makeT(messages)

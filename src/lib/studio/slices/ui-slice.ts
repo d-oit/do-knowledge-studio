@@ -50,6 +50,8 @@ export type UiSlice = Pick<
   | 'clearBulkSelection'
   | 'rightPanelOpen'
   | 'setRightPanelOpen'
+  | 'activeAiSessionId'
+  | 'setActiveAiSessionId'
   | 'mobileDrawerOpen'
   | 'setMobileDrawerOpen'
   | 'mobilePanelView'
@@ -199,6 +201,11 @@ export const createUiSlice: StudioSlice<UiSlice> = (set, get) => ({
   clearBulkSelection: () => set({ bulkSelectedIds: new Set<string>() }),
 
   setRightPanelOpen: (o) => set({ rightPanelOpen: o }),
+
+  // AI Harness session (#1446). Persisted so a reload restores the active
+  // session. Null means ephemeral (unsaved) chat.
+  activeAiSessionId: null,
+  setActiveAiSessionId: (id) => set({ activeAiSessionId: id }),
 
   mobileDrawerOpen: false,
   setMobileDrawerOpen: (o) => set({ mobileDrawerOpen: o }),

@@ -227,6 +227,11 @@ export interface StudioState {
   rightPanelOpen: boolean
   setRightPanelOpen: (o: boolean) => void
 
+  // AI Harness session (#1446)
+  /** Active AI session ID. Null means no session is selected (ephemeral chat). */
+  activeAiSessionId: string | null
+  setActiveAiSessionId: (id: string | null) => void
+
   // Mobile drawer (visible below lg)
   mobileDrawerOpen: boolean
   setMobileDrawerOpen: (o: boolean) => void
