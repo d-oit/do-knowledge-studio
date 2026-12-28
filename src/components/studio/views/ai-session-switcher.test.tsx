@@ -224,4 +224,31 @@ describe('AiSessionSwitcher', () => {
       expect(session?.turns.some((t) => t.content === 'new question')).toBe(true)
     })
   })
+
+  it('auto-save persists provider attribution on completed turns (#1463 PR 3)', async () => {
+    const descriptor = await createSession('Attr save')
+    mockActiveAiSessionId = descriptor.id
+    const replyMeta = {
+      provider: 'openrouter' as const,
+      requestedTarget: 'openrouter/auto',
+      servingModel: 'anthropic/claude-sonnet-4',
+      requestId: 'req_save',
+      usage: { promptTokens: 2, completionTokens: 3, totalTokens: 5 },
+      finishReason: 'stop',
+    }
+    const messages = [
+      { id: 'u1', role: 'user' as const, content: 'question' },
+      { id: 'a1', role: 'assistant' as const, content: 'answer', replyMeta },
+    ]
+
+    render(<AiSessionSwitcher messages={messages} onLoadMessages={vi.fn()} isLoading={false} />)
+
+    // The auto-save persists the attribution-merged transcript, and a fresh
+    // repository read (what a reload restores) carries the attribution intact.
+    await waitFor(async () => {
+      const session = await getSession(descriptor.id)
+      const assistant = session?.turns.find((t) => t.role === 'assistant')
+      expect(assistant?.replyMeta).toEqual(replyMeta)
+    })
+  })
 })
