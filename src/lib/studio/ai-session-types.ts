@@ -36,6 +36,12 @@ export interface AiTurn {
    * reply). Absent when the reply cited no local sources.
    */
   citations?: string[]
+  /**
+   * True when this assistant turn was interrupted mid-stream (aborted before
+   * completion). Restored sessions show an explicit "Interrupted" state with
+   * Retry — never auto-resume network activity (#1446 audit follow-up).
+   */
+  interrupted?: boolean
 }
 
 /** Metadata descriptor for a saved AI session. */
