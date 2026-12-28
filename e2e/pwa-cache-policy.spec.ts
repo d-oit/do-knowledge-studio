@@ -118,4 +118,51 @@ test.describe('PWA CacheStorage Policy & Verification', () => {
       });
     }).toBe(0);
   });
+
+  test('precache cache name is generation-scoped, not the old fixed dks-static-v6', async ({ page }) => {
+    // This assertion only holds where a REAL generation exists: `pnpm run build`
+    // stamps an epoch-ms generation into the precache manifest, and only then
+    // does install succeed. A dev server re-chunks on every request, so the
+    // committed manifest's URLs 404 and fail-closed install aborts — the PR 1
+    // behavior this increment must preserve (review of increment 1: an earlier
+    // version of this test passed in dev only because a missing generation was
+    // wrongly treated as "unavailable", flipping dev install from abort to
+    // succeed). Run via:
+    //   pnpm run build && PLAYWRIGHT_PRODUCTION=1 pnpm exec playwright test e2e/pwa-cache-policy.spec.ts --project=chromium
+    test.skip(
+      process.env.PLAYWRIGHT_PRODUCTION !== '1',
+      'generation-scoped cache name requires a production build manifest (PLAYWRIGHT_PRODUCTION=1)',
+    );
+
+    await page.goto('/');
+    await waitForAppReady(page);
+    await waitForServiceWorkerControl(page);
+
+    // #1457 Plan 288 increment 1: against a real build the manifest carries an
+    // epoch-ms generation, install succeeds, and the precache cache is named
+    // "dks-static-<generation>" — never the old fixed "dks-static-v6".
+    await expect
+      .poll(
+        async () => {
+          return page.evaluate(async () => {
+            if (!('caches' in window)) return [];
+            return (await caches.keys()).filter((name) => name.startsWith('dks-static-'));
+          });
+        },
+        { timeout: 15000 },
+      )
+      .not.toEqual([]);
+
+    const staticCacheNames = await page.evaluate(async () => {
+      if (!('caches' in window)) return [];
+      return (await caches.keys()).filter((name) => name.startsWith('dks-static-'));
+    });
+    expect(staticCacheNames.length).toBeGreaterThan(0);
+    for (const name of staticCacheNames) {
+      expect(name).not.toBe('dks-static-v6');
+      // A real build stamps an epoch-ms generation, so the suffix is numeric —
+      // not the "legacy"/"fallback" defaults used when no generation exists.
+      expect(name.slice('dks-static-'.length)).toMatch(/^\d+$/);
+    }
+  });
 });

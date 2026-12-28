@@ -734,6 +734,7 @@ its file. Rows with a superseded or historical status keep that word.
 | 060 | Saved searches (smart collections) persistence and surface (2026-12-04) | Accepted (2026-12-14; #1137/#1341) | plans/ADRs/060-saved-searches.md |
 | 061 | do-harness-style release automation, adapted (2026-12-07) | Proposed (Plan 243) | plans/ADRs/061-release-automation.md |
 | 062 | user-defined entity types stored as constrained definitions (2026-12-07) | Accepted (Plan 242) | plans/ADRs/062-custom-entity-types.md |
+| 063 | PWA app-shell generation-based cache naming with rollback window (2026-12-28) | Proposed (Plan 288, PR 2 increment 1) | plans/ADRs/063-pwa-generation-cache-rollback.md |
 
 ADR 028 §4a makes the decision operational: a refused hydration fails closed for the
 page session across the storage writer, the quarantine record, and cross-tab/Yjs

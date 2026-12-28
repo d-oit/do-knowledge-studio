@@ -1,4 +1,27 @@
-const STATIC_CACHE = "dks-static-v6";
+/**
+ * Precache caches are named per build generation (#1457, Plan 288 increment 1):
+ * `dks-static-<generation>`, where the generation is read from the precache
+ * manifest (build epoch ms written by scripts/generate-precache-manifest.mjs).
+ * Generation-scoped names are what make a rollback window possible: the previous
+ * build's cache survives the activate cleanup, so a bad deploy can be rolled
+ * back without re-downloading the shell.
+ */
+const STATIC_CACHE_PREFIX = "dks-static-";
+
+/**
+ * How many generation-suffixed precache caches the activate cleanup keeps, newest
+ * first. The active generation plus its predecessors within this window survive;
+ * older generations are deleted.
+ */
+const ROLLBACK_GENERATIONS = 2;
+
+/**
+ * Prefix of every cache this app owns. Activate only deletes caches under this
+ * prefix; anything else in CacheStorage belongs to another tenant of the origin
+ * and is left untouched. Mirrors `APP_CACHE_PREFIX` in src/lib/studio/pwa-cache.ts.
+ */
+const APP_CACHE_PREFIX = "dks-";
+
 /**
  * Model weights and tokenizer files, cached apart from the app shell.
  *
@@ -59,8 +82,19 @@ const FALLBACK_PRECACHE_URLS = [
   "/manifest.webmanifest",
 ];
 
-/** Fetches the generated precache list, falling back on any failure. */
-async function resolvePrecacheUrls() {
+/**
+ * Fetches the generated precache manifest, falling back on any failure.
+ *
+ * Returns the URL list together with the build generation the worker names its
+ * precache cache after. The fixed shell list is used ONLY when the manifest is
+ * truly unavailable — fetch failed, non-OK, or no URLs — which are exactly the
+ * conditions PR 1 fell back on. A manifest that HAS a valid URL list but no
+ * generation (the committed precache-manifest.json written before generations
+ * existed) still supplies its URLs: discarding them would change install
+ * behavior, so it is named with a default "legacy" generation instead. Real
+ * builds stamp an epoch-ms generation via scripts/generate-precache-manifest.mjs.
+ */
+async function resolvePrecacheManifest() {
   try {
     const response = await fetch(PRECACHE_MANIFEST_URL, { cache: "no-store" });
     if (!response.ok) throw new Error(`manifest ${response.status}`);
@@ -68,7 +102,11 @@ async function resolvePrecacheUrls() {
     if (!Array.isArray(manifest.urls) || manifest.urls.length === 0) {
       throw new Error("manifest has no urls");
     }
-    return manifest.urls;
+    const generation =
+      typeof manifest.generation === "string" && manifest.generation.length > 0
+        ? manifest.generation
+        : "legacy";
+    return { urls: manifest.urls, generation };
   } catch (error) {
     // A partial shell still beats none: the runtime cache-first strategy
     // backfills chunks as the user browses.
@@ -76,8 +114,35 @@ async function resolvePrecacheUrls() {
       "[sw] precache manifest unavailable, using fallback list:",
       error instanceof Error ? error.message : error
     );
-    return FALLBACK_PRECACHE_URLS;
+    return { urls: FALLBACK_PRECACHE_URLS, generation: "fallback" };
   }
+}
+
+/** Names the precache cache that holds one build generation's shell. */
+function generationCacheName(generation) {
+  return STATIC_CACHE_PREFIX + generation;
+}
+
+/**
+ * Name of the precache cache that runtime writes go to. `null` until resolved.
+ *
+ * Module-level rather than install-scoped because the fetch handler runs in a
+ * different event and the worker can be restarted between install and a fetch.
+ */
+let activeStaticCacheName = null;
+
+/**
+ * Resolves the active precache cache name, memoised after the first resolution.
+ *
+ * Install sets this directly; the fetch handler cannot rely on install having
+ * run in the same worker process (the worker can be restarted), so on first use
+ * it re-fetches the manifest and derives the name from its generation.
+ */
+async function getStaticCacheName() {
+  if (activeStaticCacheName !== null) return activeStaticCacheName;
+  const manifest = await resolvePrecacheManifest();
+  activeStaticCacheName = generationCacheName(manifest.generation);
+  return activeStaticCacheName;
 }
 
 function isStaticAsset(url) {
@@ -157,14 +222,15 @@ function isUncacheableResponse(response) {
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    resolvePrecacheUrls()
-      .then(async (urls) => {
-        const cache = await caches.open(STATIC_CACHE);
+    resolvePrecacheManifest()
+      .then(async (manifest) => {
+        const cacheName = generationCacheName(manifest.generation);
+        const cache = await caches.open(cacheName);
         const failures = [];
 
         // Cache every URL, collecting failures instead of swallowing them.
         await Promise.all(
-          urls.map((url) =>
+          manifest.urls.map((url) =>
             cache.add(new Request(url, { cache: "reload" })).catch((error) => {
               failures.push({
                 url,
@@ -179,19 +245,23 @@ self.addEventListener("install", (event) => {
         if (failures.length > 0) {
           const summary = failures.map((f) => `${f.url} (${f.reason})`).join("; ");
           throw new Error(
-            `Precache incomplete: ${failures.length}/${urls.length} failed: ${summary}`
+            `Precache incomplete: ${failures.length}/${manifest.urls.length} failed: ${summary}`
           );
         }
 
         // Read-back verification: prove every URL is readable from the cache.
         // cache.add() resolving means the response was stored, but a quota
         // eviction or corrupted entry could still leave the shell incomplete.
-        for (const url of urls) {
+        for (const url of manifest.urls) {
           const cached = await cache.match(url);
           if (!cached) {
             throw new Error(`Precache verification failed: ${url} not readable after write`);
           }
         }
+
+        // Publish the cache name only now that the shell is fully verified, so
+        // a failed install never points runtime writes at a partial cache.
+        activeStaticCacheName = cacheName;
       })
       .then(() => self.skipWaiting())
       .catch((error) => {
@@ -206,29 +276,56 @@ self.addEventListener("install", (event) => {
   );
 });
 
-// ── Activate: purge old caches ──
+// ── Activate: generation-aware rollback cleanup ──
 //
-// Safe because install is now fail-closed (#1457, Plan 288): this handler
-// only runs after the new cache is fully cached AND read-back verified.
-// A partial shell never reaches this point — the old worker stays active.
+// Safe because install is fail-closed (#1457, Plan 288): this handler only runs
+// after the new generation's cache is fully cached AND read-back verified. A
+// partial shell never reaches this point — the old worker stays active.
 //
-// Known limitation (PR 2 follow-up): the previous generation's cache is
-// deleted immediately on activate. If the new worker later fails at runtime
-// (not during install), there is no rollback. Generation-based cache naming
-// with a rollback window is planned for PR 2.
+// Generation-based naming (#1457, Plan 288 increment 1) turns cleanup into a
+// rollback window: of the generation-suffixed precache caches, only the
+// ROLLBACK_GENERATIONS newest (highest generation) are kept, so the previous
+// build's shell survives this activate and a bad deploy can be rolled back
+// without a re-download. Caches whose suffix is NOT a finite number — the
+// "fallback" cache and legacy fixed names like "dks-static-v6" — are always
+// kept: deleting a cache the naming scheme does not understand is how offline
+// shells get destroyed by accident. Every other cache under the app's "dks-"
+// prefix that is not kept is deleted. Caches outside that prefix are left
+// untouched — a tightening over the old delete-everything cleanup, which could
+// evict caches this app does not own.
 
 self.addEventListener("activate", (event) => {
-  const validCaches = [STATIC_CACHE, MODEL_CACHE];
   event.waitUntil(
     caches
       .keys()
-      .then((cacheNames) =>
-        Promise.all(
+      .then((cacheNames) => {
+        const keep = new Set([MODEL_CACHE]);
+        const generations = [];
+
+        for (const name of cacheNames) {
+          if (!name.startsWith(STATIC_CACHE_PREFIX)) continue;
+          const suffix = name.slice(STATIC_CACHE_PREFIX.length);
+          const generation = Number(suffix);
+          if (suffix.trim() !== "" && Number.isFinite(generation)) {
+            generations.push({ name, generation });
+          } else {
+            // Non-numeric suffix ("fallback", legacy "v6"): never auto-delete.
+            keep.add(name);
+          }
+        }
+
+        // Newest generations first; only the rollback window survives.
+        generations.sort((a, b) => b.generation - a.generation);
+        for (const entry of generations.slice(0, ROLLBACK_GENERATIONS)) {
+          keep.add(entry.name);
+        }
+
+        return Promise.all(
           cacheNames
-            .filter((name) => !validCaches.includes(name))
+            .filter((name) => name.startsWith(APP_CACHE_PREFIX) && !keep.has(name))
             .map((name) => caches.delete(name))
-        )
-      )
+        );
+      })
       .then(() => self.clients.claim())
   );
 });
@@ -320,7 +417,7 @@ async function cacheFirst(request) {
     !isUncacheableRequest(request) &&
     !isUncacheableResponse(response)
   ) {
-    const cache = await openCache(STATIC_CACHE);
+    const cache = await openCache(await getStaticCacheName());
     if (cache !== null) await cacheWrite(cache, request, response);
   }
   return response;
@@ -371,7 +468,7 @@ async function navigationFallback(request) {
     !isUncacheableRequest(request) &&
     !isUncacheableResponse(response)
   ) {
-    const cache = await openCache(STATIC_CACHE);
+    const cache = await openCache(await getStaticCacheName());
     if (cache !== null) await cacheWrite(cache, request, response);
   }
   return response;
