@@ -18,8 +18,8 @@ const makeClaim = (id: string, entityId: string) => ({ id, entityId })
 
 describe('sync-scope', () => {
   describe('DEFAULT_SYNC_SCOPE', () => {
-    it('defaults to local-only (fail-closed)', () => {
-      expect(DEFAULT_SYNC_SCOPE.mode).toBe('local-only')
+    it('defaults to all (legacy mode) for backward compatibility', () => {
+      expect(DEFAULT_SYNC_SCOPE.mode).toBe('all')
       expect(DEFAULT_SYNC_SCOPE.entityIds).toEqual([])
       expect(DEFAULT_SYNC_SCOPE.schemaVersion).toBe(SYNC_SCOPE_SCHEMA_VERSION)
     })

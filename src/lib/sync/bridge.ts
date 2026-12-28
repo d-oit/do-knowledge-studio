@@ -1,5 +1,5 @@
 import { getSyncDoc, getDoc } from './doc'
-import { entityToYMap, claimToYMap, sameEntityPayload, sameClaimPayload } from './types'
+import { entityToYMap, claimToYMap } from './types'
 import { getConflictResolutionKey, mergeEntities, mergeClaims, type FieldConflict, type MergeResult } from './merge'
 import { recordEntityRevision } from '@/lib/studio/revision-capture'
 import { hasEntityChanged } from '@/lib/studio/revision-model'
@@ -8,6 +8,8 @@ import { clockFromRecord, compareClocks, readRecordClock, setVersionedRecord } f
 import { validateInboundEntity, validateInboundClaim } from './inbound'
 import { resolveEntityConflict, resolveClaimConflict } from './conflict'
 import { ORIGIN_OUTBOUND, reconcileMergedRecords } from './merge-reconciliation'
+import { computeScopeDelta, getScopeEntityIds, filterEntitiesForSync, filterClaimsForSync } from './scope'
+import { writeScopedEntities, writeScopedClaims } from './bridge-scope-filter'
 import type { Entity, Claim } from '@/lib/studio/types'
 import { useStudioStore } from '@/lib/studio/store'
 import { translate as t } from '@/lib/i18n/messages/sync'
@@ -19,6 +21,8 @@ let outboundSubscribed = false
 let applyingInbound = false
 let previousEntities: Entity[] = []
 let previousClaims: Claim[] = []
+/** Entity IDs that were in scope on the last outbound sync pass (#1448 PR 2). */
+let previousScopeIds: Set<string> = new Set()
 type SyncConflictListener = (conflicts: FieldConflict[]) => void
 const syncConflictListeners = new Set<SyncConflictListener>()
 
@@ -81,16 +85,23 @@ export function mergeIntoYjs(
   entities: Entity[],
   claims: Claim[],
 ): MergeResult<{ entities: Entity[]; claims: Claim[] }> {
+  // Scope enforcement (#1448 PR 2): filter input through the active scope
+  // before merging into the Y.Doc. Out-of-scope entities never enter the
+  // shared document. In `all` mode (default), no filtering is applied.
   const sync = getSyncDoc()
   const existingEntities = getYjsEntities()
   const existingClaims = getYjsClaims()
+  const allEntities = [...existingEntities, ...entities]
+  const scopedEntities = filterEntitiesForSync(entities)
+  const scopedClaims = filterClaimsForSync(claims, allEntities)
+
   const entityResult = mergeEntities(
     existingEntities,
-    entities.filter((entity) => !isTombstoned(entity.id)),
+    scopedEntities.filter((entity) => !isTombstoned(entity.id)),
   )
   const claimResult = mergeClaims(
     existingClaims,
-    claims.filter((claim) => !isTombstoned(claim.id, 'claims')),
+    scopedClaims.filter((claim) => !isTombstoned(claim.id, 'claims')),
   )
 
   const deletionConflicts: FieldConflict[] = []
@@ -129,11 +140,11 @@ export function mergeIntoYjs(
 
   const mergedEntities = [
     ...entityResult.merged.filter((entity) => !conflictedEntityIds.has(entity.id)),
-    ...entities.filter((entity) => conflictedEntityIds.has(entity.id)),
+    ...scopedEntities.filter((entity) => conflictedEntityIds.has(entity.id)),
   ]
   const mergedClaims = [
     ...claimResult.merged.filter((claim) => !conflictedClaimIds.has(claim.id)),
-    ...claims.filter((claim) => conflictedClaimIds.has(claim.id)),
+    ...scopedClaims.filter((claim) => conflictedClaimIds.has(claim.id)),
   ]
   const totalConflicts = [...entityResult.conflicts, ...claimResult.conflicts, ...deletionConflicts]
   if (totalConflicts.length > 0) {
@@ -210,6 +221,7 @@ export function destroyBridge(): void {
   applyingInbound = false
   previousEntities = []
   previousClaims = []
+  previousScopeIds = new Set()
 }
 
 /** Initialize Yjs persistence and indexing. */
@@ -373,6 +385,7 @@ export function startBidirectionalSync(): Unsubscribe {
   const store = useStudioStore
   previousEntities = store.getState().entities
   previousClaims = store.getState().claims
+  previousScopeIds = getScopeEntityIds(previousEntities)
 
   const unsubscribeStore = store.subscribe((state) => {
     if (applyingInbound) return
@@ -380,32 +393,20 @@ export function startBidirectionalSync(): Unsubscribe {
     const claimsChanged = state.claims !== previousClaims
     if (!entitiesChanged && !claimsChanged) return
 
+    // Scope enforcement (#1448 PR 2): only entities in the active scope may
+    // enter the Y.Doc. Entities that left scope are tombstoned so peers drop
+    // them. In `all` mode (default), filtering is skipped for backward compat.
+    const { inScope, outOfScope, filterActive } = computeScopeDelta(state.entities, previousScopeIds)
+    if (filterActive) previousScopeIds = inScope
+
     const sync = getSyncDoc()
     const doc = getDoc()
     doc.transact(() => {
       if (entitiesChanged) {
-        const previousEntityById = new Map<string, Entity>()
-        for (const entity of previousEntities) previousEntityById.set(entity.id, entity)
-        for (const entity of state.entities) {
-          const previous = previousEntityById.get(entity.id)
-          if (!previous || !sameEntityPayload(previous, entity)) {
-            setVersionedRecord(sync.entities, 'entities', entity.id, entityToYMap(entity), getTombstone(entity.id)?.clock)
-          }
-          previousEntityById.delete(entity.id)
-        }
-        for (const entity of previousEntityById.values()) addTombstone(entity.id)
+        writeScopedEntities(sync, state.entities, previousEntities, inScope, outOfScope, filterActive)
       }
       if (claimsChanged) {
-        const previousClaimById = new Map<string, Claim>()
-        for (const claim of previousClaims) previousClaimById.set(claim.id, claim)
-        for (const claim of state.claims) {
-          const previous = previousClaimById.get(claim.id)
-          if (!previous || !sameClaimPayload(previous, claim)) {
-            setVersionedRecord(sync.claims, 'claims', claim.id, claimToYMap(claim), getTombstone(claim.id, 'claims')?.clock)
-          }
-          previousClaimById.delete(claim.id)
-        }
-        for (const claim of previousClaimById.values()) addTombstone(claim.id, undefined, 'claims')
+        writeScopedClaims(sync, state.claims, previousClaims, inScope, filterActive)
       }
     }, ORIGIN_OUTBOUND)
     previousEntities = state.entities

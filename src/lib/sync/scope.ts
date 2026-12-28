@@ -7,8 +7,9 @@
  * a security boundary — this module is.
  *
  * The active scope is read from the store. When no scope is set (or the
- * store is unavailable, e.g. in tests), the fail-closed default
- * (`local-only`) applies: nothing is shared.
+ * store is unavailable, e.g. in tests), the default (`all` — legacy
+ * whole-corpus mode) applies for backward compatibility. Users opt into
+ * `local-only` or `selected` for stricter isolation via the UI (PR 3).
  */
 import {
   DEFAULT_SYNC_SCOPE,
@@ -71,4 +72,32 @@ export function getScopeCounts(entities: Entity[]): {
 export function getScopeEntityIds(entities: Entity[]): Set<string> {
   const scope = getActiveSyncScope()
   return computeScopeClosure(scope, entities)
+}
+
+/**
+ * Computes the scope delta for the bridge: which entity IDs are newly in
+ * scope (write), which are newly out of scope (tombstone), and whether
+ * filtering is active at all.
+ *
+ * In `all` mode (the default), `filterActive` is false — the bridge should
+ * skip scope filtering entirely for backward compatibility.
+ *
+ * @param currentEntities - Current canonical entities
+ * @param previousScopeIds - Entity IDs that were in scope on the last sync pass
+ * @returns `{ inScope, outOfScope, filterActive }`
+ */
+export function computeScopeDelta(
+  currentEntities: Entity[],
+  previousScopeIds: Set<string>,
+): { inScope: Set<string>; outOfScope: Set<string>; filterActive: boolean } {
+  const scope = getActiveSyncScope()
+  if (scope.mode === 'all') {
+    return { inScope: new Set(), outOfScope: new Set(), filterActive: false }
+  }
+  const inScope = getScopeEntityIds(currentEntities)
+  const outOfScope = new Set<string>()
+  for (const id of previousScopeIds) {
+    if (!inScope.has(id)) outOfScope.add(id)
+  }
+  return { inScope, outOfScope, filterActive: true }
 }

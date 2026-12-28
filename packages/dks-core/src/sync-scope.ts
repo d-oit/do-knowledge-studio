@@ -35,10 +35,15 @@ export interface SyncScope {
   entityIds: string[]
 }
 
-/** Default scope: local-only (nothing shared). Fail-closed default. */
+/**
+ * Default scope: `all` (legacy whole-corpus mode) for backward compatibility.
+ * Existing sync rooms continue to work unchanged. Users opt into `local-only`
+ * or `selected` for stricter isolation — the UI (PR 3) makes the active mode
+ * visible and clearly labeled, per #1448 acceptance criteria.
+ */
 export const DEFAULT_SYNC_SCOPE: SyncScope = {
   schemaVersion: SYNC_SCOPE_SCHEMA_VERSION,
-  mode: 'local-only',
+  mode: 'all',
   entityIds: [],
 }
 
@@ -95,25 +100,31 @@ export function computeScopeClosure(
 
 /**
  * Filters entities through a sync scope. Returns only entities whose IDs are
- * in the scope closure.
+ * in the scope closure. In `all` mode, returns all entities unconditionally
+ * (legacy whole-corpus mode — no filtering).
  */
 export function filterEntitiesByScope<T extends ScopedEntityLike>(
   entities: readonly T[],
   scope: SyncScope,
 ): T[] {
+  if (scope.mode === 'all') return [...entities]
+  if (scope.mode === 'local-only') return []
   const closure = computeScopeClosure(scope, entities)
   return entities.filter((e) => closure.has(e.id))
 }
 
 /**
  * Filters claims through a sync scope. A claim is included only when its
- * parent entity is in the scope closure.
+ * parent entity is in the scope closure. In `all` mode, returns all claims
+ * unconditionally (legacy mode — no filtering).
  */
 export function filterClaimsByScope<T extends ScopedClaimLike>(
   claims: readonly T[],
   scope: SyncScope,
   allEntities: readonly ScopedEntityLike[],
 ): T[] {
+  if (scope.mode === 'all') return [...claims]
+  if (scope.mode === 'local-only') return []
   const closure = computeScopeClosure(scope, allEntities)
   return claims.filter((c) => closure.has(c.entityId))
 }

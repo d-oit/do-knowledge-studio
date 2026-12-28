@@ -1,0 +1,106 @@
+/**
+ * Scope-aware outbound write helpers (#1448, Plan 290 PR 2).
+ *
+ * Extracted from bridge.ts to keep it under the 500 LOC limit. These
+ * functions implement the Y.Doc write-boundary scope enforcement: only
+ * entities/claims in the active scope are written; entities that left scope
+ * are tombstoned so peers drop them.
+ */
+import type { Entity, Claim } from '@/lib/studio/types'
+import type { SyncDoc } from './types'
+import { entityToYMap, claimToYMap, sameEntityPayload, sameClaimPayload } from './types'
+import { setVersionedRecord } from './causality'
+import { getTombstone, addTombstone } from './tombstones'
+
+/**
+ * Writes changed in-scope entities to the Y.Doc and tombstones out-of-scope
+ * or deleted ones. Returns nothing — mutates the Y.Doc inside the caller's
+ * transaction.
+ */
+export function writeScopedEntities(
+  sync: SyncDoc,
+  currentEntities: Entity[],
+  previousEntities: Entity[],
+  inScope: Set<string>,
+  outOfScope: Set<string>,
+  filterActive: boolean,
+): void {
+  // In `all` mode (filterActive=false), write everything — legacy behavior.
+  if (!filterActive) {
+    const previousEntityById = new Map<string, Entity>()
+    for (const entity of previousEntities) previousEntityById.set(entity.id, entity)
+    for (const entity of currentEntities) {
+      const previous = previousEntityById.get(entity.id)
+      if (!previous || !sameEntityPayload(previous, entity)) {
+        setVersionedRecord(sync.entities, 'entities', entity.id, entityToYMap(entity), getTombstone(entity.id)?.clock)
+      }
+      previousEntityById.delete(entity.id)
+    }
+    for (const entity of previousEntityById.values()) addTombstone(entity.id)
+    return
+  }
+
+  // Tombstone entities that left scope.
+  for (const id of outOfScope) addTombstone(id)
+
+  const previousEntityById = new Map<string, Entity>()
+  for (const entity of previousEntities) previousEntityById.set(entity.id, entity)
+  for (const entity of currentEntities) {
+    if (!inScope.has(entity.id)) {
+      previousEntityById.delete(entity.id)
+      continue
+    }
+    const previous = previousEntityById.get(entity.id)
+    if (!previous || !sameEntityPayload(previous, entity)) {
+      setVersionedRecord(sync.entities, 'entities', entity.id, entityToYMap(entity), getTombstone(entity.id)?.clock)
+    }
+    previousEntityById.delete(entity.id)
+  }
+  for (const entity of previousEntityById.values()) {
+    if (inScope.has(entity.id)) addTombstone(entity.id)
+  }
+}
+
+/**
+ * Writes changed in-scope claims to the Y.Doc and tombstones out-of-scope
+ * or deleted ones. A claim is in scope when its parent entity is in scope.
+ */
+export function writeScopedClaims(
+  sync: SyncDoc,
+  currentClaims: Claim[],
+  previousClaims: Claim[],
+  inScope: Set<string>,
+  filterActive: boolean,
+): void {
+  // In `all` mode (filterActive=false), write everything — legacy behavior.
+  if (!filterActive) {
+    const previousClaimById = new Map<string, Claim>()
+    for (const claim of previousClaims) previousClaimById.set(claim.id, claim)
+    for (const claim of currentClaims) {
+      const previous = previousClaimById.get(claim.id)
+      if (!previous || !sameClaimPayload(previous, claim)) {
+        setVersionedRecord(sync.claims, 'claims', claim.id, claimToYMap(claim), getTombstone(claim.id, 'claims')?.clock)
+      }
+      previousClaimById.delete(claim.id)
+    }
+    for (const claim of previousClaimById.values()) addTombstone(claim.id, undefined, 'claims')
+    return
+  }
+
+  const previousClaimById = new Map<string, Claim>()
+  for (const claim of previousClaims) previousClaimById.set(claim.id, claim)
+  for (const claim of currentClaims) {
+    if (!inScope.has(claim.entityId)) {
+      previousClaimById.delete(claim.id)
+      continue
+    }
+    const previous = previousClaimById.get(claim.id)
+    if (!previous || !sameClaimPayload(previous, claim)) {
+      setVersionedRecord(sync.claims, 'claims', claim.id, claimToYMap(claim), getTombstone(claim.id, 'claims')?.clock)
+    }
+    previousClaimById.delete(claim.id)
+  }
+  for (const claim of previousClaimById.values()) {
+    if (inScope.has(claim.entityId)) addTombstone(claim.id, undefined, 'claims')
+  }
+}
