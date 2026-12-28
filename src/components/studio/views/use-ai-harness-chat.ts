@@ -424,7 +424,20 @@ export const useAiHarnessChat = ({
       // Aborting (the turn was superseded, or generation was stopped) keeps
       // whatever already streamed and adds nothing: the bubble only exists once
       // content does, so an aborted turn never leaves an empty bubble behind.
-      if (err instanceof DOMException && err.name === 'AbortError') return
+      // Mark the partial assistant bubble as interrupted so the UI shows an
+      // explicit "Interrupted" state with Retry — never auto-resumes (#1446 audit).
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        if (ownsTranscript()) {
+          setMessages((m) => {
+            const last = m[m.length - 1]
+            if (last === undefined || last.role !== 'assistant' || last.interrupted) return m
+            const updated = [...m]
+            updated[updated.length - 1] = { ...last, interrupted: true }
+            return updated
+          })
+        }
+        return
+      }
       log.error('AI harness send failed', { error: err })
       const friendly = friendlyErrorMessage(err)
       setMessages((m) => [

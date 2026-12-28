@@ -67,6 +67,12 @@ export interface ChatMessage {
   content: string
   /** UI-only reply attribution; stripped by `toProviderMessages` before sending. */
   replyMeta?: ChatReplyMeta
+  /**
+   * True when this assistant turn was interrupted mid-stream (aborted by
+   * session switch, unmount, or reload before completion). The UI shows an
+   * explicit "Interrupted" state with Retry — never auto-resumes (#1446 audit).
+   */
+  interrupted?: boolean
 }
 
 /** An OpenRouter model or router target with display metadata. */

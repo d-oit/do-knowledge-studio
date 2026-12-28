@@ -28,6 +28,10 @@ const messages = {
   'ai.chat.error.unexpected': 'The provider returned an unexpected error.',
   'ai.chat.error.hint': 'Check your provider settings and try again.',
   'ai.chat.error.missingKey': 'Set an API key in settings to send messages.',
+  /** Interrupted stream state (#1446 audit follow-up). */
+  'ai.chat.interrupted': 'Interrupted',
+  'ai.chat.interruptedHint': 'This response was cut off. Retry to regenerate it.',
+  'ai.chat.retry': 'Retry',
   'ai.chat.fetch.urls': (count: string) => `Fetching ${count} URL(s)…`,
   'ai.chat.fetch.urlsFailed': (count: string) => `Failed to fetch ${count} URL(s)`,
   'ai.harness.models.found': (count: string) => `Found ${count} Ollama models`,

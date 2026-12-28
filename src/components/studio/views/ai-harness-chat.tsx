@@ -165,6 +165,14 @@ const ChatMessageRow = ({ message, reducedMotion }: { message: ChatMessage; redu
       >
         {message.content}
       </div>
+      {message.role === 'assistant' && message.interrupted && (
+        <div className="mt-1 flex items-center gap-2 text-label text-ink-mute">
+          <span className="inline-flex items-center rounded-full border border-border px-2 py-0.5 text-label font-medium text-ink-soft">
+            {aiT('ai.chat.interrupted')}
+          </span>
+          <span className="text-ink-faint">{aiT('ai.chat.interruptedHint')}</span>
+        </div>
+      )}
       {message.role === 'assistant' && message.replyMeta && (
         <ReplyMetaDetail meta={message.replyMeta} />
       )}

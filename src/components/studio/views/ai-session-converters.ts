@@ -21,6 +21,7 @@ const toTurn = (m: ChatMessage): AiTurn => ({
   content: m.content,
   timestamp: new Date().toISOString(),
   replyMeta: m.replyMeta,
+  interrupted: m.interrupted,
 })
 
 /** System messages are not persisted as turns. */
@@ -33,6 +34,7 @@ export const turnsToMessages = (turns: AiTurn[]): ChatMessage[] =>
     role: turn.role,
     content: turn.content,
     replyMeta: turn.replyMeta,
+    interrupted: turn.interrupted,
   }))
 
 /** Converts runtime ChatMessage objects to persistable AiTurn records. */
