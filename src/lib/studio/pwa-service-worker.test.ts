@@ -441,6 +441,60 @@ describe('service worker runtime', () => {
       expect(worker.self.skipWaiting).toHaveBeenCalledOnce()
     })
 
+    it("keeps the manifest URLs with a default 'legacy' generation when the manifest has no generation", async () => {
+      // Regression (review of #1457 increment 1): a manifest with a valid URL
+      // list but no generation field must NOT be treated as unavailable.
+      // Discarding its URLs and falling back to the fixed shell list changed
+      // install behavior (dev install went from abort to succeed). The manifest
+      // keeps its own URLs and is named with a default generation instead.
+      const cache = makeCache({
+        match: vi.fn(async () => ok('cached', 'text/plain')),
+      })
+      const open = vi.fn(async () => cache)
+      const fetchImpl = vi.fn(async () =>
+        // No generation field — the committed-manifest shape.
+        ok(JSON.stringify({ urls: ['/', '/app.js'] }), 'application/json'),
+      )
+      const worker = loadWorker(
+        { open, match: vi.fn(async () => undefined) },
+        fetchImpl,
+      )
+
+      await worker.dispatchInstall()
+
+      // The manifest's own URLs are precached, not the 4-URL fallback shell...
+      expect(cache.add).toHaveBeenCalledTimes(2)
+      // ...into a cache named with the default "legacy" generation.
+      expect(open).toHaveBeenCalledWith('dks-static-legacy')
+      expect(worker.self.skipWaiting).toHaveBeenCalledOnce()
+    })
+
+    it('aborts install when a generation-less manifest URL fails (PR 1 fail-closed preserved)', async () => {
+      // The committed manifest has URLs but no generation; in dev its stale
+      // chunk URLs 404. PR 1 aborted install in exactly that case, and the
+      // generation naming must not change it: the URLs are still attempted
+      // (under the "legacy" generation) and any failure aborts install.
+      const cache = makeCache({
+        add: vi.fn(async (request: Request) => {
+          if (request.url.includes('app.js')) throw new Error('network error')
+          return undefined
+        }),
+        match: vi.fn(async () => ok('cached', 'text/plain')),
+      })
+      const open = vi.fn(async () => cache)
+      const fetchImpl = vi.fn(async () =>
+        ok(JSON.stringify({ urls: ['/', '/app.js'] }), 'application/json'),
+      )
+      const worker = loadWorker(
+        { open, match: vi.fn(async () => undefined) },
+        fetchImpl,
+      )
+
+      await expect(worker.dispatchInstall()).rejects.toThrow('Precache incomplete')
+      expect(open).toHaveBeenCalledWith('dks-static-legacy')
+      expect(worker.self.skipWaiting).not.toHaveBeenCalled()
+    })
+
     it('aborts install when a precache URL fails (#1457 fail-closed)', async () => {
       const cache = makeCache({
         add: vi.fn(async (request: Request) => {

@@ -86,9 +86,13 @@ const FALLBACK_PRECACHE_URLS = [
  * Fetches the generated precache manifest, falling back on any failure.
  *
  * Returns the URL list together with the build generation the worker names its
- * precache cache after. A manifest without a non-empty string generation is
- * treated as unavailable: naming the cache after an absent generation would
- * collapse every build onto one cache and defeat the rollback window.
+ * precache cache after. The fixed shell list is used ONLY when the manifest is
+ * truly unavailable — fetch failed, non-OK, or no URLs — which are exactly the
+ * conditions PR 1 fell back on. A manifest that HAS a valid URL list but no
+ * generation (the committed precache-manifest.json written before generations
+ * existed) still supplies its URLs: discarding them would change install
+ * behavior, so it is named with a default "legacy" generation instead. Real
+ * builds stamp an epoch-ms generation via scripts/generate-precache-manifest.mjs.
  */
 async function resolvePrecacheManifest() {
   try {
@@ -98,13 +102,11 @@ async function resolvePrecacheManifest() {
     if (!Array.isArray(manifest.urls) || manifest.urls.length === 0) {
       throw new Error("manifest has no urls");
     }
-    if (
-      typeof manifest.generation !== "string" ||
-      manifest.generation.length === 0
-    ) {
-      throw new Error("manifest has no generation");
-    }
-    return { urls: manifest.urls, generation: manifest.generation };
+    const generation =
+      typeof manifest.generation === "string" && manifest.generation.length > 0
+        ? manifest.generation
+        : "legacy";
+    return { urls: manifest.urls, generation };
   } catch (error) {
     // A partial shell still beats none: the runtime cache-first strategy
     // backfills chunks as the user browses.
