@@ -86,4 +86,31 @@ describe('Overlay focus', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Inside' }))
     expect(document.activeElement).toBe(trigger)
   })
+
+  it('restores focus when the overlay unmounts while open (onboarding #1458)', async () => {
+    // Onboarding (#1458) appears on page load with no prior focused control, so
+    // document.activeElement is <body> when the overlay opens, and the gate
+    // REMOVES the overlay from the tree (`return null`) on dismiss instead of
+    // transitioning open→false. Focus must still be deliberately returned to
+    // <body> (tabindex=-1) so the sequential-focus starting point resets to the
+    // top and the next Tab reaches the skip link; otherwise it is stranded
+    // inside the removed dialog (skip-nav e2e regression).
+    const LoadHarness = () => (
+      <Overlay open onClose={() => {}} aria-label="Load dialog">
+        <button type="button" onClick={() => {}}>
+          Inside
+        </button>
+      </Overlay>
+    )
+    const { unmount } = render(<LoadHarness />)
+    await settle()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Inside' }))
+    unmount()
+    await settle()
+    // focusBodyFallback marks <body> focusable (tabindex=-1) and focuses it;
+    // without an unmount restore the attribute is never set.
+    expect(document.body.hasAttribute('tabindex')).toBe(true)
+    expect(document.activeElement).toBe(document.body)
+    document.body.removeAttribute('tabindex')
+  })
 })

@@ -17,8 +17,12 @@ import { ONBOARDING_COMPLETED_KEY } from '../../src/lib/onboarding/tour';
  * Declared first: the helpers below call it, and module-scope const arrows must
  * be defined before use (temporal dead zone).
  */
-/** Accessible name of the first-run onboarding dialog (#1064). */
-const ONBOARDING_DIALOG_NAME = /take the tour/i;
+/**
+ * Accessible name of the first-run onboarding dialog (#1064, #1458).
+ * Matches both the choice screen ("Welcome to Knowledge Studio") and the
+ * tour ("Take the tour") — the choice screen appears first since #1458.
+ */
+const ONBOARDING_DIALOG_NAME = /welcome to knowledge studio|take the tour/i;
 
 /** Escape presses tried before falling back to a click; see below. */
 const ONBOARDING_DISMISS_ATTEMPTS = 5;
@@ -68,7 +72,17 @@ const dismissOnboardingGate = async (page: Page): Promise<void> => {
       }
     }
   }
-  await page.getByRole('button', { name: /skip tour/i }).click();
+  // Last-resort fallback: the choice screen (#1458) has no Skip button —
+  // pick Sample to advance to the tour, then Skip. The tour screen skips
+  // directly. Escape via Overlay should already have worked; this is only
+  // reached if every Escape press was lost.
+  const skipButton = page.getByRole('button', { name: /skip tour/i });
+  if (await skipButton.isVisible().catch(() => false)) {
+    await skipButton.click();
+  } else {
+    await page.getByRole('button', { name: /start with sample library/i }).click();
+    await page.getByRole('button', { name: /skip tour/i }).click();
+  }
   await expect(gate).toBeHidden();
 };
 
