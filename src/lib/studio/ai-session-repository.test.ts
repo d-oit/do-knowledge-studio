@@ -1,5 +1,5 @@
 import '@/test/fake-idb'
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import {
   createSession,
   listSessions,
@@ -13,6 +13,13 @@ import {
   deleteDraft,
 } from './ai-session-repository'
 import { AI_SESSION_SCHEMA_VERSION, type AiTurn } from './ai-session-types'
+import { isAtRestEnvelope, createAtRestSalt } from './at-rest-crypto'
+import {
+  installAtRestSessionKey,
+  lockAtRestSession,
+  setAtRestEncryptionEnabled,
+} from './at-rest-session'
+import { AiSessionLockedError, AiSessionWriteBlockedError } from './ai-session-at-rest'
 
 /** Deletes the AI sessions database between tests for isolation. */
 const resetDatabase = async (): Promise<void> => {
@@ -188,5 +195,158 @@ describe('ai-session-repository', () => {
 
   it('deleteDraft is idempotent for missing IDs', async () => {
     await expect(deleteDraft('nonexistent')).resolves.toBeUndefined()
+  })
+})
+
+// ---------------------------------------------------------------------------
+// At-rest lock/unlock (PR 3)
+// ---------------------------------------------------------------------------
+
+/** Reads a raw stored session record straight from IndexedDB (bypasses codec). */
+const readRawSession = async (id: string): Promise<unknown> => {
+  const db = await new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open('dks-ai-sessions')
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () => reject(request.error)
+  })
+  return new Promise((resolve, reject) => {
+    const request = db.transaction('sessions', 'readonly').objectStore('sessions').get(id)
+    request.onsuccess = () => {
+      resolve(request.result)
+      db.close()
+    }
+    request.onerror = () => reject(request.error)
+  })
+}
+
+describe('ai-session-repository at-rest lock/unlock (PR 3)', () => {
+  // One key per test, reused across unlock() calls within the test so that
+  // re-unlocking derives the same key (as a real passphrase re-unlock would).
+  let currentKey: CryptoKey
+  let currentSalt: Uint8Array
+
+  const unlock = () => {
+    installAtRestSessionKey(currentKey, currentSalt)
+    setAtRestEncryptionEnabled(true)
+  }
+
+  beforeEach(async () => {
+    window.localStorage.clear()
+    lockAtRestSession()
+    setAtRestEncryptionEnabled(false)
+    currentKey = await crypto.subtle.generateKey(
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['encrypt', 'decrypt'],
+    )
+    currentSalt = createAtRestSalt()
+    await resetDatabase()
+  })
+
+  afterEach(() => {
+    window.localStorage.clear()
+    lockAtRestSession()
+    setAtRestEncryptionEnabled(false)
+  })
+
+  it('encrypts session bodies when unlocked and round-trips them', async () => {
+    unlock()
+    const descriptor = await createSession('Secret')
+    await addTurn(descriptor.id, makeTurn({ content: 'top secret question' }))
+
+    const session = await getSession(descriptor.id)
+    expect(session!.turns[0]!.content).toBe('top secret question')
+
+    // The stored body is ciphertext, not plaintext.
+    const raw = (await readRawSession(descriptor.id)) as { turns: unknown }
+    expect(isAtRestEnvelope(raw.turns)).toBe(true)
+    expect(JSON.stringify(raw)).not.toContain('top secret')
+  })
+
+  it('refuses to read a session body while locked', async () => {
+    unlock()
+    const descriptor = await createSession('Secret')
+    await addTurn(descriptor.id, makeTurn({ content: 'hidden' }))
+    lockAtRestSession() // flag stays on, key dropped
+
+    await expect(getSession(descriptor.id)).rejects.toBeInstanceOf(AiSessionLockedError)
+  })
+
+  it('still lists descriptors while locked', async () => {
+    unlock()
+    const descriptor = await createSession('Listed')
+    lockAtRestSession()
+
+    const sessions = await listSessions()
+    expect(sessions.some((s) => s.id === descriptor.id)).toBe(true)
+  })
+
+  it('refuses writes while encrypted and locked (fail closed)', async () => {
+    unlock()
+    const descriptor = await createSession('Locked write')
+    lockAtRestSession()
+
+    await expect(createSession('nope')).rejects.toBeInstanceOf(AiSessionWriteBlockedError)
+    await expect(setTurns(descriptor.id, [makeTurn()])).rejects.toBeInstanceOf(
+      AiSessionWriteBlockedError,
+    )
+    await expect(saveDraft(descriptor.id, 'x')).rejects.toBeInstanceOf(AiSessionWriteBlockedError)
+    // addTurn must decode the existing (encrypted) body first, so it reports locked.
+    await expect(addTurn(descriptor.id, makeTurn())).rejects.toBeInstanceOf(AiSessionLockedError)
+  })
+
+  it('allows deleting a session while locked', async () => {
+    unlock()
+    const descriptor = await createSession('Delete me')
+    lockAtRestSession()
+
+    await expect(deleteSession(descriptor.id)).resolves.toBeUndefined()
+
+    unlock()
+    expect(await getSession(descriptor.id)).toBeNull()
+  })
+
+  it('refuses to read an encrypted draft while locked', async () => {
+    unlock()
+    const descriptor = await createSession('Draft')
+    await saveDraft(descriptor.id, 'secret draft')
+    lockAtRestSession()
+
+    await expect(getDraft(descriptor.id)).rejects.toBeInstanceOf(AiSessionLockedError)
+  })
+
+  it('reads back sessions and drafts after re-unlocking with the same key', async () => {
+    unlock()
+    const descriptor = await createSession('Draft')
+    await addTurn(descriptor.id, makeTurn({ content: 'persisted turn' }))
+    await saveDraft(descriptor.id, 'persisted draft')
+
+    lockAtRestSession()
+    unlock()
+
+    const session = await getSession(descriptor.id)
+    expect(session!.turns[0]!.content).toBe('persisted turn')
+    const draft = await getDraft(descriptor.id)
+    expect(draft!.content).toBe('persisted draft')
+  })
+
+  it('keeps a legacy plaintext session readable after enabling encryption and re-encrypts on write', async () => {
+    // Create a session while encryption is OFF — a legacy plaintext record.
+    const descriptor = await createSession('Legacy')
+    await addTurn(descriptor.id, makeTurn({ content: 'legacy turn' }))
+    const rawBefore = (await readRawSession(descriptor.id)) as { turns: unknown }
+    expect(isAtRestEnvelope(rawBefore.turns)).toBe(false)
+
+    // Enable encryption and unlock. AI sessions have no enable-time migration,
+    // so the legacy plaintext body must remain readable while unlocked.
+    unlock()
+    const session = await getSession(descriptor.id)
+    expect(session!.turns[0]!.content).toBe('legacy turn')
+
+    // The next write re-encrypts the body (migration-on-write).
+    await addTurn(descriptor.id, makeTurn({ content: 'new turn' }))
+    const rawAfter = (await readRawSession(descriptor.id)) as { turns: unknown }
+    expect(isAtRestEnvelope(rawAfter.turns)).toBe(true)
+    expect(JSON.stringify(rawAfter)).not.toContain('legacy turn')
   })
 })

@@ -18,6 +18,7 @@ import { AiSessionSwitcher } from './ai-session-switcher'
 import { AiHarnessProviderSetup } from './ai-harness-provider-setup'
 import { PROVIDERS } from './ai-harness-settings'
 import { useAiHarnessChat } from './use-ai-harness-chat'
+import { useAiSessionDraft } from './use-ai-session-draft'
 import { buildContextSuggestions } from './ai-harness-suggestions'
 import { ViewHeader, VIEW_CONTAINER_CLASS } from '../ui/shared-primitives'
 import { translate as aiT } from '@/lib/i18n/messages/ai'
@@ -44,6 +45,7 @@ const useAIHarnessViewState = () => {
   const claims = useStudioStore((s) => s.claims)
   const semanticSearchEnabled = useStudioStore((s) => s.semanticSearchEnabled)
   const selectedEntityId = useStudioStore((s) => s.selectedEntityId)
+  const activeAiSessionId = useStudioStore((s) => s.activeAiSessionId)
   const reducedMotion = useReducedMotion()
   const [provider, setProvider] = useState<AIProvider>('openrouter')
   const [model, setModel] = useState(DEFAULT_MODEL.openrouter)
@@ -91,7 +93,13 @@ const useAIHarnessViewState = () => {
     claims,
     semanticSearchEnabled,
     requiresKey: activeProvider.requiresKey,
+    activeSessionId: activeAiSessionId,
   })
+
+  // Persist the composer draft per active session, restoring it on switch and
+  // clearing it on send (#1446 PR 3). Wired here so the chat hook stays focused
+  // on the send/stream pipeline.
+  useAiSessionDraft({ sessionId: activeAiSessionId, input, setInput })
 
   useEffect(() => {
     loadAISettings().then((saved) => {
@@ -306,7 +314,15 @@ export const AIHarnessView = () => {
           )}
           <AiSessionSwitcher
             messages={messages}
-            onLoadMessages={(loaded) => { setMessages(loaded) }}
+            isLoading={isLoading}
+            onLoadMessages={(loaded) => {
+              // Abort any in-flight turn from the previous session BEFORE loading
+              // the new transcript, so a stale stream cannot leak across sessions
+              // (#1446 PR 3). This runs synchronously in the switch handler, ahead
+              // of any provider delta; the hook's session guard is defense-in-depth.
+              stop()
+              setMessages(loaded)
+            }}
           />
           <AiHarnessChatPanel
             messages={messages}

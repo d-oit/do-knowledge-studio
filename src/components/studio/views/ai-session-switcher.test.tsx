@@ -1,12 +1,12 @@
 import '@/test/fake-idb'
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react'
 
 vi.mock('lucide-react', () => {
   const Icon = ({ className }: { className?: string }) => (
     <span data-testid="icon" className={className} />
   )
-  return { MessageSquare: Icon, Plus: Icon, Trash2: Icon }
+  return { MessageSquare: Icon, Plus: Icon, Trash2: Icon, Download: Icon }
 })
 
 vi.mock('@/lib/utils', () => ({
@@ -31,7 +31,11 @@ vi.mock('@/lib/logging/logger', () => ({
 }))
 
 import { AiSessionSwitcher } from './ai-session-switcher'
-import { createSession, listSessions } from '@/lib/studio/ai-session-repository'
+import { createSession, listSessions, getSession, addTurn } from '@/lib/studio/ai-session-repository'
+import {
+  lockAtRestSession,
+  setAtRestEncryptionEnabled,
+} from '@/lib/studio/at-rest-session'
 
 /** Resets the fake IndexedDB between tests. */
 const resetDatabase = async (): Promise<void> => {
@@ -48,7 +52,16 @@ describe('AiSessionSwitcher', () => {
     cleanup()
     vi.clearAllMocks()
     mockActiveAiSessionId = null
+    window.localStorage.clear()
+    lockAtRestSession()
+    setAtRestEncryptionEnabled(false)
     await resetDatabase()
+  })
+
+  afterEach(() => {
+    window.localStorage.clear()
+    lockAtRestSession()
+    setAtRestEncryptionEnabled(false)
   })
 
   it('shows ephemeral label when no sessions exist', async () => {
@@ -135,5 +148,80 @@ describe('AiSessionSwitcher', () => {
     // Session should still exist (not yet deleted).
     const sessions = await listSessions()
     expect(sessions).toHaveLength(1)
+  })
+
+  // --- PR 3: stream-safe auto-save, export, lock/unlock ---
+
+  it('shows the export button when a session is active (#1446 PR 3)', async () => {
+    const descriptor = await createSession('Active')
+    mockActiveAiSessionId = descriptor.id
+
+    render(<AiSessionSwitcher messages={[]} onLoadMessages={vi.fn()} />)
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /export session/i })).toBeTruthy()
+    })
+  })
+
+  it('does not auto-save messages while a turn is streaming (#1446 PR 3)', async () => {
+    const descriptor = await createSession('Streaming')
+    mockActiveAiSessionId = descriptor.id
+    const messages = [{ id: 'u1', role: 'user' as const, content: 'partial question' }]
+
+    const { rerender } = render(
+      <AiSessionSwitcher messages={messages} onLoadMessages={vi.fn()} isLoading />,
+    )
+
+    // Wait for the session list to load, then give the (gated) auto-save a chance.
+    await waitFor(() => {
+      expect(screen.getByRole('combobox', { name: /switch session/i })).toBeTruthy()
+    })
+    await new Promise((r) => setTimeout(r, 30))
+    // Mid-stream: nothing persisted yet.
+    expect((await getSession(descriptor.id))?.turns).toHaveLength(0)
+
+    // Stream settles: the auto-save now persists the transcript.
+    rerender(<AiSessionSwitcher messages={messages} onLoadMessages={vi.fn()} isLoading={false} />)
+    await waitFor(async () => {
+      expect((await getSession(descriptor.id))?.turns.length).toBeGreaterThan(0)
+    })
+  })
+
+  it('shows the locked notice and hides session controls while the workspace is locked (#1446 PR 3)', async () => {
+    const descriptor = await createSession('Locked session')
+    mockActiveAiSessionId = descriptor.id
+    // Simulate an encrypted, locked workspace: flag on, no key in memory.
+    setAtRestEncryptionEnabled(true)
+    lockAtRestSession()
+
+    render(<AiSessionSwitcher messages={[]} onLoadMessages={vi.fn()} />)
+
+    await waitFor(() => {
+      expect(screen.getByText(/workspace locked/i)).toBeTruthy()
+    })
+    expect(screen.queryByRole('combobox')).toBeNull()
+    expect(screen.queryByRole('button', { name: /export session/i })).toBeNull()
+  })
+
+  it('persists a completed turn to the active session when not streaming (#1446 PR 3)', async () => {
+    const descriptor = await createSession('Saved')
+    await addTurn(descriptor.id, {
+      id: 't1',
+      role: 'user',
+      content: 'existing',
+      timestamp: new Date().toISOString(),
+    })
+    mockActiveAiSessionId = descriptor.id
+    const messages = [
+      { id: 't1', role: 'user' as const, content: 'existing' },
+      { id: 'u2', role: 'user' as const, content: 'new question' },
+    ]
+
+    render(<AiSessionSwitcher messages={messages} onLoadMessages={vi.fn()} isLoading={false} />)
+
+    await waitFor(async () => {
+      const session = await getSession(descriptor.id)
+      expect(session?.turns.some((t) => t.content === 'new question')).toBe(true)
+    })
   })
 })
