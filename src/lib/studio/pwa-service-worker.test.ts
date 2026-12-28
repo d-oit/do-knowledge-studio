@@ -392,7 +392,7 @@ describe('service worker runtime', () => {
   })
 
   describe('install', () => {
-    it('precaches the manifest URLs into the generation-scoped cache and activates immediately', async () => {
+    it('precaches the manifest URLs into the generation-scoped cache and waits for the user to activate', async () => {
       // match returns a Response: the read-back verification (#1457) needs
       // to see every precached URL as readable after cache.add().
       const cache = makeCache({
@@ -417,7 +417,10 @@ describe('service worker runtime', () => {
       // manifest generation, not a fixed version string.
       expect(open).toHaveBeenCalledWith('dks-static-1735689600000')
       expect(cache.add).toHaveBeenCalledTimes(2)
-      expect(worker.self.skipWaiting).toHaveBeenCalledOnce()
+      // Increment 2 (#1457): install no longer auto-activates. A successful
+      // install leaves the worker "waiting" until the page posts SKIP_WAITING
+      // (see the message tests below), so skipWaiting is NOT called here.
+      expect(worker.self.skipWaiting).not.toHaveBeenCalled()
     })
 
     it('falls back to the shell list when the manifest cannot be fetched', async () => {
@@ -438,7 +441,7 @@ describe('service worker runtime', () => {
       expect(cache.add).toHaveBeenCalledTimes(4)
       // The fallback generation still scopes the cache name (#1457).
       expect(open).toHaveBeenCalledWith('dks-static-fallback')
-      expect(worker.self.skipWaiting).toHaveBeenCalledOnce()
+      expect(worker.self.skipWaiting).not.toHaveBeenCalled()
     })
 
     it("keeps the manifest URLs with a default 'legacy' generation when the manifest has no generation", async () => {
@@ -466,7 +469,7 @@ describe('service worker runtime', () => {
       expect(cache.add).toHaveBeenCalledTimes(2)
       // ...into a cache named with the default "legacy" generation.
       expect(open).toHaveBeenCalledWith('dks-static-legacy')
-      expect(worker.self.skipWaiting).toHaveBeenCalledOnce()
+      expect(worker.self.skipWaiting).not.toHaveBeenCalled()
     })
 
     it('aborts install when a generation-less manifest URL fails (PR 1 fail-closed preserved)', async () => {
@@ -529,6 +532,37 @@ describe('service worker runtime', () => {
       )
 
       await expect(worker.dispatchInstall()).rejects.toThrow('verification failed')
+      expect(worker.self.skipWaiting).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('message (user-triggered activation, #1457 increment 2)', () => {
+    const loadForMessage = () =>
+      loadWorker(
+        { open: vi.fn(async () => makeCache()), match: vi.fn(async () => undefined) },
+        async () => ok('{}'),
+      )
+
+    it('activates the waiting worker on { type: "SKIP_WAITING" }', () => {
+      const worker = loadForMessage()
+      const handler = worker.handlers.get('message')
+      expect(handler).toBeDefined()
+
+      handler?.({ data: { type: 'SKIP_WAITING' } })
+
+      expect(worker.self.skipWaiting).toHaveBeenCalledOnce()
+    })
+
+    it('ignores other message types and malformed messages', () => {
+      const worker = loadForMessage()
+      const handler = worker.handlers.get('message')
+      expect(handler).toBeDefined()
+
+      handler?.({ data: { type: 'SOMETHING_ELSE' } })
+      handler?.({ data: null })
+      handler?.({})
+      handler?.({ data: { type: 'skip_waiting' } }) // case-sensitive
+
       expect(worker.self.skipWaiting).not.toHaveBeenCalled()
     })
   })
