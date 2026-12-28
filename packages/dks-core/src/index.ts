@@ -133,3 +133,15 @@ export {
   type FsPort,
   type FsWriterPort,
 } from './io.js'
+export {
+  DEFAULT_SYNC_SCOPE,
+  SYNC_SCOPE_SCHEMA_VERSION,
+  computeScopeClosure,
+  countScopeEntities,
+  filterClaimsByScope,
+  filterEntitiesByScope,
+  type ScopedClaimLike,
+  type ScopedEntityLike,
+  type SyncScope,
+  type SyncScopeMode,
+} from './sync-scope.js'

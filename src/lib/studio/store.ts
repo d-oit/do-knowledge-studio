@@ -43,6 +43,7 @@ import { createChatSlice } from './slices/chat-slice'
 import { createDataSlice } from './slices/data-slice'
 import { createGraphViewsSlice } from './slices/graph-views-slice'
 import { createSavedSearchesSlice } from './slices/saved-searches-slice'
+import { createSyncScopeSlice } from './slices/sync-scope-slice'
 import { createDailySlice } from './slices/daily-slice'
 import { createCustomTypesSlice } from './slices/custom-types-slice'
 import { createUiSlice } from './slices/ui-slice'
@@ -146,6 +147,7 @@ export const useStudioStore = create<StudioState>()(
       ...createDataSlice(set, get),
       ...createGraphViewsSlice(set, get),
       ...createSavedSearchesSlice(set, get),
+      ...createSyncScopeSlice(set, get),
       ...buildInitialState(),
     }),
     {
