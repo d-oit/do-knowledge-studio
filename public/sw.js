@@ -215,10 +215,17 @@ function isUncacheableResponse(response) {
 // ── Install: pre-cache static app shell ──
 //
 // Fail-closed (#1457, Plan 288): every precache URL must cache successfully
-// AND be readable back from the cache before skipWaiting() is called. A
+// AND be readable back from the cache before the worker can activate. A
 // partial shell never activates — the previous worker stays active with its
 // previous cache. This is the atomicity guarantee: a failed upgrade is
 // invisible to the user, not a broken offline experience.
+//
+// User-controlled activation (#1457, Plan 288 increment 2): a successful
+// install does NOT call skipWaiting() — the new worker stays "waiting" until
+// the page posts { type: "SKIP_WAITING" } (message handler below), so the user
+// chooses when an update takes over. The waiting worker's generation cache is
+// already fully cached AND read-back verified, so triggering it never activates
+// a partial shell.
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -241,7 +248,7 @@ self.addEventListener("install", (event) => {
         );
 
         // Fail closed: any missing URL aborts the install. The old worker
-        // stays active — skipWaiting() is never reached.
+        // stays active — the new worker never activates.
         if (failures.length > 0) {
           const summary = failures.map((f) => `${f.url} (${f.reason})`).join("; ");
           throw new Error(
@@ -263,10 +270,10 @@ self.addEventListener("install", (event) => {
         // a failed install never points runtime writes at a partial cache.
         activeStaticCacheName = cacheName;
       })
-      .then(() => self.skipWaiting())
       .catch((error) => {
-        // Install aborted — do NOT call skipWaiting(). The previous worker
-        // remains active and its cache remains untouched by this failure.
+        // Install aborted — the previous worker remains active and its cache
+        // remains untouched by this failure. skipWaiting() is never called on
+        // this path; activation is user-triggered via the message handler below.
         console.error(
           "[sw] install aborted (previous worker stays active):",
           error instanceof Error ? error.message : error
@@ -274,6 +281,20 @@ self.addEventListener("install", (event) => {
         throw error;
       })
   );
+});
+
+// ── Message: user-triggered activation ──
+//
+// Increment 2 (#1457, Plan 288): install no longer auto-activates (above). The
+// page posts { type: "SKIP_WAITING" } to the waiting worker when the user
+// chooses to apply an update; only then does the new worker activate and take
+// over the clients. Any other message is ignored. Because the worker only
+// reaches the "waiting" state after a fail-closed, read-back-verified install,
+// a triggered activation can never promote a partial shell.
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SKIP_WAITING") {
+    self.skipWaiting();
+  }
 });
 
 // ── Activate: generation-aware rollback cleanup ──

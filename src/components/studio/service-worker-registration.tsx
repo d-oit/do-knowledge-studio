@@ -1,13 +1,17 @@
 "use client";
 
-import { useEffect } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { logger } from "@/lib/logging/logger";
+import { UpdateAvailableNotice } from "@/components/studio/update-available-notice";
 
 /** Subsystem tag for PWA service-worker lifecycle logs. */
 const log = logger.child({ area: "pwa" });
 
 /** Path of the shipped service worker. */
 const SW_URL = "/sw.js";
+
+/** Message posted to a waiting worker so it activates (sw.js message handler). */
+const SKIP_WAITING_MESSAGE = { type: "SKIP_WAITING" } as const;
 
 /**
  * Handle for the periodic update check. `window.setInterval` returns a
@@ -24,7 +28,8 @@ type UpdateTimer = number;
 const UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1000;
 
 /**
- * Registers the service worker for offline caching and keeps it current.
+ * Registers the service worker for offline caching and lets the user choose
+ * when an update takes over (#1457, Plan 288 increment 2).
  *
  * Hardening over the naive `register()` call:
  * - `updateViaCache: "none"` — without it the HTTP cache can serve a stale
@@ -33,11 +38,27 @@ const UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1000;
  * - `updateViaCache` plus a `visibilitychange`/`online` re-check so returning
  *   to a backgrounded tab or coming back online picks up a new deploy
  *   immediately instead of after a reload.
+ * - Update timing is user-controlled: sw.js no longer auto-activates a new
+ *   worker on install. When an update reaches the "waiting" state this component
+ *   shows an "Update available" notice; only when the user activates it does the
+ *   worker skipWaiting() and a single controllerchange reload the page. A normal
+ *   reload preserves IndexedDB and drafts.
  * - Every listener is removed on unmount, the interval is cleared, and the
  *   `disposed` flag stops any in-flight or late-resolving update from
  *   scheduling more work. The update request itself is not cancellable.
  */
 export function ServiceWorkerRegistration() {
+  const [updateAvailable, setUpdateAvailable] = useState(false);
+  /** The waiting worker to notify when the user applies the update. */
+  const waitingWorkerRef = useRef<ServiceWorker | null>(null);
+  /**
+   * Mirror of `updateAvailable` for the long-lived controllerchange listener,
+   * which is registered once and so cannot read render-scoped state directly.
+   */
+  const updatePendingRef = useRef(false);
+  /** Loop guard: controllerchange reloads at most once per page session. */
+  const reloadingRef = useRef(false);
+
   useEffect(() => {
     if (!("serviceWorker" in navigator)) {
       return;
@@ -49,6 +70,18 @@ export function ServiceWorkerRegistration() {
     // update() is idempotent and safe to call concurrently; a shared promise
     // collapses bursts of visibility/online events into one request.
     let inFlightUpdate: Promise<void> | null = null;
+
+    // Kept so every listener added below can be removed again on unmount.
+    let registrationRef: ServiceWorkerRegistration | null = null;
+    let removeStateChangeListener: (() => void) | null = null;
+
+    const markUpdatePending = (worker: ServiceWorker | null) => {
+      if (disposed) return;
+      waitingWorkerRef.current = worker;
+      updatePendingRef.current = true;
+      setUpdateAvailable(true);
+    };
+
     const checkForUpdate = (registration: ServiceWorkerRegistration) => {
       if (disposed) return;
       inFlightUpdate ??= registration
@@ -81,6 +114,36 @@ export function ServiceWorkerRegistration() {
       onServiceWorkerReady();
     };
 
+    // Reload once the waiting worker takes over. Gated on an update actually
+    // being pending: the FIRST install also fires controllerchange (activate
+    // calls clients.claim()), and reloading then would disrupt a first-time
+    // visitor. The reloading flag separately prevents a reload loop if
+    // controllerchange were to fire more than once for one activation.
+    const onControllerChange = () => {
+      if (reloadingRef.current || !updatePendingRef.current) return;
+      reloadingRef.current = true;
+      window.location.reload();
+    };
+
+    const onUpdateFound = () => {
+      const registration = registrationRef;
+      const installing = registration?.installing;
+      if (!registration || !installing) return;
+      const onStateChange = () => {
+        if (installing.state !== "installed") return;
+        // "installed" while a controller exists means this is an UPDATE
+        // replacing a live worker, not a first install — surface it to the user.
+        if (navigator.serviceWorker.controller) {
+          markUpdatePending(registration.waiting ?? installing);
+        }
+      };
+      installing.addEventListener("statechange", onStateChange);
+      removeStateChangeListener = () =>
+        installing.removeEventListener("statechange", onStateChange);
+    };
+
+    navigator.serviceWorker.addEventListener("controllerchange", onControllerChange);
+
     navigator.serviceWorker
       .register(SW_URL, {
         scope: "/",
@@ -94,6 +157,7 @@ export function ServiceWorkerRegistration() {
       // and log a misleading "registration failed".
       .then((registration: ServiceWorkerRegistration | undefined) => {
         if (disposed || !registration) return;
+        registrationRef = registration;
         // Cache lifecycle deliberately lives in sw.js's `activate` handler,
         // which prunes old precache cache generations (keeping a rollback
         // window) rather than being driven from here. Doing it
@@ -103,6 +167,12 @@ export function ServiceWorkerRegistration() {
         // precache the worker had just written — taking the offline shell
         // with it on every deploy. See plans/158 §P0-2.
         startUpdateChecks(registration);
+        // A worker may already be waiting (e.g. returning to a tab that was
+        // backgrounded while the update installed).
+        if (registration.waiting && navigator.serviceWorker.controller) {
+          markUpdatePending(registration.waiting);
+        }
+        registration.addEventListener("updatefound", onUpdateFound);
       })
       .catch((error) => {
         log.error("Service worker registration failed", { error });
@@ -117,8 +187,17 @@ export function ServiceWorkerRegistration() {
       clearInterval(updateTimer);
       document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("online", onServiceWorkerReady);
+      navigator.serviceWorker.removeEventListener("controllerchange", onControllerChange);
+      registrationRef?.removeEventListener("updatefound", onUpdateFound);
+      removeStateChangeListener?.();
     };
   }, []);
 
-  return null;
+  // The user chose to apply the update: ask the waiting worker to activate.
+  // The resulting controllerchange reloads the page exactly once (see above).
+  const triggerUpdate = useCallback(() => {
+    waitingWorkerRef.current?.postMessage(SKIP_WAITING_MESSAGE);
+  }, []);
+
+  return updateAvailable ? <UpdateAvailableNotice onReload={triggerUpdate} /> : null;
 }
