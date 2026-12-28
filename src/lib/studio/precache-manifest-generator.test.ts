@@ -256,6 +256,21 @@ describe('generate-precache-manifest', () => {
     expect(readManifestUrls(root)).toEqual(expectedManifestUrls(['/_next/static/chunks/app.js']))
   })
 
+  it('writes a build generation the worker names its precache cache after', () => {
+    const root = makeFixture({ tree: 'js-only' })
+    const result = runScript(root)
+
+    expect(result.status).toBe(0)
+    // #1457 Plan 288 increment 1: generation-scoped cache naming needs an
+    // orderable, build-identifying generation in the manifest. The worker
+    // refuses a manifest without one and falls back, so this field is the
+    // contract between the generator and public/sw.js.
+    const manifest = JSON.parse(readManifestText(root)) as { generation?: unknown }
+    expect(typeof manifest.generation).toBe('string')
+    expect((manifest.generation as string).length).toBeGreaterThan(0)
+    expect(Number.isFinite(Number(manifest.generation))).toBe(true)
+  })
+
   it('fails the build when overwriting the served adapter manifest fails', () => {
     const root = makeFixture({
       layout: 'adapter',

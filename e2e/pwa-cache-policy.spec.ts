@@ -118,4 +118,38 @@ test.describe('PWA CacheStorage Policy & Verification', () => {
       });
     }).toBe(0);
   });
+
+  test('precache cache name is generation-scoped, not the old fixed dks-static-v6', async ({ page }) => {
+    await page.goto('/');
+    await waitForAppReady(page);
+    await waitForServiceWorkerControl(page);
+
+    // #1457 Plan 288 increment 1: the worker names its precache cache
+    // "dks-static-<generation>", derived from the manifest generation, instead
+    // of the old fixed "dks-static-v6". A dev server serves the committed
+    // manifest, which predates the generation field, so the worker falls back
+    // to the "fallback" generation — still a generation-scoped name, and proof
+    // the fixed name is gone. (A production build writes a real epoch-millis
+    // generation; the generator unit test asserts that field.)
+    await expect
+      .poll(
+        async () => {
+          return page.evaluate(async () => {
+            if (!('caches' in window)) return 0;
+            return (await caches.keys()).filter((name) => name.startsWith('dks-static-')).length;
+          });
+        },
+        { timeout: 15000 },
+      )
+      .toBeGreaterThan(0);
+
+    const staticCacheNames = await page.evaluate(async () => {
+      if (!('caches' in window)) return [];
+      return (await caches.keys()).filter((name) => name.startsWith('dks-static-'));
+    });
+    expect(staticCacheNames.length).toBeGreaterThan(0);
+    for (const name of staticCacheNames) {
+      expect(name).not.toBe('dks-static-v6');
+    }
+  });
 });

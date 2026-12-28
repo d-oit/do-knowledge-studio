@@ -350,17 +350,28 @@ describe('service worker runtime', () => {
       expect(fetchImpl).not.toHaveBeenCalled()
     })
 
-    it('routes same-origin static assets to the shell cache', async () => {
+    it('routes same-origin static assets to the generation-scoped shell cache', async () => {
       const staticCache = makeCache()
       const open = vi.fn(async () => staticCache)
       const worker = loadWorker(
         { open, match: vi.fn(async () => undefined) },
-        async () => ok('body', 'text/css'),
+        // The manifest fetch and the asset fetch share this mock. The worker
+        // derives the cache name from the manifest generation (#1457 Plan 288
+        // increment 1), so the manifest must answer with a generation.
+        async (input: Request | string) => {
+          const url = typeof input === 'string' ? input : input.url
+          return url.includes('/precache-manifest.json')
+            ? ok(
+                JSON.stringify({ urls: ['/'], generation: '1735689600000' }),
+                'application/json',
+              )
+            : ok('body', 'text/css')
+        },
       )
 
       await worker.dispatchFetch(new Request('https://app.example.com/styles.css'))
 
-      expect(open).toHaveBeenCalledWith('dks-static-v6')
+      expect(open).toHaveBeenCalledWith('dks-static-1735689600000')
       expect(staticCache.put).toHaveBeenCalledOnce()
     })
 
@@ -381,23 +392,30 @@ describe('service worker runtime', () => {
   })
 
   describe('install', () => {
-    it('precaches the manifest URLs and activates immediately', async () => {
+    it('precaches the manifest URLs into the generation-scoped cache and activates immediately', async () => {
       // match returns a Response: the read-back verification (#1457) needs
       // to see every precached URL as readable after cache.add().
       const cache = makeCache({
         match: vi.fn(async () => ok('cached', 'text/plain')),
       })
+      const open = vi.fn(async () => cache)
       const fetchImpl = vi.fn(async () =>
-        ok(JSON.stringify({ urls: ['/', '/app.js'] }), 'application/json'),
+        ok(
+          JSON.stringify({ urls: ['/', '/app.js'], generation: '1735689600000' }),
+          'application/json',
+        ),
       )
       const worker = loadWorker(
-        { open: vi.fn(async () => cache), match: vi.fn(async () => undefined) },
+        { open, match: vi.fn(async () => undefined) },
         fetchImpl,
       )
 
       await worker.dispatchInstall()
 
       expect(fetchImpl).toHaveBeenCalledOnce()
+      // #1457 Plan 288 increment 1: the precache cache is named after the
+      // manifest generation, not a fixed version string.
+      expect(open).toHaveBeenCalledWith('dks-static-1735689600000')
       expect(cache.add).toHaveBeenCalledTimes(2)
       expect(worker.self.skipWaiting).toHaveBeenCalledOnce()
     })
@@ -406,8 +424,9 @@ describe('service worker runtime', () => {
       const cache = makeCache({
         match: vi.fn(async () => ok('cached', 'text/plain')),
       })
+      const open = vi.fn(async () => cache)
       const worker = loadWorker(
-        { open: vi.fn(async () => cache), match: vi.fn(async () => undefined) },
+        { open, match: vi.fn(async () => undefined) },
         async () => {
           throw new TypeError('Failed to fetch')
         },
@@ -417,6 +436,8 @@ describe('service worker runtime', () => {
 
       // Four fallback shell URLs, not zero: a partial shell still beats none.
       expect(cache.add).toHaveBeenCalledTimes(4)
+      // The fallback generation still scopes the cache name (#1457).
+      expect(open).toHaveBeenCalledWith('dks-static-fallback')
       expect(worker.self.skipWaiting).toHaveBeenCalledOnce()
     })
 
@@ -428,7 +449,7 @@ describe('service worker runtime', () => {
         }),
       })
       const fetchImpl = vi.fn(async () =>
-        ok(JSON.stringify({ urls: ['/', '/app.js'] }), 'application/json'),
+        ok(JSON.stringify({ urls: ['/', '/app.js'], generation: '1735689600000' }), 'application/json'),
       )
       const worker = loadWorker(
         { open: vi.fn(async () => cache), match: vi.fn(async () => undefined) },
@@ -446,7 +467,7 @@ describe('service worker runtime', () => {
         match: vi.fn(async () => undefined),
       })
       const fetchImpl = vi.fn(async () =>
-        ok(JSON.stringify({ urls: ['/', '/app.js'] }), 'application/json'),
+        ok(JSON.stringify({ urls: ['/', '/app.js'], generation: '1735689600000' }), 'application/json'),
       )
       const worker = loadWorker(
         { open: vi.fn(async () => cache), match: vi.fn(async () => undefined) },

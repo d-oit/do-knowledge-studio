@@ -134,7 +134,15 @@ const main = async () => {
   }
 
   const urls = [...new Set([...ALWAYS_INCLUDED, ...staticAssets])].sort()
-  const manifest = `${JSON.stringify({ urls }, null, 2)}\n`
+  /**
+   * Build epoch ms, written into the manifest so the service worker can name
+   * its precache cache after the build that produced it (#1457, Plan 288
+   * increment 1). A string of the epoch milliseconds is orderable across
+   * builds and identifies the build; the worker derives its cache name from
+   * it and keeps only the newest few generations (the rollback window).
+   */
+  const generation = String(Date.now())
+  const manifest = `${JSON.stringify({ urls, generation }, null, 2)}\n`
 
   await writeFile(PUBLIC_MANIFEST, manifest, 'utf8')
   if (IS_ADAPTER_BUILD) {

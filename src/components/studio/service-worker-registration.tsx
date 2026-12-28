@@ -95,7 +95,8 @@ export function ServiceWorkerRegistration() {
       .then((registration: ServiceWorkerRegistration | undefined) => {
         if (disposed || !registration) return;
         // Cache lifecycle deliberately lives in sw.js's `activate` handler,
-        // which deletes every cache NOT in the current allowlist. Doing it
+        // which prunes old precache cache generations (keeping a rollback
+        // window) rather than being driven from here. Doing it
         // here instead was wrong on two counts: `installed` fires before
         // `activate` and before any `fetch` can repopulate, and the new
         // worker's own caches are named `dks-*`, so the filter deleted the
