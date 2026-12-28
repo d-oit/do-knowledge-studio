@@ -18,6 +18,9 @@ import { translate as confirmT } from '@/lib/i18n/messages/confirm'
 import { ConfirmDialog } from '@/components/studio/ui/shared-primitives'
 import { logger } from '@/lib/logging/logger'
 import { turnsToMessages, messagesToTurns } from './ai-session-converters'
+import { AiSessionLockedError } from '@/lib/studio/ai-session-at-rest'
+import { useAtRestSessionStatus } from '@/lib/studio/use-at-rest-session'
+import { AiSessionExportButton } from './ai-session-export-button'
 
 /** Subsystem tag for AI-session-switcher logs. */
 const log = logger.child({ area: 'ai' })
@@ -27,6 +30,12 @@ interface AiSessionSwitcherProps {
   messages: ChatMessage[]
   /** Replace the chat messages (used when switching sessions). */
   onLoadMessages: (messages: ChatMessage[]) => void
+  /**
+   * True while a turn is streaming. Auto-save is deferred until the turn
+   * settles so a partial answer is never persisted as a completed turn
+   * (#1446 PR 3). Defaults to false (no turn in flight).
+   */
+  isLoading?: boolean
 }
 
 /** Logs and surfaces an async operation error to the user. */
@@ -39,12 +48,17 @@ const logError = (operation: string) => (error: unknown) => {
 const useSessionOperations = (
   messages: ChatMessage[],
   onLoadMessages: (messages: ChatMessage[]) => void,
+  isLoading: boolean,
 ) => {
   const activeAiSessionId = useStudioStore((s) => s.activeAiSessionId)
   const setActiveAiSessionId = useStudioStore((s) => s.setActiveAiSessionId)
   const [sessions, setSessions] = useState<AiSessionDescriptor[]>([])
   const [loaded, setLoaded] = useState(false)
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
+  // Workspace at-rest lock state (#1446 PR 3): while locked, session bodies are
+  // unreadable, so listing, switching, and saving are all suspended.
+  const atRestStatus = useAtRestSessionStatus()
+  const isLocked = atRestStatus === 'locked'
 
   const refreshSessions = useCallback(async () => {
     try {
@@ -55,19 +69,23 @@ const useSessionOperations = (
   }, [])
 
   useEffect(() => {
+    if (isLocked) return
     void refreshSessions().then(() => {
       setLoaded(true)
     })
-  }, [refreshSessions])
+  }, [refreshSessions, isLocked])
 
-  // Auto-save messages to the active session on change.
+  // Auto-save messages to the active session once no turn is in flight. Gating
+  // on `isLoading` means a partial answer is never persisted as a completed
+  // turn, and a stream aborted by a session switch is never written (#1446 PR 3).
+  // Gating on `isLocked` avoids write-blocked errors while the workspace is locked.
   useEffect(() => {
-    if (!activeAiSessionId || !loaded) return
+    if (!activeAiSessionId || !loaded || isLoading || isLocked) return
     const turns = messagesToTurns(messages)
     void setTurns(activeAiSessionId, turns)
       .then(() => refreshSessions())
       .catch(logError('save AI session'))
-  }, [messages, activeAiSessionId, loaded, refreshSessions])
+  }, [messages, activeAiSessionId, loaded, isLoading, isLocked, refreshSessions])
 
   const handleNewSession = useCallback(async () => {
     try {
@@ -88,6 +106,10 @@ const useSessionOperations = (
         setActiveAiSessionId(sessionId)
         onLoadMessages(turnsToMessages(session.turns))
       } catch (error) {
+        if (error instanceof AiSessionLockedError) {
+          toast.error(aiT('ai.sessions.lockedError'))
+          return
+        }
         logError('switch AI session')(error)
       }
     },
@@ -127,6 +149,7 @@ const useSessionOperations = (
   return {
     sessions,
     activeAiSessionId,
+    isLocked,
     showDeleteConfirm,
     handleNewSession,
     requestDeleteSession,
@@ -209,19 +232,32 @@ const SessionActionButton = ({
 export const AiSessionSwitcher = ({
   messages,
   onLoadMessages,
+  isLoading = false,
 }: AiSessionSwitcherProps) => {
   const {
     sessions,
     activeAiSessionId,
+    isLocked,
     showDeleteConfirm,
     handleNewSession,
     requestDeleteSession,
     confirmDeleteSession,
     cancelDeleteSession,
     handleSelectChange,
-  } = useSessionOperations(messages, onLoadMessages)
+  } = useSessionOperations(messages, onLoadMessages, isLoading)
 
   const activeSession = sessions.find((s) => s.id === activeAiSessionId)
+
+  // While the workspace is encrypted and locked, session bodies are unreadable:
+  // show the locked notice instead of the session controls (#1446 PR 3).
+  if (isLocked) {
+    return (
+      <div className="flex items-center gap-2 border-b border-border px-4 py-2">
+        <MessageSquare className="h-4 w-4 shrink-0 text-ink-faint" aria-hidden="true" />
+        <span className="flex-1 text-label-lg text-ink-mute">{aiT('ai.sessions.locked')}</span>
+      </div>
+    )
+  }
 
   return (
     <div className="flex items-center gap-2 border-b border-border px-4 py-2">
@@ -237,6 +273,9 @@ export const AiSessionSwitcher = ({
       >
         <Plus className="h-4 w-4" aria-hidden="true" />
       </SessionActionButton>
+      {activeSession && (
+        <AiSessionExportButton sessionId={activeSession.id} disabled={isLoading} />
+      )}
       {activeSession && (
         <SessionActionButton
           label={aiT('ai.sessions.delete')}

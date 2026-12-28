@@ -1066,4 +1066,140 @@ describe('useAiHarnessChat', () => {
       hook.result.current.messages.some((m) => m.replyMeta?.requestId === 'gen-stale'),
     ).toBe(false)
   })
+
+  // --- Session stream guard (#1446 PR 3) ---
+
+  it('aborts the in-flight stream when the active session changes (#1446 PR 3)', async () => {
+    let capturedSignal: AbortSignal | undefined
+    // A never-settling stream stands in for a live provider.
+    mockSendChatStream.mockImplementation((request) => {
+      capturedSignal = request.signal
+      return new Promise<ChatResult>(() => undefined)
+    })
+
+    const hook = renderHook(
+      ({ activeSessionId }: { activeSessionId: string | null }) =>
+        useAiHarnessChat({ ...baseOptions, activeSessionId }),
+      { initialProps: { activeSessionId: 'session-a' } },
+    )
+    act(() => {
+      hook.result.current.setInput('hi')
+    })
+    void act(() => {
+      void hook.result.current.handleSend()
+    })
+    await waitFor(() => {
+      expect(capturedSignal).toBeDefined()
+    })
+    expect(capturedSignal?.aborted).toBe(false)
+    expect(hook.result.current.isLoading).toBe(true)
+
+    hook.rerender({ activeSessionId: 'session-b' })
+
+    expect(capturedSignal?.aborted).toBe(true)
+    expect(hook.result.current.isLoading).toBe(false)
+  })
+
+  it('ignores deltas from the previous session after a switch (#1446 PR 3)', async () => {
+    const turns: { onChunk: ((chunk: string) => void) | null }[] = []
+    mockSendChatStream.mockImplementation((_request, onChunk) => {
+      turns.push({ onChunk })
+      return new Promise<ChatResult>(() => undefined)
+    })
+
+    const hook = renderHook(
+      ({ activeSessionId }: { activeSessionId: string | null }) =>
+        useAiHarnessChat({ ...baseOptions, activeSessionId }),
+      { initialProps: { activeSessionId: 'session-a' } },
+    )
+    act(() => {
+      hook.result.current.setInput('hi')
+    })
+    void act(() => {
+      void hook.result.current.handleSend()
+    })
+    await waitFor(() => {
+      expect(turns).toHaveLength(1)
+    })
+
+    // One delta lands while session A is active.
+    act(() => {
+      turns[0]?.onChunk?.('A partial')
+    })
+    expect(hook.result.current.messages.at(-1)?.content).toBe('A partial')
+
+    // Switch to session B, loading B's transcript as the view does.
+    act(() => {
+      hook.result.current.setMessages([{ id: 'b', role: 'assistant', content: 'B history' }])
+    })
+    hook.rerender({ activeSessionId: 'session-b' })
+
+    // A late delta from A's still-forwarding provider must not reach B's transcript.
+    act(() => {
+      turns[0]?.onChunk?.(' late A')
+    })
+    expect(hook.result.current.messages.some((m) => m.content.includes('late A'))).toBe(false)
+    expect(hook.result.current.messages.at(-1)?.content).toBe('B history')
+  })
+
+  it('does not let a completion from session A leak into session B (#1446 PR 3)', async () => {
+    const turns: { onChunk: ((chunk: string) => void) | null }[] = []
+    const releases: Array<(result: ChatResult) => void> = []
+    mockSendChatStream.mockImplementation((_request, onChunk) => {
+      turns.push({ onChunk })
+      const { promise, resolve } = Promise.withResolvers<ChatResult>()
+      releases.push(resolve)
+      return promise
+    })
+
+    const hook = renderHook(
+      ({ activeSessionId }: { activeSessionId: string | null }) =>
+        useAiHarnessChat({ ...baseOptions, activeSessionId }),
+      { initialProps: { activeSessionId: 'session-a' } },
+    )
+    act(() => {
+      hook.result.current.setInput('question A')
+    })
+    let turnA: Promise<void> = Promise.resolve()
+    act(() => {
+      turnA = hook.result.current.handleSend()
+    })
+    await waitFor(() => {
+      expect(turns).toHaveLength(1)
+    })
+    act(() => {
+      turns[0]?.onChunk?.('A answer')
+    })
+
+    // Switch to session B and load B's transcript, as the view does.
+    act(() => {
+      hook.result.current.setMessages([])
+    })
+    hook.rerender({ activeSessionId: 'session-b' })
+
+    // A's stream settles late with a completion — it must not touch B's
+    // transcript or the completed-turn signal.
+    releases[0]?.(resultFor('A answer'))
+    await act(async () => {
+      await turnA
+    })
+
+    expect(hook.result.current.messages.some((m) => m.content.includes('A answer'))).toBe(false)
+    expect(hook.result.current.completedTurns).toBe(0)
+  })
+
+  it('keeps the session guard neutral for an ephemeral (null) session', async () => {
+    mockSendChatStream.mockImplementation(async (_request, onChunk) => {
+      onChunk('answer')
+      return resultFor('answer')
+    })
+
+    const hook = renderHook(() => useAiHarnessChat({ ...baseOptions, activeSessionId: null }))
+    await act(async () => {
+      await hook.result.current.handleSend('hi')
+    })
+
+    expect(hook.result.current.messages.at(-1)?.content).toBe('answer')
+    expect(hook.result.current.completedTurns).toBe(1)
+  })
 })

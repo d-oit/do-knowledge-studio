@@ -69,6 +69,13 @@ export interface UseAiHarnessChatOptions {
   requiresKey: boolean
   /** Opt in to fused lexical + semantic retrieval for the local context. */
   semanticSearchEnabled?: boolean
+  /**
+   * Active durable-session ID (#1446 PR 3). When it changes, any in-flight
+   * stream is aborted so a stale turn cannot leak into the newly active
+   * session's transcript. Absent/null means an ephemeral conversation and
+   * leaves the session guard neutral.
+   */
+  activeSessionId?: string | null
 }
 
 /**
@@ -185,6 +192,7 @@ export const useAiHarnessChat = ({
   claims,
   requiresKey,
   semanticSearchEnabled = false,
+  activeSessionId = null,
 }: UseAiHarnessChatOptions) => {
   const [messages, setMessages] = useState<ChatMessage[]>([INITIAL_ASSISTANT_MESSAGE])
   const [input, setInput] = useState('')
@@ -197,6 +205,11 @@ export const useAiHarnessChat = ({
   const [completedTurns, setCompletedTurns] = useState(0)
   const [failedTurns, setFailedTurns] = useState(0)
   const abortRef = useRef<AbortController | null>(null)
+  // Current durable-session ID, mirrored into a ref so stream callbacks read the
+  // latest value without re-creating `handleSend` mid-stream. Updated after
+  // commit (never during render); the view also aborts synchronously on switch
+  // (ai-harness-view.tsx) so no provider delta can land in the commit window.
+  const sessionRef = useRef<string | null>(activeSessionId)
   // Latest transcript for `handleSend`, so a streamed chunk does not change
   // the callback's identity and re-render every child that receives it. The
   // ref is updated after commit (never during render); a send always runs
@@ -223,6 +236,20 @@ export const useAiHarnessChat = ({
       abortRef.current = null
     }
   }, [])
+
+  // Abort any in-flight turn when the active durable session changes (#1446 PR 3):
+  // a stream owned by the previous session must not write into the newly active
+  // session's transcript. Clearing `abortRef` and `isLoading` here also means the
+  // stale turn's `finally` (which only clears loading while it still owns the
+  // ref) cannot re-enable the composer underneath a newer turn.
+  useEffect(() => {
+    const changed = sessionRef.current !== activeSessionId
+    sessionRef.current = activeSessionId
+    if (!changed) return
+    abortRef.current?.abort()
+    abortRef.current = null
+    setIsLoading(false)
+  }, [activeSessionId])
 
   const handleSend = useCallback(async (overrideInput?: string) => {
     // Suggestion chips send explicitly via overrideInput (their click precedes
@@ -261,6 +288,13 @@ export const useAiHarnessChat = ({
     // Read through a function so static analysis does not narrow `signal.aborted`
     // to false across the awaited work below.
     const isAborted = (): boolean => controller.signal.aborted
+    // The durable session this turn belongs to (#1446 PR 3), captured at dispatch.
+    const turnSessionId = sessionRef.current
+    // Whether this turn still owns the transcript: not aborted, not superseded by
+    // a newer turn, and still in the session that was active at dispatch. A turn
+    // that fails any of these must not write into the current transcript.
+    const ownsTranscript = (): boolean =>
+      !isAborted() && abortRef.current === controller && sessionRef.current === turnSessionId
 
     const requestTimeout = armRequestTimeout(controller, REQUEST_TIMEOUT_MS)
 
@@ -301,10 +335,10 @@ export const useAiHarnessChat = ({
       let assistantBubbleStarted = false
 
       const upsertAssistantBubble = (content: string) => {
-        // A stopped or superseded turn keeps its partial text and ignores
-        // every later delta: the provider forwards chunks until generation
-        // settles, which can be well after the abort.
-        if (isAborted() || abortRef.current !== controller) return
+        // A stopped, superseded, or session-switched turn keeps its partial text
+        // and ignores every later delta: the provider forwards chunks until
+        // generation settles, which can be well after the abort (#1446 PR 3).
+        if (!ownsTranscript()) return
         if (assistantBubbleStarted) {
           setMessages((m) => withTrailingAssistantMessage(m, content))
           return
@@ -333,9 +367,11 @@ export const useAiHarnessChat = ({
         },
       )
 
-      // A newer send aborts this controller before replacing the ref, so the
-      // signal alone identifies a stopped or superseded turn here.
-      if (isAborted()) return
+      // A stopped, superseded, or session-switched turn settles without touching
+      // the transcript or the completion signal: the active turn owns them now
+      // (#1446 PR 3). This guard also covers the attribution merge and the
+      // completed-turn count below, which run with no await in between.
+      if (!ownsTranscript()) return
       // A provider can answer without emitting any delta: the in-browser local
       // adapter returns the whole reply on the result when its streamer stayed
       // silent (a non-streamed fallback generation). Rendering only from
@@ -361,10 +397,11 @@ export const useAiHarnessChat = ({
         setCompletedTurns((turns) => turns + 1)
       }
     } catch (err) {
-      // A superseded turn reports nothing: the newer turn owns the transcript,
-      // the loading state, and its own timeout. (`stop` and the timeout leave
-      // `abortRef` pointing at this controller, so they keep their handling.)
-      if (abortRef.current !== controller) return
+      // A superseded or session-switched turn reports nothing: the newer turn (or
+      // the newly active session) owns the transcript, the loading state, and its
+      // own timeout. (`stop` and the timeout leave `abortRef` pointing at this
+      // controller, so they keep their handling.)
+      if (abortRef.current !== controller || sessionRef.current !== turnSessionId) return
       if (requestTimeout.didTimeOut()) {
         setMessages((m) => [
           ...m,

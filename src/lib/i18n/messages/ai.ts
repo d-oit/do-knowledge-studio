@@ -193,6 +193,18 @@ const messages = {
   'ai.sessions.new': 'New session',
   'ai.sessions.delete': 'Delete session',
   'ai.sessions.error': (operation: string) => `Failed to ${operation}. Please try again.`,
+
+  /** AI session export (#1446 PR 3) — opt-in, explicit user action only. */
+  'ai.sessions.export': 'Export session',
+  'ai.sessions.exportFormat': 'Export format',
+  'ai.sessions.exportFormatJson': 'JSON',
+  'ai.sessions.exportFormatMarkdown': 'Markdown',
+  'ai.sessions.exported': (format: string) => `Session exported as ${format}.`,
+  'ai.sessions.exportError': 'Could not export this session. Please try again.',
+
+  /** Shown when at-rest encryption is on but the workspace is locked (#1446 PR 3). */
+  'ai.sessions.locked': 'Workspace locked — unlock to read saved sessions.',
+  'ai.sessions.lockedError': 'This workspace is locked. Unlock it to read saved sessions.',
 } as const
 
 export const translate = makeT(messages)
