@@ -158,6 +158,55 @@ describe('ai-session-repository', () => {
     await expect(setTurns('nonexistent', [])).rejects.toThrow('Session not found')
   })
 
+  // --- Provider attribution persistence (#1463 PR 3) ---
+
+  it('persists provider-reported attribution on a turn across save and reload', async () => {
+    const descriptor = await createSession('Attribution')
+    const replyMeta = {
+      provider: 'openrouter' as const,
+      requestedTarget: 'openrouter/auto',
+      targetKind: 'router' as const,
+      servingModel: 'anthropic/claude-sonnet-4',
+      requestId: 'req_abc123',
+      usage: { promptTokens: 11, completionTokens: 22, totalTokens: 33 },
+      finishReason: 'stop',
+    }
+    await setTurns(descriptor.id, [
+      makeTurn({ role: 'user', content: 'question' }),
+      makeTurn({ role: 'assistant', content: 'answer', replyMeta }),
+    ])
+
+    // Reload from the repository, as a fresh mount would after a reload.
+    const restored = await getSession(descriptor.id)
+    const assistant = restored!.turns.find((t) => t.role === 'assistant')
+    expect(assistant?.replyMeta).toEqual(replyMeta)
+  })
+
+  it('persisted attribution is a truthful dispatch-time snapshot and carries no secrets', async () => {
+    const descriptor = await createSession('Snapshot')
+    const replyMeta = {
+      provider: 'ollama' as const,
+      requestedTarget: 'llama3',
+      servingModel: 'llama3.1',
+      requestId: 'req_snapshot',
+      finishReason: 'length',
+    }
+    await setTurns(descriptor.id, [makeTurn({ role: 'assistant', content: 'a', replyMeta })])
+
+    // The provider configuration may change after the turn was saved; the
+    // restored attribution must remain the dispatch-time snapshot, not be
+    // re-derived from the current configuration.
+    const restored = await getSession(descriptor.id)
+    expect(restored!.turns[0]!.replyMeta).toEqual(replyMeta)
+    expect(restored!.turns[0]!.replyMeta!.provider).toBe('ollama')
+    expect(restored!.turns[0]!.replyMeta!.servingModel).toBe('llama3.1')
+    // replyMeta carries only attribution fields — no secrets, auth headers,
+    // prompts, or raw provider bodies are persisted.
+    expect(Object.keys(restored!.turns[0]!.replyMeta!).sort()).toEqual(
+      ['finishReason', 'provider', 'requestId', 'requestedTarget', 'servingModel'].sort(),
+    )
+  })
+
   // --- Draft persistence ---
 
   it('saves and loads a draft', async () => {
@@ -348,5 +397,37 @@ describe('ai-session-repository at-rest lock/unlock (PR 3)', () => {
     const rawAfter = (await readRawSession(descriptor.id)) as { turns: unknown }
     expect(isAtRestEnvelope(rawAfter.turns)).toBe(true)
     expect(JSON.stringify(rawAfter)).not.toContain('legacy turn')
+  })
+
+  it('persists provider attribution encrypted and restores it after lock/unlock (#1463 PR 3)', async () => {
+    unlock()
+    const descriptor = await createSession('Encrypted attribution')
+    const replyMeta = {
+      provider: 'openrouter' as const,
+      requestedTarget: 'openrouter/auto',
+      servingModel: 'anthropic/claude-sonnet-4',
+      requestId: 'req_enc',
+      usage: { promptTokens: 5, completionTokens: 7, totalTokens: 12 },
+      finishReason: 'stop',
+    }
+    await setTurns(descriptor.id, [
+      makeTurn({ role: 'assistant', content: 'secret answer', replyMeta }),
+    ])
+
+    // The stored body is an encrypted envelope; no readable attribution or
+    // content leaks to disk.
+    const raw = (await readRawSession(descriptor.id)) as { turns: unknown }
+    expect(isAtRestEnvelope(raw.turns)).toBe(true)
+    expect(JSON.stringify(raw)).not.toContain('claude-sonnet-4')
+    expect(JSON.stringify(raw)).not.toContain('secret answer')
+
+    // While locked, the encrypted body (with attribution) cannot be read.
+    lockAtRestSession()
+    await expect(getSession(descriptor.id)).rejects.toThrow(AiSessionLockedError)
+
+    // After unlock, the attribution is restored intact.
+    unlock()
+    const restored = await getSession(descriptor.id)
+    expect(restored!.turns[0]!.replyMeta).toEqual(replyMeta)
   })
 })
