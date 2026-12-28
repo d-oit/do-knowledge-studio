@@ -24,6 +24,7 @@ import type { HistorySnapshot } from './history-snapshot'
 import type { RecoveryPersistFailure } from './recovery-helpers'
 import type { BulkTagChangeInput, BulkTagCommitOutcome } from './bulk-tagging'
 import type { EditorDraft } from '@/lib/editor'
+import type { SyncScope } from 'dks-core'
 
 /** Optional graph/mindmap metadata attached to an import operation. */
 export interface ImportOptions {
@@ -231,6 +232,11 @@ export interface StudioState {
   /** Active AI session ID. Null means no session is selected (ephemeral chat). */
   activeAiSessionId: string | null
   setActiveAiSessionId: (id: string | null) => void
+
+  // Sync scope (#1448, Plan 290)
+  /** Active sync scope. Defaults to local-only (fail-closed). */
+  syncScope: SyncScope
+  setSyncScope: (scope: SyncScope) => void
 
   // Mobile drawer (visible below lg)
   mobileDrawerOpen: boolean
