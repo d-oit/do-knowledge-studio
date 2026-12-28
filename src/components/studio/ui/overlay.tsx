@@ -155,7 +155,20 @@ const restoreOverlayFocus = (
   focusableCacheRef.current = []
   const previous = previousFocusRef.current
   previousFocusRef.current = null
-  if (previous?.isConnected) {
+  // When the overlay opened from page load (onboarding, #1458) there is no
+  // prior focused control, so `previous` is <body>/<html>. `previous.focus()`
+  // is then a no-op — <body> is not focusable without tabindex — and the
+  // sequential-focus starting point stays stranded inside the unmounted
+  // dialog, so the next Tab misses the top of the document (the skip link;
+  // skip-nav e2e regression). Route that case through focusBodyFallback(),
+  // which marks <body> focusable and focuses it, resetting the starting point
+  // to the top. A real opener (a connected control) still regains focus.
+  if (
+    previous != null &&
+    previous.isConnected &&
+    previous !== document.body &&
+    previous !== document.documentElement
+  ) {
     previous.focus()
     return
   }
@@ -174,8 +187,12 @@ const useOverlayFocus = (
   // mount and `focusBodyFallback()` would yank focus from the control the user
   // is on. Only an open→closed transition of a real open cycle may restore.
   const hasOpenedRef = useRef(false)
+  // Mirrors `open` for the unmount cleanup below. A ref (not state) so the
+  // cleanup reads the latest value without re-running the effect.
+  const isOpenRef = useRef(false)
 
   useEffect(() => {
+    isOpenRef.current = open
     if (open) {
       hasOpenedRef.current = true
       const activeElement = document.activeElement
@@ -188,6 +205,23 @@ const useOverlayFocus = (
     restoreOverlayFocus(previousFocusRef, focusableCacheRef)
     return undefined
   }, [open, initialFocusRef, containerRef])
+
+  // Restore focus when the overlay unmounts while still open. Onboarding
+  // (#1458) removes the overlay from the tree (`return null`) on dismiss
+  // instead of transitioning `open`→false, so the effect above never observes
+  // the close and focus would be stranded inside the removed dialog — the next
+  // Tab then misses the top of the document (skip-nav e2e regression). Empty
+  // deps: the cleanup runs only on unmount. A clean close already set
+  // isOpenRef false and nulled previousFocusRef via restoreOverlayFocus, so
+  // this is a no-op for overlays that close before unmounting.
+  useEffect(() => {
+    return () => {
+      if (isOpenRef.current) {
+        isOpenRef.current = false
+        restoreOverlayFocus(previousFocusRef, focusableCacheRef)
+      }
+    }
+  }, [])
 
   return focusableCacheRef
 }

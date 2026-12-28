@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { navClick, openNavIfHidden, viewHeading } from './helpers/navigation';
+import { navClick, openNavIfHidden, viewHeading, waitForAppReady } from './helpers/navigation';
 
 /**
  * Inject CSS to set the root font-size to the given percentage.
@@ -33,6 +33,13 @@ test.describe('Zoom and reflow — WCAG 1.4.4 (200%) and 1.4.10 (400% reflow)', 
 
   // T6: 200% text zoom
   test('200% text zoom: no horizontal overflow on home', async ({ page }) => {
+    // Dismiss the first-run onboarding gate (#1458) so the home view behind it
+    // is what gets measured and Tab-tested. The gate now traps focus (the #1458
+    // fix), so Tab cannot reach the skip link while it is open — the old gate
+    // only allowed that because it never trapped focus. Every other spec reaches
+    // the post-onboarding state via waitForAppReady/navClick; this one stayed on
+    // home without dismissing, which the focus trap correctly now prevents.
+    await waitForAppReady(page);
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await setTextZoom(page, 200);
     await page.waitForTimeout(500); // allow layout to settle
