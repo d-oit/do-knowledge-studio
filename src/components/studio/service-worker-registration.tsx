@@ -138,8 +138,9 @@ export function ServiceWorkerRegistration() {
         }
       };
       installing.addEventListener("statechange", onStateChange);
-      removeStateChangeListener = () =>
+      removeStateChangeListener = () => {
         installing.removeEventListener("statechange", onStateChange);
+      };
     };
 
     navigator.serviceWorker.addEventListener("controllerchange", onControllerChange);
