@@ -234,7 +234,7 @@ export interface StudioState {
   setActiveAiSessionId: (id: string | null) => void
 
   // Sync scope (#1448, Plan 290)
-  /** Active sync scope. Defaults to local-only (fail-closed). */
+  /** Active sync scope. Defaults to `all` (legacy mode) for backward compatibility. */
   syncScope: SyncScope
   setSyncScope: (scope: SyncScope) => void
 
