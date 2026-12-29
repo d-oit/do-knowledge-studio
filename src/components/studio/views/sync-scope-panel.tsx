@@ -85,7 +85,7 @@ const ModeCard = ({ mode, isActive, roomActive, onSelect }: ModeCardProps) => {
       role="radio"
       aria-checked={isActive}
       disabled={roomActive}
-      onClick={() => onSelect(mode)}
+      onClick={() => { onSelect(mode) }}
       className={modeCardClassName(isActive, roomActive)}
     >
       <span className="flex items-center gap-1.5">
@@ -125,7 +125,7 @@ const EntityPicker = ({ entities, selectedIds, roomActive, onToggle }: EntityPic
                 type="checkbox"
                 checked={selected}
                 disabled={roomActive}
-                onChange={() => onToggle(entity.id)}
+                onChange={() => { onToggle(entity.id) }}
                 className="h-4 w-4 rounded border-border accent-primary"
               />
               <span className="flex-1 truncate text-body-sm text-ink">{entity.name}</span>
@@ -225,7 +225,7 @@ export const SyncScopePanel = ({ roomActive }: SyncScopePanelProps) => {
         <div className="mt-3">
           <button
             type="button"
-            onClick={() => setPickerOpen((o) => !o)}
+            onClick={() => { setPickerOpen((o) => !o) }}
             disabled={roomActive}
             className="flex min-h-touch w-full items-center justify-between rounded-md border border-border px-3 py-2 text-label text-ink hover:bg-muted focus-ring"
             aria-expanded={pickerOpen}
