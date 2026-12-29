@@ -10,6 +10,9 @@
  *
  * The scope is enforced at the Y.Doc write boundary (bridge.ts), not just
  * here — this panel is the user-facing control, not the security boundary.
+ *
+ * Sub-components are extracted to keep cyclomatic complexity under the
+ * Codacy ErrorProne threshold.
  */
 
 import { useCallback, useMemo, useState } from 'react'
@@ -17,6 +20,7 @@ import { ChevronDown, ChevronUp, Shield, Users, Lock } from 'lucide-react'
 import { useStudioStore } from '@/lib/studio/store'
 import { getScopeCounts } from '@/lib/sync/scope'
 import { DEFAULT_SYNC_SCOPE, type SyncScope, type SyncScopeMode } from 'dks-core'
+import type { Entity } from '@/lib/studio/types'
 import { translate as t } from '@/lib/i18n/messages/sync'
 import { cn } from '@/lib/utils'
 
@@ -48,6 +52,9 @@ const BADGE_TONE = new Map<SyncScopeMode, string>([
   ['local-only', 'bg-emerald-100 text-emerald-800'],
 ])
 
+/** Ordered modes for display. */
+const MODE_ORDER: SyncScopeMode[] = ['local-only', 'selected', 'all']
+
 /** Returns the badge className for the active mode. */
 const badgeClassName = (mode: SyncScopeMode): string =>
   cn('rounded-full px-2 py-0.5 text-label', BADGE_TONE.get(mode))
@@ -60,8 +67,76 @@ const modeCardClassName = (isActive: boolean, roomActive: boolean): string =>
     roomActive && 'cursor-not-allowed opacity-60',
   )
 
-/** Ordered modes for display. */
-const MODE_ORDER: SyncScopeMode[] = ['local-only', 'selected', 'all']
+interface ModeCardProps {
+  mode: SyncScopeMode
+  isActive: boolean
+  roomActive: boolean
+  onSelect: (mode: SyncScopeMode) => void
+}
+
+/** One mode selector card. Extracted to keep panel complexity low. */
+const ModeCard = ({ mode, isActive, roomActive, onSelect }: ModeCardProps) => {
+  const meta = MODE_META.get(mode)
+  if (!meta) return null
+  const Icon = meta.icon
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={isActive}
+      disabled={roomActive}
+      onClick={() => onSelect(mode)}
+      className={modeCardClassName(isActive, roomActive)}
+    >
+      <span className="flex items-center gap-1.5">
+        <Icon className="h-4 w-4 shrink-0 text-ink-soft" aria-hidden="true" />
+        <span className="text-label font-medium text-ink">{t(meta.labelKey)}</span>
+      </span>
+      <span className="text-label text-ink-mute">{t(meta.descKey)}</span>
+    </button>
+  )
+}
+
+interface EntityPickerProps {
+  entities: Entity[]
+  selectedIds: string[]
+  roomActive: boolean
+  onToggle: (entityId: string) => void
+}
+
+/** Entity checkbox list for `selected` mode. Extracted for complexity. */
+const EntityPicker = ({ entities, selectedIds, roomActive, onToggle }: EntityPickerProps) => {
+  if (entities.length === 0) {
+    return <p className="p-3 text-body-sm text-ink-mute">{t('sync.scope.noEntities')}</p>
+  }
+  return (
+    <ul role="listbox" aria-label={t('sync.scope.pickerToggle')} aria-multiselectable="true">
+      {entities.map((entity) => {
+        const selected = selectedIds.includes(entity.id)
+        return (
+          <li key={entity.id}>
+            <label
+              className={cn(
+                'flex min-h-touch cursor-pointer items-center gap-2 px-3 py-2 hover:bg-muted',
+                roomActive && 'cursor-not-allowed opacity-60',
+              )}
+            >
+              <input
+                type="checkbox"
+                checked={selected}
+                disabled={roomActive}
+                onChange={() => onToggle(entity.id)}
+                className="h-4 w-4 rounded border-border accent-primary"
+              />
+              <span className="flex-1 truncate text-body-sm text-ink">{entity.name}</span>
+              <span className="text-label text-ink-faint">{entity.type}</span>
+            </label>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
 
 interface SyncScopePanelProps {
   /** Whether a room is currently active (disables scope changes mid-session). */
@@ -83,6 +158,7 @@ export const SyncScopePanel = ({ roomActive }: SyncScopePanelProps) => {
 
   const counts = useMemo(() => getScopeCounts(entities), [entities])
   const activeMode = syncScope?.mode ?? DEFAULT_SYNC_SCOPE.mode
+  const selectedIds = useMemo(() => syncScope?.entityIds ?? [], [syncScope?.entityIds])
 
   const handleModeChange = useCallback(
     (mode: SyncScopeMode) => {
@@ -90,28 +166,27 @@ export const SyncScopePanel = ({ roomActive }: SyncScopePanelProps) => {
       const next: SyncScope = {
         schemaVersion: DEFAULT_SYNC_SCOPE.schemaVersion,
         mode,
-        entityIds: mode === 'selected' ? (syncScope?.entityIds ?? []) : [],
+        entityIds: mode === 'selected' ? selectedIds : [],
       }
       setSyncScope(next)
       if (mode === 'selected') setPickerOpen(true)
     },
-    [roomActive, setSyncScope, syncScope],
+    [roomActive, setSyncScope, selectedIds],
   )
 
   const handleToggleEntity = useCallback(
     (entityId: string) => {
       if (roomActive) return
-      const current = syncScope?.entityIds ?? []
-      const next = current.includes(entityId)
-        ? current.filter((id) => id !== entityId)
-        : [...current, entityId]
+      const next = selectedIds.includes(entityId)
+        ? selectedIds.filter((id) => id !== entityId)
+        : [...selectedIds, entityId]
       setSyncScope({
         schemaVersion: DEFAULT_SYNC_SCOPE.schemaVersion,
         mode: 'selected',
         entityIds: next,
       })
     },
-    [roomActive, setSyncScope, syncScope],
+    [roomActive, setSyncScope, selectedIds],
   )
 
   return (
@@ -135,29 +210,15 @@ export const SyncScopePanel = ({ roomActive }: SyncScopePanelProps) => {
       )}
 
       <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label={t('sync.scope.title')}>
-        {MODE_ORDER.map((mode) => {
-          const meta = MODE_META.get(mode)
-          if (!meta) return null
-          const Icon = meta.icon
-          const isActive = activeMode === mode
-          return (
-            <button
-              key={mode}
-              type="button"
-              role="radio"
-              aria-checked={isActive}
-              disabled={roomActive}
-              onClick={() => handleModeChange(mode)}
-              className={modeCardClassName(isActive, roomActive)}
-            >
-              <span className="flex items-center gap-1.5">
-                <Icon className="h-4 w-4 shrink-0 text-ink-soft" aria-hidden="true" />
-                <span className="text-label font-medium text-ink">{t(meta.labelKey)}</span>
-              </span>
-              <span className="text-label text-ink-mute">{t(meta.descKey)}</span>
-            </button>
-          )
-        })}
+        {MODE_ORDER.map((mode) => (
+          <ModeCard
+            key={mode}
+            mode={mode}
+            isActive={activeMode === mode}
+            roomActive={roomActive}
+            onSelect={handleModeChange}
+          />
+        ))}
       </div>
 
       {activeMode === 'selected' && (
@@ -170,7 +231,7 @@ export const SyncScopePanel = ({ roomActive }: SyncScopePanelProps) => {
             aria-expanded={pickerOpen}
           >
             <span>
-              {t('sync.scope.pickerToggle')} ({syncScope?.entityIds.length ?? 0} {t('sync.scope.selected')})
+              {t('sync.scope.pickerToggle')} ({selectedIds.length} {t('sync.scope.selected')})
             </span>
             {pickerOpen ? (
               <ChevronUp className="h-4 w-4" aria-hidden="true" />
@@ -181,35 +242,12 @@ export const SyncScopePanel = ({ roomActive }: SyncScopePanelProps) => {
 
           {pickerOpen && (
             <div className="mt-2 max-h-64 overflow-y-auto rounded-md border border-border">
-              {entities.length === 0 ? (
-                <p className="p-3 text-body-sm text-ink-mute">{t('sync.scope.noEntities')}</p>
-              ) : (
-                <ul role="listbox" aria-label={t('sync.scope.pickerToggle')} aria-multiselectable="true">
-                  {entities.map((entity) => {
-                    const selected = (syncScope?.entityIds ?? []).includes(entity.id)
-                    return (
-                      <li key={entity.id}>
-                        <label
-                          className={cn(
-                            'flex min-h-touch cursor-pointer items-center gap-2 px-3 py-2 hover:bg-muted',
-                            roomActive && 'cursor-not-allowed opacity-60',
-                          )}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={selected}
-                            disabled={roomActive}
-                            onChange={() => handleToggleEntity(entity.id)}
-                            className="h-4 w-4 rounded border-border accent-primary"
-                          />
-                          <span className="flex-1 truncate text-body-sm text-ink">{entity.name}</span>
-                          <span className="text-label text-ink-faint">{entity.type}</span>
-                        </label>
-                      </li>
-                    )
-                  })}
-                </ul>
-              )}
+              <EntityPicker
+                entities={entities}
+                selectedIds={selectedIds}
+                roomActive={roomActive}
+                onToggle={handleToggleEntity}
+              />
             </div>
           )}
         </div>
