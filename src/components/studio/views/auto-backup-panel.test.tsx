@@ -22,6 +22,8 @@ const fixtures = vi.hoisted(() => ({
   lastRunHandle: null as DirectoryHandle | null,
   /** Identity comparison result; null means unavailable (#1455). */
   identityMatch: null as boolean | null,
+  /** Stored settings seen when runAutoBackup is invoked (#1506). */
+  storageAtRunStart: null as string | null,
 }))
 
 vi.mock('sonner', async (importOriginal) => {
@@ -42,7 +44,24 @@ vi.mock('@/lib/backup/auto-backup-runner', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/backup/auto-backup-runner')>()
   return {
     ...actual,
-    runAutoBackup: vi.fn(async () => fixtures.outcome ?? { ran: false }),
+    runAutoBackup: vi.fn(
+      async (
+        _settings: unknown,
+        _corpus: unknown,
+        _dir: unknown,
+        _deps: unknown,
+        options?: {
+          getLatestSettings?: () => unknown | Promise<unknown>
+          onSuccess?: (outcome: AutoBackupOutcome) => void | Promise<void>
+        },
+      ) => {
+        fixtures.storageAtRunStart = window.localStorage.getItem(AUTO_BACKUP_SETTINGS_KEY)
+        if (options?.getLatestSettings) await options.getLatestSettings()
+        const outcome = fixtures.outcome ?? { ran: false }
+        if (outcome.ran && options?.onSuccess) await options.onSuccess(outcome)
+        return outcome
+      },
+    ),
   }
 })
 
@@ -108,6 +127,7 @@ describe('AutoBackupPanel', () => {
     fixtures.savedHandles = []
     fixtures.lastRunHandle = null
     fixtures.identityMatch = null
+    fixtures.storageAtRunStart = null
     vi.stubGlobal('localStorage', makeStorage())
   })
 
@@ -213,6 +233,12 @@ describe('AutoBackupPanel', () => {
       expect(toast.info).toHaveBeenCalledWith(expect.stringContaining('still loading or locked'))
     })
 
+    fixtures.outcome = { ran: false, reason: 'destination-changed' }
+    fireEvent.click(screen.getByRole('button', { name: 'Back up now' }))
+    await waitFor(() => {
+      expect(toast.info).toHaveBeenCalledWith(expect.stringContaining('changed or was disconnected'))
+    })
+
     fixtures.outcome = { ran: false }
     fireEvent.click(screen.getByRole('button', { name: 'Back up now' }))
     await waitFor(() => {
@@ -302,6 +328,31 @@ describe('AutoBackupPanel', () => {
     })
     expect(fixtures.savedHandles.map((handle) => handle.name)).toEqual(['Folder B'])
     vi.unstubAllGlobals()
+  })
+
+  it('re-baselines destination settings inside the locked callback, not before the run (#1506)', async () => {
+    stubPicker()
+    const initial = {
+      ...DEFAULT_AUTO_BACKUP_SETTINGS,
+      cadence: 'daily',
+      lastRunAt: '2026-12-01T00:00:00.000Z',
+      lastSignature: 'v2:old',
+      lastRunDestination: 'Folder A',
+    }
+    window.localStorage.setItem(AUTO_BACKUP_SETTINGS_KEY, JSON.stringify(initial))
+    fixtures.handle = makeHandle('Folder B')
+    fixtures.outcome = { ran: false, reason: 'no-permission' }
+    render(<AutoBackupPanel />)
+    fireEvent.click(screen.getByRole('button', { name: 'Back up now' }))
+    await waitFor(() => {
+      expect(toast.info).toHaveBeenCalledWith(expect.stringContaining('Reconnect'))
+    })
+    // When the runner started, the old stored settings were still untouched.
+    expect(fixtures.storageAtRunStart).toBe(JSON.stringify(initial))
+    // Inside the locked callback, the destination was re-baselined.
+    expect(readStoredSettings().lastRunDestination).toBe('Folder B')
+    expect(readStoredSettings().lastRunAt).toBeNull()
+    expect(readStoredSettings().lastSignature).toBeNull()
   })
 
   it('keeps prior settings when the picker is cancelled (#1331)', async () => {

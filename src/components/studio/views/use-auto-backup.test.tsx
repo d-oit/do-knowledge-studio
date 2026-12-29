@@ -88,6 +88,8 @@ vi.mock('@/lib/backup/auto-backup-runner', async (importOriginal) => {
     // Default mock: verification passes. Tests override to simulate failure.
     verifyArchive: async () => ({ ok: true }),
     removeArchive: async (_dir: unknown, name: string) => void fixtures.removed.push(name),
+    isSameEntry: async (a: { name: string }, b: { name: string }) =>
+      a === b || a.name === b.name,
   })
   return {
     ...actual,
@@ -321,7 +323,9 @@ describe('useAutoBackup readiness gating', () => {
     let call = 0
     fixtures.loadOverride = async () => {
       call += 1
-      return call === 1 ? makeHandle('Folder A') : makeHandle('Folder B')
+      // 1: runOnce loads the handle; 2: the runner re-checks the destination
+      // inside the lock; 3: the success callback sees the folder changed.
+      return call <= 2 ? makeHandle('Folder A') : makeHandle('Folder B')
     }
     renderHook(() => useAutoBackup())
     await triggerDueCheck()
