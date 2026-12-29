@@ -211,6 +211,21 @@ const messages = {
   'sync.conflict.apply': 'Apply resolutions',
   /** Placeholder for an empty conflict value. */
   'sync.conflict.emptyValue': '(empty)',
+
+  /** Sync scope panel (#1448, Plan 290 PR 3). */
+  'sync.scope.title': 'Sync scope',
+  'sync.scope.description': 'Choose what subset of your library enters a sync room.',
+  'sync.scope.shared': 'shared',
+  'sync.scope.selected': 'selected',
+  'sync.scope.roomActiveNotice': 'Leave the room to change the sync scope.',
+  'sync.scope.mode.localOnly': 'Local only',
+  'sync.scope.mode.localOnlyDesc': 'Nothing is shared. Sync is disabled.',
+  'sync.scope.mode.selected': 'Selected',
+  'sync.scope.mode.selectedDesc': 'Only chosen entities and their links.',
+  'sync.scope.mode.all': 'Everything',
+  'sync.scope.mode.allDesc': 'Entire library (legacy mode).',
+  'sync.scope.pickerToggle': 'Choose entities',
+  'sync.scope.noEntities': 'No entities in your library yet.',
 } as const
 
 /** Typed `translate` helper bound to the sync view message scope. */

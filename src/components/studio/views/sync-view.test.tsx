@@ -49,6 +49,10 @@ vi.mock('lucide-react', () => {
     ShieldCheck: Icon,
     Download: Icon,
     Upload: Icon,
+    Lock: Icon,
+    Shield: Icon,
+    ChevronDown: Icon,
+    ChevronUp: Icon,
   }
 })
 

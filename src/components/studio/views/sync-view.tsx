@@ -34,6 +34,7 @@ import { getConflictResolutionKey, type FieldConflict } from '@/lib/sync/merge'
 import { usePresence } from '@/lib/sync/use-presence'
 import { SyncConnectionPanel } from './sync-connection-panel'
 import { SyncFilePanel } from './sync-file-panel'
+import { SyncScopePanel } from './sync-scope-panel'
 import { OnlineUsersCard, SyncHistoryCard, type SyncEvent } from './sync-history-card'
 import { useSyncIceServers } from './use-sync-ice-servers'
 import { translate as t } from '@/lib/i18n/messages/sync'
@@ -401,6 +402,7 @@ export const SyncView = () => {
       />
 
       <div className="mt-6 space-y-6">
+        <SyncScopePanel roomActive={roomId !== ''} />
         <SyncConnectionPanel
           provider={provider}
           peerCount={peerCount}
