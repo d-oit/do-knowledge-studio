@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { FolderOpen, FolderSync, HardDriveDownload, Unlink } from 'lucide-react'
 import { toast } from 'sonner'
 import {
-  corpusSignature,
   loadAutoBackupSettings,
   rebaselineForDestination,
   saveAutoBackupSettings,
@@ -15,10 +14,12 @@ import {
 } from '@/lib/studio/auto-backup'
 import { useStudioStore } from '@/lib/studio/store'
 import { whenCanonicalWriteSettles } from '@/lib/studio/canonical-storage'
+import { defaultAutoBackupDeps, runAutoBackup } from '@/lib/backup/auto-backup-runner'
 import {
-  defaultAutoBackupDeps,
-  runAutoBackup,
-} from '@/lib/backup/auto-backup-runner'
+  buildAdvancedAutoBackupSettings,
+  isAutoBackupDestinationCurrent,
+  prepareAutoBackupSettings,
+} from '@/lib/backup/auto-backup-support'
 import {
   clearBackupDirectory,
   clearLastRunBackupDirectory,
@@ -183,6 +184,9 @@ export const AutoBackupPanel = () => {
 
   const backupNow = useCallback(async () => {
     setBusy(true)
+    // True only when the locked success callback advanced settings for the
+    // still-connected destination (#1506).
+    let advanced = false
     try {
       const handle = await loadBackupDirectory()
       if (handle === null) {
@@ -191,7 +195,6 @@ export const AutoBackupPanel = () => {
       }
       // Load the last-run handle for identity comparison (#1455).
       const previousHandle = await loadLastRunBackupDirectory()
-      const identityMatches = await compareDirectoryIdentity(handle, previousHandle)
       // Drain the canonical write queue before snapshotting the corpus
       // (#1455). A manual backup taken mid-write could archive a state that
       // never reached IndexedDB — mirroring the scheduled runOnce gate.
@@ -200,12 +203,6 @@ export const AutoBackupPanel = () => {
         toast.error(t('autoBackup.backupFailed'))
         return
       }
-      const runSettings = rebaselineForDestination(
-        loadAutoBackupSettings(),
-        handle.name,
-        null,
-        identityMatches === null ? false : identityMatches,
-      )
       const state = useStudioStore.getState()
       const corpus = {
         entities: state.entities,
@@ -218,7 +215,7 @@ export const AutoBackupPanel = () => {
         customEntityTypes: state.customEntityTypes,
         savedSearches: state.savedSearches,
       }
-      const outcome = await runAutoBackup(runSettings, corpus, handle, defaultAutoBackupDeps(), {
+      const outcome = await runAutoBackup(loadAutoBackupSettings(), corpus, handle, defaultAutoBackupDeps(), {
         ignoreSchedule: true,
         ignoreUnchanged: true,
         isReady: isWorkspaceReadyForBackup,
@@ -226,36 +223,32 @@ export const AutoBackupPanel = () => {
         // At-rest encryption on → folder archives are NOT encrypted; require
         // explicit acknowledgment (#1455 PR 5).
         requirePlaintextAck: atRestEnabled,
+        // Re-check destination and settings inside the shared exclusive
+        // section and advance run state before the lock releases (#1506).
+        getCurrentDirectory: loadBackupDirectory,
+        getLatestSettings: () =>
+          prepareAutoBackupSettings(handle, loadAutoBackupSettings, loadLastRunBackupDirectory),
+        onSuccess: async (successOutcome) => {
+          // Late-completion guard: never mark a folder that is no longer
+          // connected as backed up (issue #1331, #1455).
+          const current = await isAutoBackupDestinationCurrent(
+            successOutcome,
+            handle,
+            loadBackupDirectory,
+          )
+          if (!current) {
+            toast.info(t('autoBackup.destinationChangedDuringRun'))
+            return
+          }
+          await trySaveLastRunBackupDirectory(handle)
+          const { now, next } = buildAdvancedAutoBackupSettings(successOutcome, corpus)
+          applySettings(next)
+          writeLastBackupAt(now)
+          advanced = true
+        },
       })
       if (outcome.ran) {
-        // Late-completion guard: never mark a folder that is no longer
-        // connected as backed up (issue #1331, #1455). Identity comparison
-        // via isSameEntry() when available; name alone is insufficient.
-        const currentHandle = await loadBackupDirectory()
-        if (currentHandle === null) {
-          toast.info(t('autoBackup.destinationChangedDuringRun'))
-          return
-        }
-        const stillSame = await compareDirectoryIdentity(currentHandle, handle)
-        if (stillSame === false) {
-          toast.info(t('autoBackup.destinationChangedDuringRun'))
-          return
-        }
-        if (stillSame === null && currentHandle.name !== outcome.destination) {
-          toast.info(t('autoBackup.destinationChangedDuringRun'))
-          return
-        }
-        // Record the handle this successful run wrote into (#1455).
-        // Best-effort: a failure must not abort the settings save below.
-        await trySaveLastRunBackupDirectory(handle)
-        const now = new Date()
-        applySettings({
-          ...loadAutoBackupSettings(),
-          lastRunAt: now.toISOString(),
-          lastSignature: outcome.signature ?? corpusSignature(corpus),
-          lastRunDestination: outcome.destination ?? null,
-        })
-        writeLastBackupAt(now)
+        if (!advanced) return
         toast.success(t('autoBackup.backupDone', outcome.fileName ?? ''))
         if (outcome.cleanupFailed === true) toast.warning(t('autoBackup.cleanupFailed'))
         return
@@ -280,6 +273,9 @@ export const AutoBackupPanel = () => {
           break
         case 'plaintext-not-approved':
           toast.info(t('autoBackup.plaintextNotApprovedManual'))
+          break
+        case 'destination-changed':
+          toast.info(t('autoBackup.destinationChangedBeforeRun'))
           break
         default:
           toast.error(t('autoBackup.backupFailed'))
