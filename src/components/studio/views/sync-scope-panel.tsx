@@ -23,12 +23,42 @@ import { cn } from '@/lib/utils'
 /** A message key accepted by the sync translate helper. */
 type SyncMessageKey = Parameters<typeof t>[0]
 
-/** Mode metadata for the selector cards. */
-const MODE_META: Record<SyncScopeMode, { icon: typeof Shield; labelKey: SyncMessageKey; descKey: SyncMessageKey }> = {
-  'local-only': { icon: Lock, labelKey: 'sync.scope.mode.localOnly', descKey: 'sync.scope.mode.localOnlyDesc' },
-  selected: { icon: Users, labelKey: 'sync.scope.mode.selected', descKey: 'sync.scope.mode.selectedDesc' },
-  all: { icon: Shield, labelKey: 'sync.scope.mode.all', descKey: 'sync.scope.mode.allDesc' },
+/** Presentation for one scope mode: icon, label key, description key. */
+interface ModePresentation {
+  icon: typeof Shield
+  labelKey: SyncMessageKey
+  descKey: SyncMessageKey
 }
+
+/**
+ * Mode metadata kept in a `Map` rather than a record on purpose: a dynamic
+ * record lookup is what Codacy's "Generic Object Injection Sink" rule reports,
+ * even for a closed union (same pattern as sync-connection-panel.tsx).
+ */
+const MODE_META = new Map<SyncScopeMode, ModePresentation>([
+  ['local-only', { icon: Lock, labelKey: 'sync.scope.mode.localOnly', descKey: 'sync.scope.mode.localOnlyDesc' }],
+  ['selected', { icon: Users, labelKey: 'sync.scope.mode.selected', descKey: 'sync.scope.mode.selectedDesc' }],
+  ['all', { icon: Shield, labelKey: 'sync.scope.mode.all', descKey: 'sync.scope.mode.allDesc' }],
+])
+
+/** Badge tone classes per mode — Map avoids Codacy object-injection flag. */
+const BADGE_TONE = new Map<SyncScopeMode, string>([
+  ['all', 'bg-muted text-ink-mute'],
+  ['selected', 'bg-saffron-soft text-saffron-deep'],
+  ['local-only', 'bg-emerald-100 text-emerald-800'],
+])
+
+/** Returns the badge className for the active mode. */
+const badgeClassName = (mode: SyncScopeMode): string =>
+  cn('rounded-full px-2 py-0.5 text-label', BADGE_TONE.get(mode))
+
+/** Returns the mode card className for active/inactive/disabled states. */
+const modeCardClassName = (isActive: boolean, roomActive: boolean): string =>
+  cn(
+    'flex min-h-touch flex-col items-start gap-1 rounded-md border p-3 text-left transition-colors focus-ring',
+    isActive ? 'border-primary bg-primary/5' : 'border-border bg-background hover:bg-muted',
+    roomActive && 'cursor-not-allowed opacity-60',
+  )
 
 /** Ordered modes for display. */
 const MODE_ORDER: SyncScopeMode[] = ['local-only', 'selected', 'all']
@@ -91,14 +121,7 @@ export const SyncScopePanel = ({ roomActive }: SyncScopePanelProps) => {
     >
       <div className="mb-3 flex items-center justify-between">
         <h3 className="text-label-lg font-semibold text-ink">{t('sync.scope.title')}</h3>
-        <span
-          className={cn(
-            'rounded-full px-2 py-0.5 text-label',
-            activeMode === 'all' && 'bg-muted text-ink-mute',
-            activeMode === 'selected' && 'bg-saffron-soft text-saffron-deep',
-            activeMode === 'local-only' && 'bg-emerald-100 text-emerald-800',
-          )}
-        >
+        <span className={badgeClassName(activeMode)}>
           {counts.included}/{counts.total} {t('sync.scope.shared')}
         </span>
       </div>
@@ -113,7 +136,8 @@ export const SyncScopePanel = ({ roomActive }: SyncScopePanelProps) => {
 
       <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label={t('sync.scope.title')}>
         {MODE_ORDER.map((mode) => {
-          const meta = MODE_META[mode]
+          const meta = MODE_META.get(mode)
+          if (!meta) return null
           const Icon = meta.icon
           const isActive = activeMode === mode
           return (
@@ -124,13 +148,7 @@ export const SyncScopePanel = ({ roomActive }: SyncScopePanelProps) => {
               aria-checked={isActive}
               disabled={roomActive}
               onClick={() => handleModeChange(mode)}
-              className={cn(
-                'flex min-h-touch flex-col items-start gap-1 rounded-md border p-3 text-left transition-colors focus-ring',
-                isActive
-                  ? 'border-primary bg-primary/5'
-                  : 'border-border bg-background hover:bg-muted',
-                roomActive && 'cursor-not-allowed opacity-60',
-              )}
+              className={modeCardClassName(isActive, roomActive)}
             >
               <span className="flex items-center gap-1.5">
                 <Icon className="h-4 w-4 shrink-0 text-ink-soft" aria-hidden="true" />
