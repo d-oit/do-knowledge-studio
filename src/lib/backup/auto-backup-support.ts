@@ -16,12 +16,20 @@ import type { AutoBackupCorpus, AutoBackupDeps, AutoBackupOutcome } from './auto
 /** Subsystem tag for auto-backup helper logs. */
 const log = logger.child({ area: 'backup' })
 
+/** Monotonic fallback counter for environments without Web Crypto. */
+let runCounter = 0
+
 /** Default unique staging token when the caller/deps do not inject one. */
 export const defaultRunId = (): string => {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID()
+  if (typeof crypto !== 'undefined') {
+    if (typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+    if (typeof crypto.getRandomValues === 'function') {
+      const bytes = crypto.getRandomValues(new Uint8Array(12))
+      return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+    }
   }
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+  runCounter += 1
+  return `${Date.now().toString(36)}-${runCounter.toString(36)}`
 }
 
 /** Best-effort removal that logs but never throws. */

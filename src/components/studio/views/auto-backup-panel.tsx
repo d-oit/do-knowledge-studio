@@ -184,9 +184,6 @@ export const AutoBackupPanel = () => {
 
   const backupNow = useCallback(async () => {
     setBusy(true)
-    // True only when the locked success callback advanced settings for the
-    // still-connected destination (#1506).
-    let advanced = false
     try {
       const handle = await loadBackupDirectory()
       if (handle === null) {
@@ -244,15 +241,11 @@ export const AutoBackupPanel = () => {
           const { now, next } = buildAdvancedAutoBackupSettings(successOutcome, corpus)
           applySettings(next)
           writeLastBackupAt(now)
-          advanced = true
+          toast.success(t('autoBackup.backupDone', successOutcome.fileName ?? ''))
+          if (successOutcome.cleanupFailed === true) toast.warning(t('autoBackup.cleanupFailed'))
         },
       })
-      if (outcome.ran) {
-        if (!advanced) return
-        toast.success(t('autoBackup.backupDone', outcome.fileName ?? ''))
-        if (outcome.cleanupFailed === true) toast.warning(t('autoBackup.cleanupFailed'))
-        return
-      }
+      if (outcome.ran) return
       // Every manual run gets a visible outcome (issue #1331): success,
       // skip-with-reason, or failure — never a silent no-op.
       switch (outcome.reason) {
