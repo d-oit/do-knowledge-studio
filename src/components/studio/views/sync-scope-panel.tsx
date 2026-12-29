@@ -1,0 +1,201 @@
+'use client'
+
+/**
+ * Sync scope selection panel (#1448, Plan 290 PR 3).
+ *
+ * Lets users choose what subset of their library enters a sync room:
+ * - `local-only`: nothing is shared (sync disabled for this workspace)
+ * - `selected`: only explicitly chosen entities (+ link closure) are shared
+ * - `all`: legacy whole-corpus mode (default, backward compatible)
+ *
+ * The scope is enforced at the Y.Doc write boundary (bridge.ts), not just
+ * here — this panel is the user-facing control, not the security boundary.
+ */
+
+import { useCallback, useMemo, useState } from 'react'
+import { ChevronDown, ChevronUp, Shield, Users, Lock } from 'lucide-react'
+import { useStudioStore } from '@/lib/studio/store'
+import { getScopeCounts } from '@/lib/sync/scope'
+import { DEFAULT_SYNC_SCOPE, type SyncScope, type SyncScopeMode } from 'dks-core'
+import { translate as t } from '@/lib/i18n/messages/sync'
+import { cn } from '@/lib/utils'
+
+/** A message key accepted by the sync translate helper. */
+type SyncMessageKey = Parameters<typeof t>[0]
+
+/** Mode metadata for the selector cards. */
+const MODE_META: Record<SyncScopeMode, { icon: typeof Shield; labelKey: SyncMessageKey; descKey: SyncMessageKey }> = {
+  'local-only': { icon: Lock, labelKey: 'sync.scope.mode.localOnly', descKey: 'sync.scope.mode.localOnlyDesc' },
+  selected: { icon: Users, labelKey: 'sync.scope.mode.selected', descKey: 'sync.scope.mode.selectedDesc' },
+  all: { icon: Shield, labelKey: 'sync.scope.mode.all', descKey: 'sync.scope.mode.allDesc' },
+}
+
+/** Ordered modes for display. */
+const MODE_ORDER: SyncScopeMode[] = ['local-only', 'selected', 'all']
+
+interface SyncScopePanelProps {
+  /** Whether a room is currently active (disables scope changes mid-session). */
+  roomActive: boolean
+}
+
+/**
+ * Scope selection panel for the sync view.
+ *
+ * Shows three mode cards with included/excluded counts. When `selected` mode
+ * is active, expands to show an entity picker. Scope changes are disabled
+ * while a room is active to prevent mid-session scope changes.
+ */
+export const SyncScopePanel = ({ roomActive }: SyncScopePanelProps) => {
+  const syncScope = useStudioStore((s) => s.syncScope)
+  const setSyncScope = useStudioStore((s) => s.setSyncScope)
+  const entities = useStudioStore((s) => s.entities)
+  const [pickerOpen, setPickerOpen] = useState(false)
+
+  const counts = useMemo(() => getScopeCounts(entities), [entities])
+  const activeMode = syncScope?.mode ?? DEFAULT_SYNC_SCOPE.mode
+
+  const handleModeChange = useCallback(
+    (mode: SyncScopeMode) => {
+      if (roomActive) return
+      const next: SyncScope = {
+        schemaVersion: DEFAULT_SYNC_SCOPE.schemaVersion,
+        mode,
+        entityIds: mode === 'selected' ? (syncScope?.entityIds ?? []) : [],
+      }
+      setSyncScope(next)
+      if (mode === 'selected') setPickerOpen(true)
+    },
+    [roomActive, setSyncScope, syncScope],
+  )
+
+  const handleToggleEntity = useCallback(
+    (entityId: string) => {
+      if (roomActive) return
+      const current = syncScope?.entityIds ?? []
+      const next = current.includes(entityId)
+        ? current.filter((id) => id !== entityId)
+        : [...current, entityId]
+      setSyncScope({
+        schemaVersion: DEFAULT_SYNC_SCOPE.schemaVersion,
+        mode: 'selected',
+        entityIds: next,
+      })
+    },
+    [roomActive, setSyncScope, syncScope],
+  )
+
+  return (
+    <section
+      aria-label={t('sync.scope.title')}
+      className="rounded-lg border border-border bg-background p-4"
+    >
+      <div className="mb-3 flex items-center justify-between">
+        <h3 className="text-label-lg font-semibold text-ink">{t('sync.scope.title')}</h3>
+        <span
+          className={cn(
+            'rounded-full px-2 py-0.5 text-label',
+            activeMode === 'all' && 'bg-muted text-ink-mute',
+            activeMode === 'selected' && 'bg-saffron-soft text-saffron-deep',
+            activeMode === 'local-only' && 'bg-emerald-100 text-emerald-800',
+          )}
+        >
+          {counts.included}/{counts.total} {t('sync.scope.shared')}
+        </span>
+      </div>
+
+      <p className="mb-3 text-body-sm text-ink-mute">{t('sync.scope.description')}</p>
+
+      {roomActive && (
+        <p className="mb-3 rounded-md bg-muted px-3 py-2 text-body-sm text-ink-mute">
+          {t('sync.scope.roomActiveNotice')}
+        </p>
+      )}
+
+      <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label={t('sync.scope.title')}>
+        {MODE_ORDER.map((mode) => {
+          const meta = MODE_META[mode]
+          const Icon = meta.icon
+          const isActive = activeMode === mode
+          return (
+            <button
+              key={mode}
+              type="button"
+              role="radio"
+              aria-checked={isActive}
+              disabled={roomActive}
+              onClick={() => handleModeChange(mode)}
+              className={cn(
+                'flex min-h-touch flex-col items-start gap-1 rounded-md border p-3 text-left transition-colors focus-ring',
+                isActive
+                  ? 'border-primary bg-primary/5'
+                  : 'border-border bg-background hover:bg-muted',
+                roomActive && 'cursor-not-allowed opacity-60',
+              )}
+            >
+              <span className="flex items-center gap-1.5">
+                <Icon className="h-4 w-4 shrink-0 text-ink-soft" aria-hidden="true" />
+                <span className="text-label font-medium text-ink">{t(meta.labelKey)}</span>
+              </span>
+              <span className="text-label text-ink-mute">{t(meta.descKey)}</span>
+            </button>
+          )
+        })}
+      </div>
+
+      {activeMode === 'selected' && (
+        <div className="mt-3">
+          <button
+            type="button"
+            onClick={() => setPickerOpen((o) => !o)}
+            disabled={roomActive}
+            className="flex min-h-touch w-full items-center justify-between rounded-md border border-border px-3 py-2 text-label text-ink hover:bg-muted focus-ring"
+            aria-expanded={pickerOpen}
+          >
+            <span>
+              {t('sync.scope.pickerToggle')} ({syncScope?.entityIds.length ?? 0} {t('sync.scope.selected')})
+            </span>
+            {pickerOpen ? (
+              <ChevronUp className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <ChevronDown className="h-4 w-4" aria-hidden="true" />
+            )}
+          </button>
+
+          {pickerOpen && (
+            <div className="mt-2 max-h-64 overflow-y-auto rounded-md border border-border">
+              {entities.length === 0 ? (
+                <p className="p-3 text-body-sm text-ink-mute">{t('sync.scope.noEntities')}</p>
+              ) : (
+                <ul role="listbox" aria-label={t('sync.scope.pickerToggle')} aria-multiselectable="true">
+                  {entities.map((entity) => {
+                    const selected = (syncScope?.entityIds ?? []).includes(entity.id)
+                    return (
+                      <li key={entity.id}>
+                        <label
+                          className={cn(
+                            'flex min-h-touch cursor-pointer items-center gap-2 px-3 py-2 hover:bg-muted',
+                            roomActive && 'cursor-not-allowed opacity-60',
+                          )}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={selected}
+                            disabled={roomActive}
+                            onChange={() => handleToggleEntity(entity.id)}
+                            className="h-4 w-4 rounded border-border accent-primary"
+                          />
+                          <span className="flex-1 truncate text-body-sm text-ink">{entity.name}</span>
+                          <span className="text-label text-ink-faint">{entity.type}</span>
+                        </label>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  )
+}
