@@ -12,14 +12,6 @@ carried no longer exist.
 
 ## Active work
 
-### Plan 293 — Deterministic answer/citation quality evaluation (2026-12-30)
-
-| Wave | Goal | Status | Outcome |
-| --- | --- | --- | --- |
-| 1 | Fixture domain + pure metrics + scripted provider + harness + tests + `eval:answers` | In review | PR #1511; 19 tests, fail-first verified, offline |
-
-See [Plan 293](293-answer-citation-eval-2026-12-30.md). Issue #1462.
-
 ### Plan 292 — Sync-scope review follow-ups (2026-12-30)
 
 | Wave | Goal | Status | Outcome |
@@ -619,6 +611,7 @@ its file. Rows with a superseded or historical status keep that word.
 
 | Plan | Title (date) | Outcome | Plan file |
 | --- | --- | --- | --- |
+| 293 | Deterministic answer/citation quality evaluation (2026-12-30) | Done — merged in [PR #1511](https://github.com/d-oit/do-knowledge-studio/pull/1511) at `3d3a4802`; new `src/lib/ai/eval/` module (versioned fixtures, pure three-stage metrics, deterministic scripted provider, end-to-end harness) + `pnpm eval:answers` (offline). 19 tests, fail-first verified (LESSON-041), existing retrieval evals unchanged. #1462. | plans/293-answer-citation-eval-2026-12-30.md |
 | 290 | Sync scopes: isolate local and shared knowledge (2026-12-28) | Done — five PRs merged: #1495 `8895e7df`, #1496 `2fbdd6b4`, #1505 `5a32bf2e`, #1507 `33a09e20`, and follow-up #1509 at `8a4523d7` (application-layer scopes, populated-doc reconciliation, durable device identity). ADR 064 Accepted. Post-CI adversarial review 0 P1 / 6 P2; actionable follow-ups in Plan 292, design trade-offs declined as documented. Byte-level isolation deferred (ADR 064). #1448. | plans/290-sync-scopes-2026-12-28.md |
 | 286 | Mobile graph/mind-map inspector bottom sheet (2026-12-26) | Done — merged in [PR #1483](https://github.com/d-oit/do-knowledge-studio/pull/1483) at `75b18cc3`; `InspectorContent` extracted from `right-panel.tsx` (459→77 lines) into shared component; `MobileInspectorSheet` provides floating Inspect button + Overlay sheet-bottom on narrow screens. #1460. | plans/286-mobile-graph-inspector-2026-12-26.md |
 | 285 | Writer lease canary E2E (2026-12-26) | Done — merged in [PR #1481](https://github.com/d-oit/do-knowledge-studio/pull/1481) at `3d31e8e7`; two-tab real-browser canary spec proving the full #1453 enforcement chain: lease denial, write refusal, lease handoff on tab close, post-handoff write persistence. UI-based verification via lock+unlock rehydration cycles (encrypted canonical store holds ciphertext). #1453 PR 5. | plans/285-writer-lease-canary-e2e-2026-12-26.md |

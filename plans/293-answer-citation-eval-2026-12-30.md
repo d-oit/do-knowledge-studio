@@ -1,6 +1,8 @@
 # Plan 293 — Deterministic answer/citation quality evaluation (#1462)
 
-Status: **In review** — PR #1511 on `feat/1462-answer-citation-eval`.
+Status: **Done** — PR #1511 squash-merged at
+`3d3a4802920fbad2c584378893d72b318439b109` (reachable from `origin/main`,
+verified 2026-12-30). Issue #1462 closed.
 
 ## Goal
 
@@ -58,7 +60,9 @@ revision and configuration it was measured against.
 
 ## Close criteria
 
-- [ ] PR #1511 fresh CI/Codacy green, mandatory post-CI review complete, zero
-  unresolved threads, then squash-merge without `--admin`.
-- [ ] On merge, move this plan to Completed and cite the squash SHA.
-- [ ] Issue #1462 closed with the delivery summary.
+- [x] PR #1511 fresh CI/Codacy green (31/32, 1 dependabot skip), mandatory post-CI
+  review complete (adversarial pass: no P1/P2), zero unresolved threads, then
+  squash-merged without `--admin` at `3d3a4802`.
+- [x] On merge, moved this plan to Completed and cited the squash SHA
+  (`3d3a4802920fbad2c584378893d72b318439b109`).
+- [x] Issue #1462 closed with the delivery summary.
