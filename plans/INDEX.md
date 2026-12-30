@@ -1,6 +1,6 @@
 # Plans Index
 
-**Updated**: 2026-12-29
+**Updated**: 2026-12-30
 **Method**: GOAP (Goal-Oriented Action Planning) with ADRs
 
 Plan records are filed as `plans/NNN-slug.md`, where `NNN` is the plan number used
@@ -19,7 +19,8 @@ carried no longer exist.
 | 1 | Scope model + filter foundation | Done | Merged in #1495 at `8895e7df` |
 | 2 | Scope-aware bridge write boundary | Done | Merged in #1496 at `2fbdd6b4`; per-(workspace, room) doc binding deferred in ADR 064 |
 | 3 | Scope selection UI | Done | Merged in #1505 at `5a32bf2e` |
-| 4 | Independent-peer E2E + ADR 064 | In review | PR #1507; mutation evidence and pre-existing follow-ups recorded in the plan |
+| 4 | Independent-peer E2E + ADR 064 | Done | Merged in #1507 at `33a09e20`; ADR 064 Accepted |
+| 5 | E2E probe/spec repair | Open | Follow-up branch `fix/1448-sync-scope-e2e`; mutation evidence and pre-existing issues recorded in the plan |
 
 See [Plan 290](290-sync-scopes-2026-12-28.md).
 
@@ -746,7 +747,7 @@ its file. Rows with a superseded or historical status keep that word.
 | 061 | do-harness-style release automation, adapted (2026-12-07) | Proposed (Plan 243) | plans/ADRs/061-release-automation.md |
 | 062 | user-defined entity types stored as constrained definitions (2026-12-07) | Accepted (Plan 242) | plans/ADRs/062-custom-entity-types.md |
 | 063 | PWA app-shell generation-based cache naming with rollback window (2026-12-28) | Proposed (Plan 288, PR 2 increment 1) | plans/ADRs/063-pwa-generation-cache-rollback.md |
-| 064 | Sync scopes — isolating local and shared knowledge at the Y.Doc write boundary (2026-12-29) | Proposed (Plan 290, PRs 1–4) | plans/ADRs/064-sync-scopes.md |
+| 064 | Sync scopes — isolating local and shared knowledge at the Y.Doc write boundary (2026-12-29) | Accepted (Plan 290, PRs 1–4) | plans/ADRs/064-sync-scopes.md |
 
 ADR 028 §4a makes the decision operational: a refused hydration fails closed for the
 page session across the storage writer, the quarantine record, and cross-tab/Yjs

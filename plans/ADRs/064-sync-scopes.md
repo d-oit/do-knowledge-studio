@@ -1,6 +1,6 @@
 # ADR 064: Sync scopes — isolating local and shared knowledge at the Y.Doc write boundary
 
-**Status**: Proposed
+**Status**: Accepted
 **Date**: 2026-12-29
 **Plan**: 290 (PRs 1–4)
 **Related**: `packages/dks-core/src/sync-scope.ts`, `src/lib/sync/scope.ts`, `src/lib/sync/bridge.ts`, `src/lib/sync/bridge-scope-filter.ts`, `src/components/studio/views/sync-scope-panel.tsx`, `e2e/sync-scope-isolation.spec.ts`
