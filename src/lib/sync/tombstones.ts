@@ -10,6 +10,9 @@ const CAUSAL_CLOCK_SCHEMA = z.record(
   z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
 )
 
+/** Why a record is hidden from a room. Absent means a legacy canonical delete. */
+export type TombstonePurpose = 'delete' | 'scope'
+
 /** Zod schema for a room-scoped, causally ordered tombstone record. */
 export const TombstoneSchema = z.object({
   id: z.string().min(1),
@@ -18,6 +21,7 @@ export const TombstoneSchema = z.object({
   deletedBy: z.string().min(1),
   kind: z.enum(['entities', 'claims']).optional(),
   clock: CAUSAL_CLOCK_SCHEMA.optional(),
+  purpose: z.enum(['delete', 'scope']).optional(),
 })
 
 /** Type inferred from the Tombstone schema. */
@@ -26,8 +30,18 @@ export type Tombstone = z.infer<typeof TombstoneSchema>
 /** Yjs map key storing tombstone records, persisted in the IndexedDB-backed doc. */
 const TOMBSTONES_KEY = 'tombstones'
 
-const tombstoneKey = (roomId: string, id: string, kind: RecordKind): string =>
-  JSON.stringify([roomId, kind, id])
+/**
+ * Keep legacy delete keys unchanged. Scope keys have a distinct suffix so a
+ * scope hide never overwrites a real delete (or vice versa) for the same ID.
+ */
+const tombstoneKey = (
+  roomId: string,
+  id: string,
+  kind: RecordKind,
+  purpose: TombstonePurpose = 'delete',
+): string => JSON.stringify(
+  purpose === 'scope' ? [roomId, kind, id, purpose] : [roomId, kind, id],
+)
 
 const findTombstoneMap = (): Y.Map<Record<string, unknown>> | null => {
   const value = getSyncDoc().meta.get(TOMBSTONES_KEY)
@@ -52,6 +66,28 @@ const getMatchingTombstones = (id: string, kind: RecordKind): Tombstone[] => {
   return matches
 }
 
+/** Read matching tombstones by direct room keys, or across rooms without one. */
+const getActiveTombstones = (id: string, kind: RecordKind): Tombstone[] => {
+  const roomId = getCurrentRoomId()
+  if (roomId === null) return getMatchingTombstones(id, kind)
+  const map = findTombstoneMap()
+  if (!map) return []
+  const keys = [
+    tombstoneKey(roomId, id, kind),
+    tombstoneKey(roomId, id, kind, 'scope'),
+    JSON.stringify([roomId, id]),
+  ]
+  const matches: Tombstone[] = []
+  for (const key of keys) {
+    const result = TombstoneSchema.safeParse(map.get(key))
+    if (!result.success) continue
+    const tombstone = result.data
+    if (tombstone.roomId === roomId && tombstone.id === id &&
+        (!tombstone.kind || tombstone.kind === kind)) matches.push(tombstone)
+  }
+  return matches
+}
+
 /** Get or create the tombstones Yjs map within the sync document metadata. */
 export function getTombstoneMap(): Y.Map<Record<string, unknown>> {
   const existing = findTombstoneMap()
@@ -61,51 +97,105 @@ export function getTombstoneMap(): Y.Map<Record<string, unknown>> {
   return map
 }
 
-/** Record a tombstone for a deleted record in its active room. */
+/** Record a tombstone for a deleted or scope-hidden record in its active room. */
 export function addTombstone(
   id: string,
   deletedBy?: string,
   kind: RecordKind = 'entities',
+  purpose: TombstonePurpose = 'delete',
 ): void {
   const roomId = getCurrentRoomId() ?? 'local'
   const deviceId = deletedBy ?? getDeviceId()
-  const existing = getTombstone(id, kind)
+  const existing = getActiveTombstones(id, kind)
   const clock = nextRecordClock(
-    [readRecordClock(kind, id), existing?.clock ?? {}],
+    [readRecordClock(kind, id), ...existing.map((tombstone) => tombstone.clock ?? {})],
     deviceId,
   )
-  getTombstoneMap().set(tombstoneKey(roomId, id, kind), {
+  getTombstoneMap().set(tombstoneKey(roomId, id, kind, purpose), {
     id,
     roomId,
     kind,
     deletedAt: new Date().toISOString(),
     deletedBy: deviceId,
     clock,
+    ...(purpose === 'scope' ? { purpose } : {}),
   })
 }
 
-/** Check whether an ID has been tombstoned in the active room. */
-export function isTombstoned(id: string, kind: RecordKind = 'entities', recordClock?: CausalClock): boolean {
-  const roomId = getCurrentRoomId()
-  const tombstones = roomId === null
-    ? getMatchingTombstones(id, kind)
-    : [getTombstone(id, kind)].filter((tombstone): tombstone is Tombstone => tombstone !== null)
-  return tombstones.some((tombstone) =>
-    !tombstone.clock || compareClocks(tombstone.clock, recordClock ?? {}) === 1,
+/** Select the dominant tombstone, preferring a real delete on a concurrent tie. */
+const selectDominantTombstone = (candidates: Tombstone[]): Tombstone | null => {
+  let selected: Tombstone | null = null
+  for (const candidate of candidates) {
+    if (selected === null) {
+      selected = candidate
+      continue
+    }
+    const relation = compareClocks(candidate.clock ?? {}, selected.clock ?? {})
+    if (relation === 1 || (relation === null && candidate.purpose !== 'scope' && selected.purpose === 'scope')) {
+      selected = candidate
+    }
+  }
+  return selected
+}
+
+/** Return the dominant active-room tombstone of either purpose. */
+export function getTombstone(id: string, kind: RecordKind = 'entities'): Tombstone | null {
+  return selectDominantTombstone(getActiveTombstones(id, kind))
+}
+
+/** Return only real delete tombstones; scope hides never enter delete conflicts. */
+export function getCanonicalDeleteTombstone(
+  id: string,
+  kind: RecordKind = 'entities',
+): Tombstone | null {
+  return selectDominantTombstone(
+    getActiveTombstones(id, kind).filter((tombstone) => tombstone.purpose !== 'scope'),
   )
 }
 
-/** Retrieve a single validated active-room tombstone by record ID. */
-export function getTombstone(id: string, kind: RecordKind = 'entities'): Tombstone | null {
-  const roomId = getCurrentRoomId()
-  if (roomId === null) return getMatchingTombstones(id, kind)[0] ?? null
-  const map = findTombstoneMap()
-  if (!map) return null
-  const data = map.get(tombstoneKey(roomId, id, kind)) ?? map.get(JSON.stringify([roomId, id]))
-  if (!data) return null
-  const result = TombstoneSchema.safeParse(data)
-  return result.success && result.data.roomId === roomId &&
-    result.data.id === id && (!result.data.kind || result.data.kind === kind) ? result.data : null
+/** Return a clock that observes every active-room tombstone for a record. */
+export function getTombstoneClock(id: string, kind: RecordKind = 'entities'): CausalClock {
+  const clock: CausalClock = {}
+  for (const tombstone of getActiveTombstones(id, kind)) {
+    for (const [device, counter] of Object.entries(tombstone.clock ?? {})) {
+      clock[device] = Math.max(clock[device] ?? 0, counter)
+    }
+  }
+  return clock
+}
+
+/** Check whether any dominant tombstone matching the supplied purpose hides an ID. */
+const hasDominantTombstone = (
+  id: string,
+  kind: RecordKind,
+  recordClock: CausalClock,
+  accepts: (tombstone: Tombstone) => boolean,
+): boolean => getActiveTombstones(id, kind).some((tombstone) =>
+  accepts(tombstone) &&
+  (!tombstone.clock || compareClocks(tombstone.clock, recordClock) === 1),
+)
+
+/** Check whether an ID has a dominant room tombstone of either purpose. */
+export function isTombstoned(id: string, kind: RecordKind = 'entities', recordClock: CausalClock = {}): boolean {
+  return hasDominantTombstone(id, kind, recordClock, () => true)
+}
+
+/** Check only canonical deletes; scope-only hides must not erase local corpus state. */
+export function isCanonicallyDeleted(
+  id: string,
+  kind: RecordKind = 'entities',
+  recordClock: CausalClock = {},
+): boolean {
+  return hasDominantTombstone(id, kind, recordClock, (tombstone) => tombstone.purpose !== 'scope')
+}
+
+/** Check whether a dominant scope-only tombstone hides an ID. */
+export function isScopeTombstoned(
+  id: string,
+  kind: RecordKind = 'entities',
+  recordClock: CausalClock = {},
+): boolean {
+  return hasDominantTombstone(id, kind, recordClock, (tombstone) => tombstone.purpose === 'scope')
 }
 
 /** Return all validated tombstones for the active room. */
@@ -133,4 +223,3 @@ export function clearTombstones(): void {
     if (result.success && result.data.roomId === roomId) map.delete(key)
   })
 }
-

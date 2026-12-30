@@ -1,6 +1,6 @@
 # Plans Index
 
-**Updated**: 2026-12-26
+**Updated**: 2026-12-30
 **Method**: GOAP (Goal-Oriented Action Planning) with ADRs
 
 Plan records are filed as `plans/NNN-slug.md`, where `NNN` is the plan number used
@@ -11,6 +11,18 @@ merged as a squash is cited by its squash commit, because the branch commits it
 carried no longer exist.
 
 ## Active work
+
+### Plan 290 — Sync scopes: isolate local and shared knowledge (2026-12-28)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | Scope model + filter foundation | Done | Merged in #1495 at `8895e7df` |
+| 2 | Scope-aware bridge write boundary | Done | Merged in #1496 at `2fbdd6b4`; per-(workspace, room) doc binding and file-bundle filtering deferred in ADR 064 |
+| 3 | Scope selection UI | Done | Merged in #1505 at `5a32bf2e` |
+| 4 | Independent-peer E2E + ADR 064 | Done | Merged in #1507 at `33a09e20`; ADR 064 Accepted |
+| 5 | E2E repair + populated-doc reconciliation + durable identity | Open | PR #1509; local mutation/browser evidence and focused review clean; final gates, fresh CI/Codacy, and mandatory post-CI review pending |
+
+See [Plan 290](290-sync-scopes-2026-12-28.md).
 
 ### Plan 260 — Verified-only graph filter toolbar toggle (2026-12-14)
 
@@ -735,7 +747,7 @@ its file. Rows with a superseded or historical status keep that word.
 | 061 | do-harness-style release automation, adapted (2026-12-07) | Proposed (Plan 243) | plans/ADRs/061-release-automation.md |
 | 062 | user-defined entity types stored as constrained definitions (2026-12-07) | Accepted (Plan 242) | plans/ADRs/062-custom-entity-types.md |
 | 063 | PWA app-shell generation-based cache naming with rollback window (2026-12-28) | Proposed (Plan 288, PR 2 increment 1) | plans/ADRs/063-pwa-generation-cache-rollback.md |
-| 064 | Sync scopes — isolating local and shared knowledge at the Y.Doc write boundary (2026-12-29) | Proposed (Plan 290, PRs 1–4) | plans/ADRs/064-sync-scopes.md |
+| 064 | Sync scopes — application-layer isolation at the Y.Doc boundary (2026-12-29; updated 2026-12-30) | Accepted (Plan 290, PRs 1–4 + follow-up PR #1509) | plans/ADRs/064-sync-scopes.md |
 
 ADR 028 §4a makes the decision operational: a refused hydration fails closed for the
 page session across the storage writer, the quarantine record, and cross-tab/Yjs
