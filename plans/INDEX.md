@@ -12,6 +12,13 @@ carried no longer exist.
 
 ## Active work
 
+### Plan 294 — Authenticate WebRTC peers and align room privacy (2026-12-30)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 0 | Re-audit + ADR 065 | Done (re-audit) | Issue stale (audited at `8ab3fe1e`); current code already has 128-bit room ids + versioned invites; real gaps confirmed (blank-password gating, self-asserted presence, no trust states) |
+| 1–6 | Gating, presence labeling, device keys/fingerprints/trust states, membership events, capability entropy + legacy mode, tests | Open | See [Plan 294](294-peer-authentication-2026-12-30.md). Issue #1456. |
+
 ### Plan 292 — Sync-scope review follow-ups (2026-12-30)
 
 | Wave | Goal | Status | Outcome |
