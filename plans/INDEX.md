@@ -12,17 +12,19 @@ carried no longer exist.
 
 ## Active work
 
-### Plan 290 — Sync scopes: isolate local and shared knowledge (2026-12-28)
+### Plan 292 — Sync-scope review follow-ups (2026-12-30)
 
 | Wave | Goal | Status | Outcome |
 | --- | --- | --- | --- |
-| 1 | Scope model + filter foundation | Done | Merged in #1495 at `8895e7df` |
-| 2 | Scope-aware bridge write boundary | Done | Merged in #1496 at `2fbdd6b4`; per-(workspace, room) doc binding and file-bundle filtering deferred in ADR 064 |
-| 3 | Scope selection UI | Done | Merged in #1505 at `5a32bf2e` |
-| 4 | Independent-peer E2E + ADR 064 | Done | Merged in #1507 at `33a09e20`; ADR 064 Accepted |
-| 5 | E2E repair + populated-doc reconciliation + durable identity | Open | PR #1509; local mutation/browser evidence and focused review clean; final gates, fresh CI/Codacy, and mandatory post-CI review pending |
+| F1 | Merge-input filter default-clock fix (P2-1, pre-existing) | Open | Filed from PR #1509 post-merge review |
+| F2 | Guard `getDeviceId()` throws in reconciliation/subscribe paths + isolate recovery listeners (P2-4 + P3) | Open | Filed from PR #1509 post-merge review |
+| F3 | Fail-closed scope resolution on store-access error (P2-3 catch) | Open | Filed from PR #1509 post-merge review |
+| F4 | Threat-model doc for forgeable tombstones (P2-6, pre-existing) | Open | Documentation only; cross-ref #1456 |
+| F5 | Tighten E2E header wording (P2-5) | Open | Comment-only |
 
-See [Plan 290](290-sync-scopes-2026-12-28.md).
+Declined as documented design (recorded in Plan 290 / ADR 064, not re-litigated):
+P2-2 `__syncOrigin` auth (→ #1456), P2-3 session-only/`all` default, P2-5 room-wide
+hide propagation. See [Plan 292](292-sync-scope-review-followups-2026-12-30.md).
 
 ### Plan 260 — Verified-only graph filter toolbar toggle (2026-12-14)
 
@@ -609,6 +611,7 @@ its file. Rows with a superseded or historical status keep that word.
 
 | Plan | Title (date) | Outcome | Plan file |
 | --- | --- | --- | --- |
+| 290 | Sync scopes: isolate local and shared knowledge (2026-12-28) | Done — five PRs merged: #1495 `8895e7df`, #1496 `2fbdd6b4`, #1505 `5a32bf2e`, #1507 `33a09e20`, and follow-up #1509 at `8a4523d7` (application-layer scopes, populated-doc reconciliation, durable device identity). ADR 064 Accepted. Post-CI adversarial review 0 P1 / 6 P2; actionable follow-ups in Plan 292, design trade-offs declined as documented. Byte-level isolation deferred (ADR 064). #1448. | plans/290-sync-scopes-2026-12-28.md |
 | 286 | Mobile graph/mind-map inspector bottom sheet (2026-12-26) | Done — merged in [PR #1483](https://github.com/d-oit/do-knowledge-studio/pull/1483) at `75b18cc3`; `InspectorContent` extracted from `right-panel.tsx` (459→77 lines) into shared component; `MobileInspectorSheet` provides floating Inspect button + Overlay sheet-bottom on narrow screens. #1460. | plans/286-mobile-graph-inspector-2026-12-26.md |
 | 285 | Writer lease canary E2E (2026-12-26) | Done — merged in [PR #1481](https://github.com/d-oit/do-knowledge-studio/pull/1481) at `3d31e8e7`; two-tab real-browser canary spec proving the full #1453 enforcement chain: lease denial, write refusal, lease handoff on tab close, post-handoff write persistence. UI-based verification via lock+unlock rehydration cycles (encrypted canonical store holds ciphertext). #1453 PR 5. | plans/285-writer-lease-canary-e2e-2026-12-26.md |
 | 284 | Writer lease UI banner (2026-12-26) | Done — merged in [PR #1480](https://github.com/d-oit/do-knowledge-studio/pull/1480) at `30eb4488`; fixed bottom banner for `denied` (role="alert") and `degraded` (role="status") lease states; `subscribeToWriterLeaseStatus()` added to session module. #1453 PR 4. | plans/284-writer-lease-ui-banner-2026-12-26.md |
