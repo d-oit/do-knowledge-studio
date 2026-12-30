@@ -12,6 +12,14 @@ carried no longer exist.
 
 ## Active work
 
+### Plan 293 — Deterministic answer/citation quality evaluation (2026-12-30)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | Fixture domain + pure metrics + scripted provider + harness + tests + `eval:answers` | In review | PR #1511; 19 tests, fail-first verified, offline |
+
+See [Plan 293](293-answer-citation-eval-2026-12-30.md). Issue #1462.
+
 ### Plan 292 — Sync-scope review follow-ups (2026-12-30)
 
 | Wave | Goal | Status | Outcome |
