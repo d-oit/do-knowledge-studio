@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { ReactNode } from 'react'
-import { act, render, screen, fireEvent } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { joinRoom } from '@/lib/sync'
 import { mergeIntoYjs } from '@/lib/sync/bridge'
 
@@ -225,30 +225,33 @@ describe('SyncView', () => {
     expect(screen.getByLabelText('Room password')).toHaveAttribute('type', 'password')
   })
 
-  it('passes the room password through to joinRoom', () => {
+  it('passes the room password through to joinRoom', async () => {
     render(<SyncView />)
     fireEvent.change(screen.getByLabelText('Room ID'), { target: { value: 'room-42' } })
     fireEvent.change(screen.getByLabelText('Room password'), { target: { value: 'hunter2' } })
     fireEvent.click(screen.getByRole('button', { name: 'Join' }))
-    expect(joinRoom).toHaveBeenCalledWith('room-42', { password: 'hunter2' })
+    await waitFor(() => expect(joinRoom).toHaveBeenCalledWith('room-42', { password: 'hunter2' }))
+    await screen.findByText(/^Room key fingerprint:/)
   })
 
-  it('omits the password option entirely when the field is blank', () => {
+  it('omits the password option entirely when the field is blank', async () => {
     render(<SyncView />)
     fireEvent.change(screen.getByLabelText('Room ID'), { target: { value: 'room-99' } })
     fireEvent.click(screen.getByRole('button', { name: 'Join' }))
-    expect(joinRoom).toHaveBeenCalledWith('room-99')
+    await waitFor(() => expect(joinRoom).toHaveBeenCalledWith('room-99'))
   })
 
-  it('never writes the room password into the sync event history', () => {
+  it('never writes the room password into the sync event history', async () => {
     render(<SyncView />)
     fireEvent.change(screen.getByLabelText('Room ID'), { target: { value: 'room-7' } })
     fireEvent.change(screen.getByLabelText('Room password'), { target: { value: 'top-secret' } })
     fireEvent.click(screen.getByRole('button', { name: 'Join' }))
+    await waitFor(() => expect(joinRoom).toHaveBeenCalledWith('room-7', { password: 'top-secret' }))
+    await screen.findByText(/^Room key fingerprint:/)
     expect(screen.queryByText(/top-secret/)).toBeNull()
   })
 
-  it('clears conflicts when leaving and joining a room with no conflicts', () => {
+  it('clears conflicts when leaving and joining a room with no conflicts', async () => {
     vi.mocked(mergeIntoYjs)
       .mockReturnValueOnce({
         merged: { entities: [], claims: [] },
@@ -266,18 +269,18 @@ describe('SyncView', () => {
     render(<SyncView />)
     fireEvent.change(screen.getByLabelText('Room ID'), { target: { value: 'room-123' } })
     fireEvent.click(screen.getByRole('button', { name: 'Join' }))
-    expect(screen.getByTestId('conflict-count').textContent).toBe('1')
+    await waitFor(() => expect(screen.getByTestId('conflict-count').textContent).toBe('1'))
     act(() => { mockProvider.emit('status', { connected: true }) })
     fireEvent.click(screen.getByRole('button', { name: 'Leave' }))
     expect(screen.queryByTestId('conflict-ui')).toBeNull()
 
     fireEvent.change(screen.getByLabelText('Room ID'), { target: { value: 'room-456' } })
     fireEvent.click(screen.getByRole('button', { name: 'Join' }))
-    expect(joinRoom).toHaveBeenNthCalledWith(2, 'room-456')
+    await waitFor(() => expect(joinRoom).toHaveBeenNthCalledWith(2, 'room-456'))
     expect(screen.queryByTestId('conflict-ui')).toBeNull()
   })
 
-  it('clears prior conflicts when re-sync finds none', () => {
+  it('clears prior conflicts when re-sync finds none', async () => {
     vi.mocked(mergeIntoYjs)
       .mockReturnValueOnce({
         merged: { entities: [], claims: [] },
@@ -295,7 +298,7 @@ describe('SyncView', () => {
     render(<SyncView />)
     fireEvent.change(screen.getByLabelText('Room ID'), { target: { value: 'room-123' } })
     fireEvent.click(screen.getByRole('button', { name: 'Join' }))
-    expect(screen.getByTestId('conflict-count').textContent).toBe('1')
+    await waitFor(() => expect(screen.getByTestId('conflict-count').textContent).toBe('1'))
     act(() => { mockProvider.emit('status', { connected: true }) })
     fireEvent.click(screen.getByRole('button', { name: 'Re-sync' }))
     expect(screen.queryByTestId('conflict-ui')).toBeNull()

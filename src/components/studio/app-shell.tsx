@@ -41,6 +41,7 @@ import {
   type RecoverySnapshotSummary,
 } from '@/lib/studio/recovery-helpers'
 import { logger } from '@/lib/logging/logger'
+import { restoreDeviceIdentity, subscribeDeviceIdentityRecovery } from '@/lib/sync/device-identity'
 
 /** Subsystem tag for app-shell and view-boundary logs. */
 const log = logger.child({ area: 'shell' })
@@ -306,17 +307,34 @@ export const AppShell = () => {
 
     let active = true
     let stopBridge = (): void => {}
-    void import('@/lib/sync/bridge')
-      .then(({ startBidirectionalSync }) => {
+    let retrySubscribed = false
+    let unsubscribeRetry = (): void => {}
+    const bridgeModule = import('@/lib/sync/bridge')
+    const startBridge = async (): Promise<void> => {
+      try {
+        const { startBidirectionalSync } = await bridgeModule
+        await restoreDeviceIdentity()
         if (!active || getHydrationRefusal() !== null) return
+        if (retrySubscribed) {
+          unsubscribeRetry()
+          retrySubscribed = false
+        }
         stopBridge = startBidirectionalSync()
-      })
-      .catch((error: unknown) => {
+      } catch (error) {
+        if (!active) return
         log.error('Could not load the Yjs bridge', { error })
-      })
+        if (retrySubscribed) return
+        retrySubscribed = true
+        // SyncView init/join retries recovery; a fresh success re-arms the
+        // global bridge instead of leaving a joined but dead session.
+        unsubscribeRetry = subscribeDeviceIdentityRecovery(() => { void startBridge() })
+      }
+    }
+    void startBridge()
 
     return () => {
       active = false
+      if (retrySubscribed) unsubscribeRetry()
       stopBridge()
     }
   }, [refusal])
