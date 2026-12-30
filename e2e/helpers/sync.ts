@@ -141,6 +141,8 @@ const ICE_PROBE_TIMEOUT_MS = 5_000
 export const probeIceGatherCapability = async (page: Page): Promise<boolean> =>
   page.evaluate(async (probeTimeoutMs) => {
     const pc = new RTCPeerConnection()
+    // An offer with no media or data channel has no m-line, so ICE never starts.
+    pc.createDataChannel('ice-capability-probe')
     const firstCandidate = new Promise<boolean>((resolve) => {
       pc.onicecandidate = (event) => {
         if (event.candidate) resolve(true)

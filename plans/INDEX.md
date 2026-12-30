@@ -1,6 +1,6 @@
 # Plans Index
 
-**Updated**: 2026-12-26
+**Updated**: 2026-12-29
 **Method**: GOAP (Goal-Oriented Action Planning) with ADRs
 
 Plan records are filed as `plans/NNN-slug.md`, where `NNN` is the plan number used
@@ -11,6 +11,17 @@ merged as a squash is cited by its squash commit, because the branch commits it
 carried no longer exist.
 
 ## Active work
+
+### Plan 290 — Sync scopes: isolate local and shared knowledge (2026-12-28)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | Scope model + filter foundation | Done | Merged in #1495 at `8895e7df` |
+| 2 | Scope-aware bridge write boundary | Done | Merged in #1496 at `2fbdd6b4`; per-(workspace, room) doc binding deferred in ADR 064 |
+| 3 | Scope selection UI | Done | Merged in #1505 at `5a32bf2e` |
+| 4 | Independent-peer E2E + ADR 064 | In review | PR #1507; mutation evidence and pre-existing follow-ups recorded in the plan |
+
+See [Plan 290](290-sync-scopes-2026-12-28.md).
 
 ### Plan 260 — Verified-only graph filter toolbar toggle (2026-12-14)
 
