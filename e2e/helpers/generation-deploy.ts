@@ -308,12 +308,12 @@ export const startGenerationDeployment = async (): Promise<GenerationDeployment>
         response.destroy();
         return;
       }
-      send(
-        response,
-        502,
-        { 'content-type': 'text/plain' },
-        `fixture proxy failed: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      // The detail goes to the test runner's log, never into the response body:
+      // an exception message is attacker-influenced text, and reflecting it into
+      // an HTTP response is the sink static analysis is right to flag even in a
+      // loopback fixture.
+      console.error('[generation-deploy] proxy failed for', url.pathname, error);
+      send(response, 502, { 'content-type': 'text/plain' }, 'fixture proxy failed');
     });
   });
 
