@@ -18,10 +18,12 @@ Three distinct root causes:
 1. **Prose, not a check.** The Codacy playbook table lists these patterns and
    their fixes, but nothing fails locally, and `pnpm lint` does not load the
    ESLint8/Opengrep engines Codacy runs.
-2. **No suppression available.** Reads on the PR succeed while every Codacy
-   write 404s (`pull-request --ignore-issue`, `--reanalyze`, and the skill's
-   discriminating `repository --reanalyze` probe). That is a read-only token, so
-   a finding that is false *by construction* still had to become a code change.
+2. **No suppression available at the time.** Reads on the PR succeeded while
+   `pull-request --ignore-issue` and both `--reanalyze` forms 404'd. A
+   write-scoped token later showed the bulk sweep answering normally while
+   `--reanalyze` still 404s — so the endpoint, not just the token, matters.
+   Either way the finding that is false *by construction* had to become a code
+   change, and that is what the fixture carried.
 3. **No fast test of the fixture.** Its only consumer needs `next build`,
    `next start` and a browser, so a mechanics change could not be validated in
    seconds.

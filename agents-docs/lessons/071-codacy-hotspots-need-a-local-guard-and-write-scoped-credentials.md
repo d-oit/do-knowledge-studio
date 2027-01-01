@@ -16,16 +16,19 @@ was a genuine false positive that could not be suppressed at all.
    table in a document does not fail a build, and `pnpm lint` (ESLint with this
    repo's config) does not include the engines that flag them — Codacy runs
    ESLint8 plus Opengrep rules the local config never loads.
-2. **Suppression was unavailable, and that is a credentials fact, not a CLI bug.**
-   Reads on the PR succeed, while *every* write 404s:
-   `codacy pull-request … --ignore-issue <resultDataId>` →
-   `Resource not found (HTTP 404)`; `--reanalyze` → `Failed to request
-   reanalysis: Not Found`; and the skill's discriminating probe
-   `codacy repository gh <org> <repo> --reanalyze` fails the same way while
-   `codacy repository` reads fine. That is a read-only token. The CLI is
-   working; the stored credentials cannot write. So the sanctioned
-   false-positive path (the `codacy` skill) was closed, and a finding that is
-   false *by construction* still had to become a code change.
+2. **Suppression was unavailable for the endpoints that mattered.**
+   Reads on the PR succeeded, while `codacy pull-request … --ignore-issue
+   <resultDataId>` answered `Resource not found (HTTP 404)` and both
+   `--reanalyze` forms answered `Failed to request reanalysis: Not Found`,
+   including the skill's discriminating probe
+   `codacy repository gh <org> <repo> --reanalyze`. So the sanctioned
+   false-positive path was closed *in that session*, and a finding that is false
+   *by construction* still had to become a code change. A later write-scoped
+   credential changed the picture and sharpened the diagnosis: the **bulk**
+   `--ignore-all-false-positives` sweep then answered normally ("No potential
+   false positive issues found"), while `--reanalyze` still 404s — so reanalyze
+   is endpoint-specific, not a proxy for "credentials are read-only". Probe the
+   *exact* command you need before concluding the token is the problem.
 3. **The fixture had no fast test of its own mechanics.** It was e2e-only, and
    its only consumer needs a production build, `pnpm run start` and a browser.
    When the proxy was restructured for the scanner, two real regressions landed
