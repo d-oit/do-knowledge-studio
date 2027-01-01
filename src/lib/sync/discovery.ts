@@ -1,4 +1,7 @@
 import { logger } from '@/lib/logging/logger'
+import { getDeviceId } from './device-identity'
+
+export { getDeviceId } from './device-identity'
 
 /** Subsystem tag for local peer-discovery logs. */
 const log = logger.child({ area: 'sync' })
@@ -24,24 +27,9 @@ type DiscoveryCallback = (peers: PeerInfo[]) => void
 let broadcastChannel: BroadcastChannel | null = null
 let discoveryInterval: ReturnType<typeof setInterval> | null = null
 const knownPeers = new Map<string, PeerInfo>()
-let localDeviceId: string = ''
 let localDeviceName: string = ''
 let localRoomId: string = ''
 let onPeersChange: DiscoveryCallback | null = null
-
-/** Get or generate a persistent device ID stored in localStorage. */
-export function getDeviceId(): string {
-  if (!localDeviceId) {
-    const stored = localStorage.getItem('dks-device-id')
-    if (stored) {
-      localDeviceId = stored
-    } else {
-      localDeviceId = crypto.randomUUID()
-      localStorage.setItem('dks-device-id', localDeviceId)
-    }
-  }
-  return localDeviceId
-}
 
 /** Get the local device name from localStorage or generate a default. */
 export function getDeviceName(): string {

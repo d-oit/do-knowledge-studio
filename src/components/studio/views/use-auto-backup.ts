@@ -3,12 +3,9 @@
 import { useEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import {
-  rebaselineForDestination,
-  corpusSignature,
   loadAutoBackupSettings,
   saveAutoBackupSettings,
   writeLastBackupAt,
-  type AutoBackupSettings,
 } from '@/lib/studio/auto-backup'
 import { useStudioStore } from '@/lib/studio/store'
 import { getHydrationRefusal, subscribeToHydrationRefusal } from '@/lib/studio/hydration-guard'
@@ -24,11 +21,14 @@ import {
 } from '@/lib/studio/canonical-storage'
 import { defaultAutoBackupDeps, runAutoBackup, type AutoBackupOutcome } from '@/lib/backup/auto-backup-runner'
 import {
+  buildAdvancedAutoBackupSettings,
+  isAutoBackupDestinationCurrent,
+  prepareAutoBackupSettings,
+} from '@/lib/backup/auto-backup-support'
+import {
   loadBackupDirectory,
   loadLastRunBackupDirectory,
   trySaveLastRunBackupDirectory,
-  compareDirectoryIdentity,
-  type DirectoryHandle,
 } from '@/lib/backup/auto-backup-store'
 import { logger } from '@/lib/logging/logger'
 import { translate as t } from '@/lib/i18n/messages/auto-backup'
@@ -65,6 +65,9 @@ const isIgnorableSkip = (reason: AutoBackupOutcome['reason']): boolean =>
   reason === 'empty-corpus' ||
   reason === 'no-directory' ||
   reason === 'not-ready' ||
+  // A queued run whose folder changed is skipped quietly; the next trigger
+  // retries against the newly connected destination (#1506).
+  reason === 'destination-changed' ||
   // Plaintext-not-approved is surfaced in the panel's acknowledgment UI, not
   // as a scheduled-run error toast (#1455 PR 5).
   reason === 'plaintext-not-approved'
@@ -118,7 +121,6 @@ export function useAutoBackup(): void {
         // backup — two distinct directories can share a display name.
         const previousHandle = await loadLastRunBackupDirectory()
         if (isStaleRun(startedGeneration)) return
-        const identityMatches = await compareDirectoryIdentity(handle, previousHandle)
 
         // Drain the canonical write queue before snapshotting the corpus
         // (#1455). A backup taken mid-write could capture a state that never
@@ -128,14 +130,6 @@ export function useAutoBackup(): void {
         await whenCanonicalWriteSettles()
         if (isStaleRun(startedGeneration) || !isWorkspaceReadyForBackup()) return
 
-        // Rebaseline when identity is confirmed different or cannot be
-        // determined (null); only a confirmed-same handle keeps run state.
-        const runSettings = rebaselineForDestination(
-          settings,
-          handle.name,
-          null,
-          identityMatches === null ? false : identityMatches,
-        )
         const state = useStudioStore.getState()
         const corpus = {
           entities: state.entities,
@@ -148,12 +142,34 @@ export function useAutoBackup(): void {
           customEntityTypes: state.customEntityTypes,
           savedSearches: state.savedSearches,
         }
-        const outcome = await runAutoBackup(runSettings, corpus, handle, defaultAutoBackupDeps(), {
+        const outcome = await runAutoBackup(settings, corpus, handle, defaultAutoBackupDeps(), {
           isReady: isWorkspaceReadyForBackup,
           previousHandle,
           // When the workspace uses at-rest encryption, folder archives are
           // NOT encrypted — require explicit user acknowledgment (#1455 PR 5).
           requirePlaintextAck: isAtRestEncryptionEnabled(),
+          // Re-check destination and settings inside the shared exclusive
+          // section and advance run state before the lock releases (#1506).
+          getCurrentDirectory: loadBackupDirectory,
+          getLatestSettings: () =>
+            prepareAutoBackupSettings(handle, loadAutoBackupSettings, loadLastRunBackupDirectory),
+          onSuccess: async (successOutcome) => {
+            if (isStaleRun(startedGeneration)) return
+            const current = await isAutoBackupDestinationCurrent(
+              successOutcome,
+              handle,
+              loadBackupDirectory,
+            )
+            if (!current || isStaleRun(startedGeneration)) return
+            // Record the handle this successful run wrote into (#1455).
+            // Best-effort: a failure must not abort the settings save below.
+            await trySaveLastRunBackupDirectory(handle)
+            const { now, next } = buildAdvancedAutoBackupSettings(successOutcome, corpus)
+            if (!saveAutoBackupSettings(next)) {
+              log.warn('Auto-backup run state could not be saved after a successful run')
+            }
+            writeLastBackupAt(now)
+          },
         })
         if (isStaleRun(startedGeneration)) return
         if (outcome.ran) {
@@ -161,33 +177,6 @@ export function useAutoBackup(): void {
             cleanupToastedRef.current = true
             toast.warning(t('autoBackup.cleanupFailed'))
           }
-          // Late-completion guard: a run that finished against folder A must
-          // not mark folder B as backed up (issue #1331, #1455). Identity is
-          // compared via isSameEntry() when available; a name match alone is
-          // insufficient since two directories can share a display name.
-          const currentHandle: DirectoryHandle | null = await loadBackupDirectory()
-          if (isStaleRun(startedGeneration)) return
-          if (currentHandle === null) return
-          const stillSame = await compareDirectoryIdentity(currentHandle, handle)
-          if (stillSame === false) return
-          // stillSame === null means identity cannot be confirmed; fall back
-          // to the name check as a best-effort guard.
-          if (stillSame === null && currentHandle.name !== outcome.destination) return
-          // Record the handle this successful run wrote into (#1455).
-          // Best-effort: a failure must not abort the settings save below.
-          await trySaveLastRunBackupDirectory(handle)
-          const now = new Date()
-          const latest = loadAutoBackupSettings()
-          const next: AutoBackupSettings = {
-            ...latest,
-            lastRunAt: now.toISOString(),
-            lastSignature: outcome.signature ?? corpusSignature(corpus),
-            lastRunDestination: outcome.destination ?? null,
-          }
-          if (!saveAutoBackupSettings(next)) {
-            log.warn('Auto-backup run state could not be saved after a successful run')
-          }
-          writeLastBackupAt(now)
           return
         }
         const ignorable = isIgnorableSkip(outcome.reason)
