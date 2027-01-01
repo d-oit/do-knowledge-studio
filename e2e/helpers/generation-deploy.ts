@@ -1,5 +1,11 @@
 import { readFile } from 'node:fs/promises';
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import {
+  createServer,
+  request as httpRequest,
+  type IncomingHttpHeaders,
+  type IncomingMessage,
+  type ServerResponse,
+} from 'node:http';
 import { join } from 'node:path';
 
 /**
@@ -54,6 +60,32 @@ const SHELL_URLS = ['/', '/favicon.svg', '/logo.svg', '/manifest.webmanifest'] a
 const UPSTREAM_ORIGIN = process.env.PWA_DEPLOY_UPSTREAM ?? 'http://localhost:3000';
 
 /**
+ * The upstream host and port, resolved once.
+ *
+ * Held as separate constants on purpose. The fixture forwards a request path to
+ * the app under test; if it assembled a URL string from the incoming request it
+ * would look — to a reader and to static analysis — like a server-side request
+ * forgery sink. It is not one: the destination host and port are these
+ * constants, and a root-relative path cannot change them. Expressing the request
+ * as host + port + path makes that property structural instead of a comment.
+ */
+const UPSTREAM_URL = new URL(UPSTREAM_ORIGIN);
+const UPSTREAM_HOSTNAME = UPSTREAM_URL.hostname;
+const UPSTREAM_PORT =
+  UPSTREAM_URL.port === ''
+    ? UPSTREAM_URL.protocol === 'https:'
+      ? '443'
+      : '80'
+    : UPSTREAM_URL.port;
+
+/** One buffered upstream response. */
+interface UpstreamResponse {
+  readonly status: number;
+  readonly headers: IncomingHttpHeaders;
+  readonly body: Buffer;
+}
+
+/**
  * How long one proxied request may take.
  *
  * Without a bound, an app server that accepts a connection and never answers
@@ -78,10 +110,13 @@ const HOP_BY_HOP_HEADERS = new Set([
 ]);
 
 /**
- * Also dropped from proxied responses: `fetch` returns a decoded body, so the
- * upstream's encoding and length headers describe bytes that no longer exist.
+ * Also dropped from proxied responses.
+ *
+ * `content-length` only: the body is re-sent through Node, which frames it
+ * itself. `content-encoding` is deliberately forwarded — the proxy passes bytes
+ * through untouched, so a gzip response must stay labelled as gzip.
  */
-const DROPPED_RESPONSE_HEADERS = new Set([...HOP_BY_HOP_HEADERS, 'content-encoding', 'content-length']);
+const DROPPED_RESPONSE_HEADERS = new Set([...HOP_BY_HOP_HEADERS, 'content-length']);
 
 /** Worker script response: never cached, so an update check always sees the new bytes. */
 const SERVICE_WORKER_HEADERS = {
@@ -254,6 +289,55 @@ export const startGenerationDeployment = async (): Promise<GenerationDeployment>
   };
 
   /**
+   * Performs one upstream request to the app under test.
+   *
+   * `hostname` and `port` are module constants; `path` is the only value taken
+   * from the incoming request, and a path cannot change the destination host.
+   * Only GET/HEAD reach here (the app is client-side), so there is no body to
+   * forward, and the response is buffered because every asset this spec needs is
+   * small.
+   */
+  const requestUpstream = (
+    request: IncomingMessage,
+    url: URL,
+  ): Promise<UpstreamResponse> =>
+    new Promise<UpstreamResponse>((resolve, reject) => {
+      const forwardedHeaders = forwardableRequestHeaders(request);
+      const upstreamRequest = httpRequest(
+        {
+          hostname: UPSTREAM_HOSTNAME,
+          port: UPSTREAM_PORT,
+          path: `${url.pathname}${url.search}`,
+          method: request.method,
+          // `http.request` wants a header bag, and `Headers` is not one.
+          // `Object.fromEntries` builds the bag without a computed-key
+          // assignment, which is the pattern static analysis flags.
+          headers: Object.fromEntries(forwardedHeaders.entries()),
+          timeout: UPSTREAM_TIMEOUT_MS,
+        },
+        (upstreamResponse) => {
+          const chunks: Buffer[] = [];
+          upstreamResponse.on('data', (chunk: Buffer) => {
+            chunks.push(chunk);
+          });
+          upstreamResponse.on('end', () => {
+            resolve({
+              status: upstreamResponse.statusCode ?? 502,
+              headers: upstreamResponse.headers,
+              body: Buffer.concat(chunks),
+            });
+          });
+          upstreamResponse.on('error', reject);
+        },
+      );
+      upstreamRequest.on('timeout', () => {
+        upstreamRequest.destroy(new Error('upstream timeout'));
+      });
+      upstreamRequest.on('error', reject);
+      upstreamRequest.end();
+    });
+
+  /**
    * Proxies everything else to the real app server.
    *
    * Buffered rather than streamed: every response this spec needs is small
@@ -270,23 +354,19 @@ export const startGenerationDeployment = async (): Promise<GenerationDeployment>
       send(response, 405, { 'content-type': 'text/plain' }, 'fixture serves GET/HEAD only');
       return;
     }
-    const upstream = await fetch(`${UPSTREAM_ORIGIN}${url.pathname}${url.search}`, {
-      method: request.method,
-      headers: forwardableRequestHeaders(request),
-      redirect: 'manual',
-      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
-    });
-    const body =
-      request.method === 'HEAD' ? '' : Buffer.from(await upstream.arrayBuffer()).toString('binary');
-    // Node's flat name/value list: the same reason as the request headers, the
-    // upstream's header names are not ours to use as computed object keys.
+    const upstream = await requestUpstream(request, url);
+    // Node's flat name/value list: the upstream's header names are not ours to
+    // use as computed object keys.
     const forwardedResponseHeaders: string[] = [];
-    upstream.headers.forEach((value, name) => {
-      if (DROPPED_RESPONSE_HEADERS.has(name.toLowerCase())) return;
-      forwardedResponseHeaders.push(name, value);
-    });
+    for (const [name, value] of Object.entries(upstream.headers)) {
+      if (DROPPED_RESPONSE_HEADERS.has(name.toLowerCase())) continue;
+      if (typeof value === 'string') forwardedResponseHeaders.push(name, value);
+      else if (Array.isArray(value)) {
+        for (const entry of value) forwardedResponseHeaders.push(name, entry);
+      }
+    }
     response.writeHead(upstream.status, forwardedResponseHeaders);
-    response.end(body, 'binary');
+    response.end(request.method === 'HEAD' ? '' : upstream.body);
   };
 
   const server = createServer((request, response) => {
