@@ -3,8 +3,10 @@
 import { getHistoryAvailability } from '@/lib/studio/slices/history-slice'
 import { useStudioStore } from '@/lib/studio/store'
 import { seedGraph } from '@/lib/studio/seed-data'
-import { layoutNodes } from '@/lib/studio/graph-layout'
+import { authoredPinIds } from '@/lib/studio/graph-layout'
+import type { HierarchyDirection } from '@/lib/studio/graph-layout-modes'
 import { useGraphPlacement } from '@/lib/studio/use-graph-placement'
+import { useGraphLayout } from '@/lib/studio/use-graph-layout'
 import {
   cullEdges,
   cullNodes,
@@ -23,7 +25,7 @@ import { useState, useRef, useMemo, useCallback, useLayoutEffect } from 'react'
 import { GraphToolbar } from './graph-toolbar'
 import { cn } from '@/lib/utils'
 import { useReducedMotion } from '@/lib/studio/use-reduced-motion'
-import { buildAdjacencyIndex } from '@/lib/studio/graph-index'
+import { buildAdjacencyIndex, dedupeEdgesById } from '@/lib/studio/graph-index'
 import { translate as graphT } from '@/lib/i18n/messages/graph'
 import { translate as navT } from '@/lib/i18n/messages/nav'
 import { ViewHeader, VIEW_CONTAINER_CLASS } from '../ui/shared-primitives'
@@ -34,7 +36,11 @@ import { useGraphKeyboard } from './use-graph-keyboard'
 import { useGraphSnapshotComparison } from './use-graph-snapshot-comparison'
 import { GraphEdgeElement, GraphNodeElement } from './graph-elements'
 import { useGraphCanvasGestures } from './use-graph-canvas-gestures'
-import { GraphCanvasLegend, GraphEmptyStateOverlay } from './graph-canvas-overlays'
+import {
+  GraphCanvasLegend,
+  GraphCanvasStatus,
+  GraphEmptyStateOverlay,
+} from './graph-canvas-overlays'
 import { GraphQueryPanel } from './graph-query-panel'
 import {
   EMPTY_GRAPH_FILTER,
@@ -56,22 +62,6 @@ import {
 } from '@/lib/studio/graph-query-builder'
 import type { SavedGraphView } from '@/lib/studio/graph-views'
 
-/**
- * Keep the first edge per `id`, preserving input order, in one O(E) pass. The
- * `id` is the `${source}-${target}` string the caller builds — the same key the
- * previous `findIndex`-per-candidate filter matched on.
- */
-const dedupeEdgesById = <T extends { id: string }>(edges: T[]): T[] => {
-  const seen = new Set<string>()
-  const unique: T[] = []
-  for (const edge of edges) {
-    if (seen.has(edge.id)) continue
-    seen.add(edge.id)
-    unique.push(edge)
-  }
-  return unique
-}
-
 /** Interactive knowledge graph view with force, circular, and hierarchical layouts. */
 export const GraphView = () => {
   const entities = useStudioStore((s) => s.entities)
@@ -88,6 +78,9 @@ export const GraphView = () => {
   const historyIndex = useStudioStore((s) => s.historyIndex)
   const { canUndo, canRedo } = getHistoryAvailability(historyIndex, entityHistory.length)
   const [layout, setLayout] = useState<GraphLayout>('force')
+  // Reading direction of the hierarchy: session view chrome, like the filter, so
+  // a reload starts from the default flow rather than a hidden orientation.
+  const [direction, setDirection] = useState<HierarchyDirection>('children-below')
   // A library past the large-graph threshold opens in focus mode so the first
   // paint is a neighborhood, not thousands of nodes (#1053).
   const [focusMode, setFocusMode] = useState(() => isLargeGraph(entities.length))
@@ -142,9 +135,12 @@ export const GraphView = () => {
     return { nodes: nodesList, edges: edgesList }
   }, [filtered, placedNodes])
 
-  // Apply the layout transform; `layoutNodes` is shared with the snapshot
-  // restore clamp so both derive canvas geometry from the same math.
-  const positioned = useMemo(() => layoutNodes(nodes, layout), [nodes, layout])
+  // Solve the active layout against the graph's real topology. Large force
+  // relaxations advance across frames and report their own state; the snapshot
+  // restore clamp calls the same adapter with the same authored pins.
+  const pinnedIds = useMemo(() => authoredPinIds(layout), [layout])
+  const layoutState = useGraphLayout(nodes, layout, edges, direction, pinnedIds)
+  const positioned = layoutState.nodes
 
   // The canvas grows with the placed nodes so nothing is drawn off-canvas. It is
   // derived from `positioned` rather than `visibleNodes`: focus mode filters what
@@ -346,6 +342,10 @@ export const GraphView = () => {
       <GraphToolbar
         layout={layout}
         onLayoutChange={setLayout}
+        direction={direction}
+        onToggleDirection={() => {
+          setDirection(direction === 'children-below' ? 'children-above' : 'children-below')
+        }}
         focusMode={focusMode}
         onToggleFocusMode={() => { setFocusMode(!focusMode) }}
         verifiedOnly={verifiedOnly}
@@ -386,24 +386,19 @@ export const GraphView = () => {
         />
       )}
 
-      {(placementPending || hiddenNodeCount > 0) && (
-        <p
-          role="status"
-          className="border-b border-border bg-saffron-soft px-5 py-1.5 text-label text-saffron-deep"
-        >
-          {placementPending
-            ? graphT(
-                'graph.scale.placing',
-                String(placedNodes.length),
-                String(filtered.entities.length),
-              )
-            : graphT(
-                'graph.scale.partial',
-                String(renderedNodes.length),
-                String(visibleNodes.length),
-              )}
-        </p>
-      )}
+      <GraphCanvasStatus
+        placementPending={placementPending}
+        placedCount={placedNodes.length}
+        entityCount={filtered.entities.length}
+        layoutStatus={layoutState.status}
+        iterationsDone={layoutState.iterationsDone}
+        iterationsTotal={layoutState.iterationsTotal}
+        layoutFallback={layoutState.mode === 'fallback'}
+        layoutWarnings={layoutState.warnings}
+        hiddenNodeCount={hiddenNodeCount}
+        renderedCount={renderedNodes.length}
+        visibleCount={visibleNodes.length}
+      />
 
       {/* Canvas */}
       <div

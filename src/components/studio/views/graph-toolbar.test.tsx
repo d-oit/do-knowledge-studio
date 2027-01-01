@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 
 vi.mock('lucide-react', () => {
   const Icon = ({ className }: { className?: string }) => <span className={className} />
@@ -19,6 +19,7 @@ vi.mock('lucide-react', () => {
     MoreHorizontal: Icon,
     Sliders: Icon,
     CheckCircle2: Icon,
+    ArrowDownUp: Icon,
   }
 })
 
@@ -63,6 +64,8 @@ import { GraphToolbar } from './graph-toolbar'
 const props = {
   layout: 'force' as const,
   onLayoutChange: vi.fn(),
+  direction: 'children-below' as const,
+  onToggleDirection: vi.fn(),
   focusMode: false,
   onToggleFocusMode: vi.fn(),
   verifiedOnly: false,
@@ -110,5 +113,38 @@ describe('GraphToolbar message catalog', () => {
     expect(screen.getByLabelText('CATALOG graph.toolbar.restoreSnapshot')).toHaveAttribute('data-help', 'CATALOG graph.toolbar.restoreSnapshotHelp')
     expect(screen.getByLabelText('CATALOG graph.toolbar.compareRevision')).toHaveAttribute('data-help', 'CATALOG graph.toolbar.compareRevisionHelp')
     expect(screen.getByLabelText('CATALOG graph.toolbar.clearSnapshot')).toHaveAttribute('data-help', 'CATALOG graph.toolbar.clearSnapshotHelp')
+  })
+})
+
+describe('GraphToolbar hierarchy direction', () => {
+  it('offers the direction toggle only for the hierarchical layout', () => {
+    const { rerender } = render(<GraphToolbar {...props} />)
+
+    expect(screen.queryByLabelText('CATALOG graph.toolbar.direction.below')).toBeNull()
+
+    rerender(<GraphToolbar {...props} layout="hierarchical" />)
+    const toggle = screen.getByLabelText('CATALOG graph.toolbar.direction.below')
+    expect(toggle).toHaveAttribute('data-help', 'CATALOG graph.toolbar.directionHelp')
+    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+
+    rerender(<GraphToolbar {...props} layout="hierarchical" direction="children-above" />)
+    expect(screen.getByLabelText('CATALOG graph.toolbar.direction.above')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+  })
+
+  it('reports a direction toggle to the caller', () => {
+    const onToggleDirection = vi.fn()
+    render(
+      <GraphToolbar
+        {...props}
+        layout="hierarchical"
+        onToggleDirection={onToggleDirection}
+      />,
+    )
+
+    fireEvent.click(screen.getByLabelText('CATALOG graph.toolbar.direction.below'))
+    expect(onToggleDirection).toHaveBeenCalledTimes(1)
   })
 })
