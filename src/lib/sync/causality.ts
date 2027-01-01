@@ -7,6 +7,16 @@ export type CausalClock = Record<string, number>
 export type RecordKind = 'entities' | 'claims'
 
 const CLOCK_FIELD = '__syncClock'
+const ORIGIN_FIELD = '__syncOrigin'
+
+/**
+ * Read the device that authored a raw record. This is an ownership hint for
+ * scope reconciliation, not peer authentication; legacy records return null.
+ */
+export function originFromRecord(data: Record<string, unknown> | undefined): string | null {
+  const origin = data?.[ORIGIN_FIELD]
+  return typeof origin === 'string' && origin.length > 0 ? origin : null
+}
 
 const recordClock = (kind: RecordKind, id: string): CausalClock => {
   const value = getSyncDoc()[kind].get(id)?.[CLOCK_FIELD]
@@ -69,7 +79,8 @@ export function setVersionedRecord(
   tombstoneClock: CausalClock = {},
 ): CausalClock {
   const clock = nextRecordClock([recordClock(kind, id), tombstoneClock])
-  map.set(id, { ...record, [CLOCK_FIELD]: clock })
+  const origin = originFromRecord(record) ?? originFromRecord(map.get(id)) ?? getDeviceId()
+  map.set(id, { ...record, [CLOCK_FIELD]: clock, [ORIGIN_FIELD]: origin })
   return clock
 }
 

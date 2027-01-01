@@ -23,6 +23,8 @@ import {
   queryBackupPermission,
   type DirectoryHandle,
 } from './auto-backup-store'
+import { withAutoBackupLock, type AutoBackupLockManager } from './auto-backup-lock'
+import { defaultRunId, removeBestEffort, sameDirectory } from './auto-backup-support'
 
 /** Subsystem tag for auto-backup logs. */
 const log = logger.child({ area: 'backup' })
@@ -33,7 +35,9 @@ const log = logger.child({ area: 'backup' })
  * rotation and `reserveArchiveName` never see staging files, and a crash
  * mid-attempt leaves an obvious orphan rather than a corrupt managed archive.
  */
-export const stagingFileName = (fileName: string): string => `.dks-staging-${fileName}.tmp`
+/** Builds an invocation-owned staging name so cleanup never touches another run's file (#1506). */
+export const stagingFileName = (fileName: string, runId: string): string =>
+  `.dks-staging-${fileName}.${runId}.tmp`
 
 /** Corpus snapshot the runner needs: the archive builder's source minus appVersion. */
 export type AutoBackupCorpus = Omit<BackupSource, 'appVersion'>
@@ -63,6 +67,10 @@ export interface AutoBackupDeps {
    * runner must not suppress a backup on a name match alone.
    */
   isSameEntry?: (a: DirectoryHandle, b: DirectoryHandle) => Promise<boolean>
+  /** LockManager override; defaults to `navigator.locks` (#1506). */
+  locks?: AutoBackupLockManager | undefined
+  /** Unique per-invocation token for staging ownership (#1506). */
+  newRunId?: () => string
 }
 
 /** Why a run skipped writing. */
@@ -76,6 +84,7 @@ export type AutoBackupSkipReason =
   | 'not-ready'
   | 'verification-failed'
   | 'plaintext-not-approved'
+  | 'destination-changed'
 
 /** Outcome of one runner invocation; drives toasts and panel status. */
 export interface AutoBackupOutcome {
@@ -119,6 +128,22 @@ export interface AutoBackupOptions {
    * acknowledges in settings.
    */
   requirePlaintextAck?: boolean
+  /**
+   * Returns the folder currently connected to auto-backup, re-checked inside
+   * the exclusive section after waiting (#1506). `null` means disconnected.
+   */
+  getCurrentDirectory?: () => Promise<DirectoryHandle | null>
+  /**
+   * Re-reads and re-baselines settings inside the exclusive section after
+   * waiting (#1506). May await storage, so callers can resolve the latest
+   * last-run folder before comparing destinations.
+   */
+  getLatestSettings?: () => AutoBackupSettings | Promise<AutoBackupSettings>
+  /**
+   * Advances settings and last-run state inside the exclusive section after a
+   * verified archive lands and rotation completes (#1506).
+   */
+  onSuccess?: (outcome: AutoBackupOutcome) => void | Promise<void>
 }
 
 /** Default File System Access side effects. */
@@ -195,30 +220,44 @@ const rotate = async (
 }
 
 /**
- * Runs one scheduled backup against `dir`. Never throws: every gate returns a
- * structured outcome, and write failures are logged with `ran: false` so the
- * caller can toast without advancing `lastRunAt` (ADR 059 §7).
+ * Runs one backup inside the shared exclusive section. Never throws: every
+ * gate returns a structured outcome, and write failures are logged with
+ * `ran: false` so the caller can toast without advancing `lastRunAt`.
  */
-export const runAutoBackup = async (
+const runAutoBackupExclusive = async (
   settings: AutoBackupSettings,
   corpus: AutoBackupCorpus,
   dir: DirectoryHandle | null,
   deps: AutoBackupDeps,
   options: AutoBackupOptions = {},
 ): Promise<AutoBackupOutcome> => {
+  // Re-read settings inside the lock so a queued run sees the advancement a
+  // previous run committed before releasing it (#1506).
+  const activeSettings =
+    options.getLatestSettings !== undefined ? await options.getLatestSettings() : settings
   const nowDate = deps.now()
   if (!options.ignoreSchedule) {
-    if (settings.cadence === 'off') return { ran: false, reason: 'off' }
-    if (!deps.isDue(settings, nowDate.getTime())) return { ran: false, reason: 'not-due' }
+    if (activeSettings.cadence === 'off') return { ran: false, reason: 'off' }
+    if (!deps.isDue(activeSettings, nowDate.getTime())) return { ran: false, reason: 'not-due' }
   }
   if (dir === null) return { ran: false, reason: 'no-directory' }
+  // Re-check destination after waiting for the lock (#1506): a queued run
+  // must not write into a folder that was disconnected or replaced.
+  if (options.getCurrentDirectory !== undefined) {
+    const currentDir = await options.getCurrentDirectory()
+    if (currentDir === null) return { ran: false, reason: 'no-directory' }
+    // Fail closed when folder identity cannot be confirmed.
+    if ((await sameDirectory(currentDir, dir, deps)) !== true) {
+      return { ran: false, reason: 'destination-changed' }
+    }
+  }
   if ((await queryBackupPermission(dir)) !== 'granted') {
     return { ran: false, reason: 'no-permission' }
   }
   // Plaintext acknowledgment gate (#1455 PR 5): when the workspace uses
   // at-rest encryption, folder archives are NOT encrypted. The user must
   // explicitly acknowledge this before any write — scheduled or manual.
-  if (options.requirePlaintextAck === true && settings.plaintextAcknowledged !== true) {
+  if (options.requirePlaintextAck === true && activeSettings.plaintextAcknowledged !== true) {
     return { ran: false, reason: 'plaintext-not-approved' }
   }
   // Computed once, only when a run is due; the outcome carries it so the
@@ -233,21 +272,15 @@ export const runAutoBackup = async (
   // `previousHandle` at all falls back to name comparison.
   const destinationMatches = await (async (): Promise<boolean> => {
     if (options.previousHandle === undefined) {
-      return settings.lastRunDestination === destination
+      return activeSettings.lastRunDestination === destination
     }
     if (options.previousHandle === null) return false
-    if (deps.isSameEntry === undefined) return false
-    try {
-      return await deps.isSameEntry(dir, options.previousHandle)
-    } catch (error) {
-      log.warn('Directory identity comparison failed; running backup conservatively', { error })
-      return false
-    }
+    return (await sameDirectory(dir, options.previousHandle, deps)) === true
   })()
   if (
     !options.ignoreUnchanged &&
     destinationMatches &&
-    signature === settings.lastSignature
+    signature === activeSettings.lastSignature
   ) {
     return { ran: false, reason: 'unchanged', signature, destination }
   }
@@ -257,6 +290,14 @@ export const runAutoBackup = async (
   if (options.isReady !== undefined && !options.isReady()) {
     return { ran: false, reason: 'not-ready' }
   }
+  const verificationFailure = (fileName: string): AutoBackupOutcome => ({
+    ran: false,
+    reason: 'verification-failed',
+    verificationFailed: true,
+    fileName,
+    signature,
+    destination,
+  })
 
   try {
     const raw = await deps.buildArchive(corpus)
@@ -267,29 +308,30 @@ export const runAutoBackup = async (
     const existing = (await deps.listArchives(dir)).filter(isManagedArchiveName)
     const fileName = reserveArchiveName(stampBase, existing)
 
-    // Stage the write under a non-managed name (#1455 PR 4): unverified
-    // content must never exist at a managed archive name, even transiently,
-    // where rotation or a later run could mistake it for a valid backup.
-    const staging = stagingFileName(fileName)
+    // Stage the write under an invocation-owned, non-managed name (#1455,
+    // #1506): unverified content must never exist at a managed archive name,
+    // and cleanup must never touch another run's staging file.
+    const runId = (deps.newRunId ?? defaultRunId)()
+    const staging = stagingFileName(fileName, runId)
     await deps.writeArchive(dir, staging, raw)
 
     // Read back and verify the STAGED file (#1455): a close() that silently
     // truncates or a short write must not report success, advance the
-    // signature, or rotate away the previous valid archive.
+    // signature, or rotate away the previous valid archive. The read-back
+    // must be the archive this invocation intended to write (#1506) — a
+    // different valid archive must not pass.
     let readBack: string
     try {
       readBack = await deps.readArchive(dir, staging)
     } catch (error) {
       log.error('Automatic backup staging read-back failed', { error, staging })
-      // Delete the unverified staging file so a later run cannot mistake it
-      // for a valid archive. A removal failure is logged but must not mask
-      // the verification-failed outcome.
-      try {
-        await deps.removeArchive(dir, staging)
-      } catch (removeError) {
-        log.warn('Unverified staging file could not be removed', { error: removeError, staging })
-      }
-      return { ran: false, reason: 'verification-failed', verificationFailed: true, fileName, signature, destination }
+      await removeBestEffort(deps, dir, staging)
+      return verificationFailure(fileName)
+    }
+    if (readBack !== raw) {
+      log.error('Automatic backup staging read-back did not match intended archive', { staging })
+      await removeBestEffort(deps, dir, staging)
+      return verificationFailure(fileName)
     }
     const verification = await deps.verifyArchive(readBack)
     if (!verification.ok) {
@@ -297,12 +339,8 @@ export const runAutoBackup = async (
         staging,
         errors: verification.errors,
       })
-      try {
-        await deps.removeArchive(dir, staging)
-      } catch (removeError) {
-        log.warn('Unverified staging file could not be removed', { error: removeError, staging })
-      }
-      return { ran: false, reason: 'verification-failed', verificationFailed: true, fileName, signature, destination }
+      await removeBestEffort(deps, dir, staging)
+      return verificationFailure(fileName)
     }
 
     // Promote: write the VERIFIED content to the final managed name (#1455
@@ -313,39 +351,29 @@ export const runAutoBackup = async (
       await deps.writeArchive(dir, fileName, readBack)
     } catch (error) {
       log.error('Automatic backup promotion write failed', { error, fileName })
-      try {
-        await deps.removeArchive(dir, staging)
-      } catch (removeError) {
-        log.warn('Staging file could not be removed after promotion failure', { error: removeError, staging })
-      }
-      try {
-        await deps.removeArchive(dir, fileName)
-      } catch (removeError) {
-        log.warn('Partial final file could not be removed after promotion failure', { error: removeError, fileName })
-      }
-      return { ran: false, reason: 'verification-failed', verificationFailed: true, fileName, signature, destination }
+      await removeBestEffort(deps, dir, staging)
+      await removeBestEffort(deps, dir, fileName)
+      return verificationFailure(fileName)
     }
 
-    // Verify the PROMOTED file (#1455 PR 4 review): the promotion write
-    // itself can be silently truncated, so the final managed name must be
-    // read back and verified before success is reported. On failure, remove
-    // both the corrupt final file and the staging file.
+    // Verify the PROMOTED file (#1455 PR 4 review): read-back must also match
+    // the intended archive (#1506). On verification failure, remove both our
+    // final file and our staging file.
     let promotedReadBack: string
     try {
       promotedReadBack = await deps.readArchive(dir, fileName)
     } catch (error) {
       log.error('Automatic backup promoted read-back failed', { error, fileName })
-      try {
-        await deps.removeArchive(dir, fileName)
-      } catch (removeError) {
-        log.warn('Corrupt final file could not be removed', { error: removeError, fileName })
-      }
-      try {
-        await deps.removeArchive(dir, staging)
-      } catch (removeError) {
-        log.warn('Staging file could not be removed', { error: removeError, staging })
-      }
-      return { ran: false, reason: 'verification-failed', verificationFailed: true, fileName, signature, destination }
+      await removeBestEffort(deps, dir, fileName)
+      await removeBestEffort(deps, dir, staging)
+      return verificationFailure(fileName)
+    }
+    if (promotedReadBack !== raw) {
+      // A different valid archive is not ours: never delete another run's
+      // file; remove only this invocation's staging artifact.
+      log.error('Automatic backup promoted file did not match intended archive', { fileName })
+      await removeBestEffort(deps, dir, staging)
+      return verificationFailure(fileName)
     }
     const promotedVerification = await deps.verifyArchive(promotedReadBack)
     if (!promotedVerification.ok) {
@@ -353,26 +381,14 @@ export const runAutoBackup = async (
         fileName,
         errors: promotedVerification.errors,
       })
-      try {
-        await deps.removeArchive(dir, fileName)
-      } catch (removeError) {
-        log.warn('Corrupt final file could not be removed', { error: removeError, fileName })
-      }
-      try {
-        await deps.removeArchive(dir, staging)
-      } catch (removeError) {
-        log.warn('Staging file could not be removed', { error: removeError, staging })
-      }
-      return { ran: false, reason: 'verification-failed', verificationFailed: true, fileName, signature, destination }
+      await removeBestEffort(deps, dir, fileName)
+      await removeBestEffort(deps, dir, staging)
+      return verificationFailure(fileName)
     }
 
-    // Clean up the staging file (best-effort; a leftover staging file is
+    // Clean up our staging file (best-effort; a leftover staging file is
     // harmless since it never matches the managed archive pattern).
-    try {
-      await deps.removeArchive(dir, staging)
-    } catch (removeError) {
-      log.warn('Staging file could not be removed after promotion', { error: removeError, staging })
-    }
+    await removeBestEffort(deps, dir, staging)
 
     // Rotation re-lists so concurrent archives are counted, but only strictly
     // generated names are eligible and the just-written file reserves one
@@ -380,12 +396,38 @@ export const runAutoBackup = async (
     // passes, so an unverified archive never evicts a previously verified one.
     const names = await deps.listArchives(dir)
     const managed = names.filter(isManagedArchiveName)
-    const cleanupFailed = await rotate(deps, dir, managed, settings.keepLast, [fileName])
-    return cleanupFailed
+    const cleanupFailed = await rotate(deps, dir, managed, activeSettings.keepLast, [fileName])
+    const outcome: AutoBackupOutcome = cleanupFailed
       ? { ran: true, fileName, signature, destination, cleanupFailed: true }
       : { ran: true, fileName, signature, destination }
+    // Settings advancement runs inside the exclusive section (#1506), so a
+    // queued run reads committed state as soon as it acquires the lock.
+    if (options.onSuccess !== undefined) {
+      try {
+        await options.onSuccess(outcome)
+      } catch (error) {
+        log.error('Auto-backup success commit failed', { error })
+      }
+    }
+    return outcome
   } catch (error) {
     log.error('Automatic backup failed', { error })
     return { ran: false }
   }
 }
+
+/**
+ * Runs one backup inside the shared exclusive section for scheduled and
+ * manual entry points (#1506). Never throws.
+ */
+export const runAutoBackup = async (
+  settings: AutoBackupSettings,
+  corpus: AutoBackupCorpus,
+  dir: DirectoryHandle | null,
+  deps: AutoBackupDeps,
+  options: AutoBackupOptions = {},
+): Promise<AutoBackupOutcome> =>
+  withAutoBackupLock(
+    () => runAutoBackupExclusive(settings, corpus, dir, deps, options),
+    { locks: deps.locks },
+  )

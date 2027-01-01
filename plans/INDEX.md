@@ -1,6 +1,6 @@
 # Plans Index
 
-**Updated**: 2026-12-26
+**Updated**: 2026-12-30
 **Method**: GOAP (Goal-Oriented Action Planning) with ADRs
 
 Plan records are filed as `plans/NNN-slug.md`, where `NNN` is the plan number used
@@ -11,6 +11,37 @@ merged as a squash is cited by its squash commit, because the branch commits it
 carried no longer exist.
 
 ## Active work
+
+### Plan 295 — Test console suppression follow-ups (2027-01-01)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| F1 | Fix React act() warnings in component tests (wrap async updates in act/waitFor) | Open | Hidden by console suppression in setup.ts; filed from test-noise PR |
+| F2 | Add missing `@/test/fake-idb` imports to component tests touching IndexedDB | Open | Hidden by console suppression; per-file import model is correct, imports were never added |
+| F3 | Decide suppression breadth: keep broad (all levels) or narrow to non-error after F1/F2 | Open | Tradeoff: noise vs diagnosability of swallowed errors |
+
+See [Plan 295](295-test-console-suppression-followups-2027-01-01.md).
+
+### Plan 294 — Authenticate WebRTC peers and align room privacy (2026-12-30)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 0 | Re-audit + ADR 065 | Done (re-audit) | Issue stale (audited at `8ab3fe1e`); current code already has 128-bit room ids + versioned invites; real gaps confirmed (blank-password gating, self-asserted presence, no trust states) |
+| 1–6 | Gating, presence labeling, device keys/fingerprints/trust states, membership events, capability entropy + legacy mode, tests | Open | See [Plan 294](294-peer-authentication-2026-12-30.md). Issue #1456. |
+
+### Plan 292 — Sync-scope review follow-ups (2026-12-30)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| F1 | Merge-input filter default-clock fix (P2-1, pre-existing) | Open | Filed from PR #1509 post-merge review |
+| F2 | Guard `getDeviceId()` throws in reconciliation/subscribe paths + isolate recovery listeners (P2-4 + P3) | Open | Filed from PR #1509 post-merge review |
+| F3 | Fail-closed scope resolution on store-access error (P2-3 catch) | Open | Filed from PR #1509 post-merge review |
+| F4 | Threat-model doc for forgeable tombstones (P2-6, pre-existing) | Open | Documentation only; cross-ref #1456 |
+| F5 | Tighten E2E header wording (P2-5) | Open | Comment-only |
+
+Declined as documented design (recorded in Plan 290 / ADR 064, not re-litigated):
+P2-2 `__syncOrigin` auth (→ #1456), P2-3 session-only/`all` default, P2-5 room-wide
+hide propagation. See [Plan 292](292-sync-scope-review-followups-2026-12-30.md).
 
 ### Plan 260 — Verified-only graph filter toolbar toggle (2026-12-14)
 
@@ -597,6 +628,8 @@ its file. Rows with a superseded or historical status keep that word.
 
 | Plan | Title (date) | Outcome | Plan file |
 | --- | --- | --- | --- |
+| 293 | Deterministic answer/citation quality evaluation (2026-12-30) | Done — merged in [PR #1511](https://github.com/d-oit/do-knowledge-studio/pull/1511) at `3d3a4802`; new `src/lib/ai/eval/` module (versioned fixtures, pure three-stage metrics, deterministic scripted provider, end-to-end harness) + `pnpm eval:answers` (offline). 19 tests, fail-first verified (LESSON-041), existing retrieval evals unchanged. #1462. | plans/293-answer-citation-eval-2026-12-30.md |
+| 290 | Sync scopes: isolate local and shared knowledge (2026-12-28) | Done — five PRs merged: #1495 `8895e7df`, #1496 `2fbdd6b4`, #1505 `5a32bf2e`, #1507 `33a09e20`, and follow-up #1509 at `8a4523d7` (application-layer scopes, populated-doc reconciliation, durable device identity). ADR 064 Accepted. Post-CI adversarial review 0 P1 / 6 P2; actionable follow-ups in Plan 292, design trade-offs declined as documented. Byte-level isolation deferred (ADR 064). #1448. | plans/290-sync-scopes-2026-12-28.md |
 | 286 | Mobile graph/mind-map inspector bottom sheet (2026-12-26) | Done — merged in [PR #1483](https://github.com/d-oit/do-knowledge-studio/pull/1483) at `75b18cc3`; `InspectorContent` extracted from `right-panel.tsx` (459→77 lines) into shared component; `MobileInspectorSheet` provides floating Inspect button + Overlay sheet-bottom on narrow screens. #1460. | plans/286-mobile-graph-inspector-2026-12-26.md |
 | 285 | Writer lease canary E2E (2026-12-26) | Done — merged in [PR #1481](https://github.com/d-oit/do-knowledge-studio/pull/1481) at `3d31e8e7`; two-tab real-browser canary spec proving the full #1453 enforcement chain: lease denial, write refusal, lease handoff on tab close, post-handoff write persistence. UI-based verification via lock+unlock rehydration cycles (encrypted canonical store holds ciphertext). #1453 PR 5. | plans/285-writer-lease-canary-e2e-2026-12-26.md |
 | 284 | Writer lease UI banner (2026-12-26) | Done — merged in [PR #1480](https://github.com/d-oit/do-knowledge-studio/pull/1480) at `30eb4488`; fixed bottom banner for `denied` (role="alert") and `degraded` (role="status") lease states; `subscribeToWriterLeaseStatus()` added to session module. #1453 PR 4. | plans/284-writer-lease-ui-banner-2026-12-26.md |
@@ -735,6 +768,7 @@ its file. Rows with a superseded or historical status keep that word.
 | 061 | do-harness-style release automation, adapted (2026-12-07) | Proposed (Plan 243) | plans/ADRs/061-release-automation.md |
 | 062 | user-defined entity types stored as constrained definitions (2026-12-07) | Accepted (Plan 242) | plans/ADRs/062-custom-entity-types.md |
 | 063 | PWA app-shell generation-based cache naming with rollback window (2026-12-28) | Proposed (Plan 288, PR 2 increment 1) | plans/ADRs/063-pwa-generation-cache-rollback.md |
+| 064 | Sync scopes — application-layer isolation at the Y.Doc boundary (2026-12-29; updated 2026-12-30) | Accepted (Plan 290, PRs 1–4 + follow-up PR #1509) | plans/ADRs/064-sync-scopes.md |
 
 ADR 028 §4a makes the decision operational: a refused hydration fails closed for the
 page session across the storage writer, the quarantine record, and cross-tab/Yjs
