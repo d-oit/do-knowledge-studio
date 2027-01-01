@@ -12,6 +12,16 @@ carried no longer exist.
 
 ## Active work
 
+### Plan 295 — Test console suppression follow-ups (2027-01-01)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| F1 | Fix React act() warnings in component tests (wrap async updates in act/waitFor) | Open | Hidden by console suppression in setup.ts; filed from test-noise PR |
+| F2 | Add missing `@/test/fake-idb` imports to component tests touching IndexedDB | Open | Hidden by console suppression; per-file import model is correct, imports were never added |
+| F3 | Decide suppression breadth: keep broad (all levels) or narrow to non-error after F1/F2 | Open | Tradeoff: noise vs diagnosability of swallowed errors |
+
+See [Plan 295](295-test-console-suppression-followups-2027-01-01.md).
+
 ### Plan 294 — Authenticate WebRTC peers and align room privacy (2026-12-30)
 
 | Wave | Goal | Status | Outcome |
