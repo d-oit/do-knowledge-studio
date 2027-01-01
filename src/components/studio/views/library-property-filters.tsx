@@ -6,8 +6,8 @@ import { useStudioStore } from '@/lib/studio/store'
 import { resolveActivePropertyFields } from '@/lib/studio/entity-filter-pipeline'
 import {
   DATE_RANGE_PRESETS,
-  PROPERTY_OPS_BY_KIND,
   dateRangeForPreset,
+  propertyOpsForKind,
   reconcilePropertyPredicates,
   type DateRangePreset,
   type PropertyPredicate,
@@ -28,25 +28,51 @@ import { translate as libraryT, type LibraryMessageKey } from '@/lib/i18n/messag
  * the "removed by a type change" notice.
  */
 
-/** Operator → copy key. Typed so a new operator cannot ship without a label. */
-const OP_LABEL_KEYS: Record<PropertyPredicateOp, LibraryMessageKey> = {
-  equals: 'library.advanced.properties.op.equals',
-  contains: 'library.advanced.properties.op.contains',
-  empty: 'library.advanced.properties.op.empty',
-  notEmpty: 'library.advanced.properties.op.notEmpty',
-  greaterThan: 'library.advanced.properties.op.greaterThan',
-  greaterOrEqual: 'library.advanced.properties.op.greaterOrEqual',
-  lessThan: 'library.advanced.properties.op.lessThan',
-  lessOrEqual: 'library.advanced.properties.op.lessOrEqual',
-  before: 'library.advanced.properties.op.before',
-  after: 'library.advanced.properties.op.after',
-  between: 'library.advanced.properties.op.between',
+/**
+ * Operator → copy key.
+ *
+ * An exhaustive switch, not a `Record` lookup: keying a call by a data value is
+ * a dynamic property access (Codacy `detect-object-injection`) even though the
+ * key set is closed, and the sanctioned fix is to make every call site static
+ * (agents-docs/GIT-WORKFLOW.md, Codacy merge gate). The declared return type
+ * with no `default` arm keeps exhaustiveness the compiler's problem — a new
+ * operator fails `pnpm run typecheck` until it has copy.
+ */
+const operatorLabelKey = (op: PropertyPredicateOp): LibraryMessageKey => {
+  switch (op) {
+    case 'equals':
+      return 'library.advanced.properties.op.equals'
+    case 'contains':
+      return 'library.advanced.properties.op.contains'
+    case 'empty':
+      return 'library.advanced.properties.op.empty'
+    case 'notEmpty':
+      return 'library.advanced.properties.op.notEmpty'
+    case 'greaterThan':
+      return 'library.advanced.properties.op.greaterThan'
+    case 'greaterOrEqual':
+      return 'library.advanced.properties.op.greaterOrEqual'
+    case 'lessThan':
+      return 'library.advanced.properties.op.lessThan'
+    case 'lessOrEqual':
+      return 'library.advanced.properties.op.lessOrEqual'
+    case 'before':
+      return 'library.advanced.properties.op.before'
+    case 'after':
+      return 'library.advanced.properties.op.after'
+    case 'between':
+      return 'library.advanced.properties.op.between'
+  }
 }
 
-/** Preset → copy key. */
-const PRESET_LABEL_KEYS: Record<DateRangePreset, LibraryMessageKey> = {
-  today: 'library.advanced.properties.preset.today',
-  'this-month': 'library.advanced.properties.preset.thisMonth',
+/** Preset → copy key; an exhaustive switch for the same reason as above. */
+const presetLabelKey = (preset: DateRangePreset): LibraryMessageKey => {
+  switch (preset) {
+    case 'today':
+      return 'library.advanced.properties.preset.today'
+    case 'this-month':
+      return 'library.advanced.properties.preset.thisMonth'
+  }
 }
 
 /** Operators that compare against nothing. */
@@ -148,9 +174,9 @@ const PropertyFieldRow = ({
         className={INPUT_CLASS}
       >
         <option value="">{libraryT('library.advanced.properties.none')}</option>
-        {PROPERTY_OPS_BY_KIND[field.kind].map((candidate) => (
+        {propertyOpsForKind(field.kind).map((candidate) => (
           <option key={candidate} value={candidate}>
-            {libraryT(OP_LABEL_KEYS[candidate])}
+            {libraryT(operatorLabelKey(candidate))}
           </option>
         ))}
       </select>
@@ -195,11 +221,11 @@ const PropertyFieldRow = ({
             aria-label={libraryT(
               'library.advanced.properties.presetLabel',
               field.label,
-              libraryT(PRESET_LABEL_KEYS[preset]),
+              libraryT(presetLabelKey(preset)),
             )}
             className="rounded border border-border px-2 text-label text-ink-mute transition-colors hover:border-saffron/40 hover:text-ink focus-ring"
           >
-            {libraryT(PRESET_LABEL_KEYS[preset])}
+            {libraryT(presetLabelKey(preset))}
           </button>
         ))}
 

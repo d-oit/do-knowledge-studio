@@ -49,6 +49,18 @@ with one predicate pipeline behind both views and a versioned saved-view form.
   table, so `boolean`/`select` behaviour is exact-match `equals` over the
   existing text values; operators are derived from `CUSTOM_FIELD_KINDS`, so a
   future kind plugs in through `PROPERTY_OPS_BY_KIND`.
+- **No dynamic index in the new UI.** The first revision keyed the operator and
+  date-preset copy through two constant `Record`s (`OP_LABEL_KEYS[op]`,
+  `PRESET_LABEL_KEYS[preset]`). Codacy flagged all three call sites as
+  `ESLint8_security_detect-object-injection` on PR #1518, so both maps became
+  exhaustive typed switches (`operatorLabelKey`, `presetLabelKey`) with no
+  `default` arm — `strictNullChecks` reports TS2366 if a member is unhandled.
+  `PROPERTY_OPS_BY_KIND[field.kind]` was the only other indexed lookup in
+  `library-property-filters.tsx`, so it now goes through `propertyOpsForKind`
+  (an exhaustive switch over `CustomFieldKind`), which is also what
+  `reconcilePropertyPredicates` uses internally. Those three label `Record`s
+  were the only dynamic-index sites in the new UI; the file contains no computed
+  member access at all after the fix.
 
 ## Verification (2027-01-01)
 
@@ -65,6 +77,18 @@ with one predicate pipeline behind both views and a versioned saved-view form.
   type-change reconciliation, the timeline date-source wiring, and the saved-view
   version check. The stale-predicate mutation initially survived; a direct
   matcher test was added until it failed.
+
+## Codacy follow-up (PR #1518)
+
+Three `ESLint8_security_detect-object-injection` findings on
+`src/components/studio/views/library-property-filters.tsx:153,198,202`, fixed
+per the sanctioned table in `agents-docs/GIT-WORKFLOW.md` (exhaustive typed
+switch, not a suppression or a non-null assertion). Behaviour is unchanged: the
+switch arms return the same copy keys in the same order. Exhaustiveness was
+demonstrated, not assumed — deleting the `'between'` and `'this-month'` arms
+makes `tsc -p tsconfig.app.json` fail with
+`error TS2366: Function lacks ending return statement and return type does not
+include 'undefined'` on both switches, then passes again once restored.
 
 ## Follow-ups
 

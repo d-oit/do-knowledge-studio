@@ -70,6 +70,27 @@ export const PROPERTY_OPS_BY_KIND: Record<CustomFieldKind, readonly PropertyPred
   url: ['equals', 'contains', 'empty', 'notEmpty'],
 }
 
+/**
+ * Operators offered for one field kind.
+ *
+ * An exhaustive switch over the closed `CustomFieldKind` union, so every call
+ * site is a static property read instead of a `Record[kind]` dynamic index
+ * (Codacy `detect-object-injection`; agents-docs/GIT-WORKFLOW.md, Codacy merge
+ * gate). A new field kind fails `pnpm run typecheck` until it is mapped here.
+ */
+export const propertyOpsForKind = (kind: CustomFieldKind): readonly PropertyPredicateOp[] => {
+  switch (kind) {
+    case 'text':
+      return PROPERTY_OPS_BY_KIND.text
+    case 'number':
+      return PROPERTY_OPS_BY_KIND.number
+    case 'date':
+      return PROPERTY_OPS_BY_KIND.date
+    case 'url':
+      return PROPERTY_OPS_BY_KIND.url
+  }
+}
+
 /** Operators that need no comparison value. */
 const VALUELESS_OPS: ReadonlySet<PropertyPredicateOp> = new Set(['empty', 'notEmpty'])
 
@@ -250,7 +271,7 @@ export const reconcilePropertyPredicates = (
       dropped.push({ predicate, reason: 'unknown-field' })
       continue
     }
-    if (!PROPERTY_OPS_BY_KIND[field.kind].includes(predicate.op)) {
+    if (!propertyOpsForKind(field.kind).includes(predicate.op)) {
       dropped.push({ predicate, reason: 'operator-not-supported' })
       continue
     }
