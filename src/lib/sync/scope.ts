@@ -23,8 +23,8 @@ import type { Entity, Claim } from '@/lib/studio/types'
 import { useStudioStore } from '@/lib/studio/store'
 
 /**
- * Reads the active sync scope from the store. Falls back to the fail-closed
- * default (local-only) when the store is unavailable.
+ * Reads the active sync scope from the store. Falls back to DEFAULT_SYNC_SCOPE
+ * (`all`, the legacy mode) when the store or scope is unavailable.
  */
 export function getActiveSyncScope(): SyncScope {
   try {
