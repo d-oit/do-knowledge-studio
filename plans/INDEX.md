@@ -1,6 +1,6 @@
 # Plans Index
 
-**Updated**: 2026-12-30
+**Updated**: 2027-01-01
 **Method**: GOAP (Goal-Oriented Action Planning) with ADRs
 
 Plan records are filed as `plans/NNN-slug.md`, where `NNN` is the plan number used
@@ -11,6 +11,21 @@ merged as a squash is cited by its squash commit, because the branch commits it
 carried no longer exist.
 
 ## Active work
+
+### Plan 299 — Property filters and custom timeline dates (2027-01-01)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | Typed predicates over the Plan 244 field registry | Done | `property-predicates.ts`: exact/contains/empty/notEmpty, numeric equality + comparisons, date equals/before/after/between at local calendar-day granularity; impossible days rejected; reconciles unsupportable predicates with a named reason |
+| 2 | One filter pipeline for every entity list | Done | `entity-filter-pipeline.ts` composes tag/description/property facets for the Library list, the active-filter badge, saved-collection counts and the Timeline |
+| 3 | Persisted predicates, reconciled on type/field change | Done | `propertyPredicates` is an additive, tolerant envelope key (a corrupt filter degrades to "no predicate" rather than quarantining the corpus); `setTypeFilter`, `removeCustomTypeField`, `removeCustomEntityType` reconcile and report |
+| 4 | Saved views round-trip property predicates | Done | Optional versioned `propertyFilter`; pre-299 records validate and re-serialize byte-identically; unknown version/type/field refuse with named reasons |
+| 5 | Timeline date source + undated recovery | Done | Created/Updated/date-property sources, "Without selected date" group, claim timestamps kept distinct, switching never mutates entity data |
+| F1 | Real-browser coverage (keyboard, mobile, property rows) | Open | No Playwright spec in this change; the issue's E2E criterion is unmet |
+| F2 | Backup/import round trip for `propertyFilter` | Open | Rides the envelope schema (covered by schema tests), not exercised through the import path |
+| F3 | `store-persist.test.ts` flake under full parallel load | Open | Reproduced on `main` at `f8eae884`; passes isolated and at `--maxWorkers=2` |
+
+See [Plan 299](299-property-filters-timeline-2027-01-01.md). Issue #1461.
 
 ### Plan 295 — Test console suppression follow-ups (2027-01-01)
 
