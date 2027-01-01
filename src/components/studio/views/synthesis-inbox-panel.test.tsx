@@ -24,6 +24,7 @@ vi.mock('lucide-react', () => ({
   Inbox: () => <span data-testid="icon-inbox" />,
   Sparkles: () => <span data-testid="icon-sparkles" />,
   Square: () => <span data-testid="icon-square" />,
+  Upload: () => <span data-testid="icon-upload" />,
 }))
 
 vi.mock('@/lib/studio/ai-settings', () => ({

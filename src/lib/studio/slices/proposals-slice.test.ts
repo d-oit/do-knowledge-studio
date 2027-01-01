@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useStudioStore } from '../store'
-import type { ClaimProposal, EntityProposal } from '@/lib/synthesis/types'
+import type { ClaimProposal, EntityProposal, LinkProposal } from '@/lib/synthesis/types'
+import type { Entity } from '../types'
 
 const makeClaimProposal = (overrides: Partial<ClaimProposal> = {}): ClaimProposal => ({
   kind: 'claim',
@@ -111,5 +112,145 @@ describe('proposal slice', () => {
     expect(useStudioStore.getState().proposals).toHaveLength(2)
     useStudioStore.getState().undo()
     expect(useStudioStore.getState().claims).toHaveLength(0)
+  })
+})
+
+const ORIGIN = {
+  batchId: 'batch-1',
+  bundleId: 'bundle-abc123',
+  bundleDigest: 'fnv1a-bundle',
+  conceptId: 'alpha',
+  conceptName: 'Alpha',
+  conceptRevision: 'rev-1',
+}
+
+const importedClaim = (overrides: Partial<ClaimProposal> = {}): ClaimProposal => ({
+  ...makeClaimProposal({
+    id: 'mcp-claim',
+    noteId: 'e-source',
+    noteName: 'Source',
+    statement: 'Imported statement',
+    confidence: 1,
+    model: 'dks-mcp',
+    provider: 'mcp',
+    origin: ORIGIN,
+  }),
+  ...overrides,
+})
+
+const makeLinkProposal = (overrides: Partial<LinkProposal> = {}): LinkProposal => ({
+  kind: 'link',
+  id: 'mcp-link',
+  noteId: 'e-source',
+  noteName: 'Source',
+  targetEntityId: 'e-target',
+  targetName: 'Target',
+  relation: 'extends',
+  evidence: '',
+  confidence: 0,
+  model: 'dks-mcp',
+  provider: 'mcp',
+  createdAt: '2027-01-01T00:00:00.000Z',
+  status: 'pending',
+  duplicateOf: null,
+  origin: ORIGIN,
+  ...overrides,
+})
+
+const makeEntityRecord = (overrides: Partial<Entity> = {}): Entity => ({
+  id: 'e-source',
+  name: 'Source',
+  type: 'concept',
+  description: '',
+  content: '',
+  tags: [],
+  createdAt: '2027-01-01T00:00:00.000Z',
+  updatedAt: '2027-01-01T00:00:00.000Z',
+  links: [],
+  ...overrides,
+})
+
+describe('proposal import outcomes (#1466)', () => {
+  beforeEach(() => {
+    resetStore()
+    useStudioStore.setState({
+      entities: [
+        makeEntityRecord(),
+        makeEntityRecord({ id: 'e-target', name: 'Target' }),
+      ],
+    })
+    useStudioStore.getState().pushHistory()
+  })
+
+  it('does not store the same proposal twice', () => {
+    useStudioStore.getState().addProposals([importedClaim()])
+    useStudioStore.getState().addProposals([importedClaim()])
+    expect(useStudioStore.getState().proposals).toHaveLength(1)
+  })
+
+  it('never resets an existing Accept or Reject on re-import', () => {
+    useStudioStore.getState().addProposals([importedClaim(), importedClaim({ id: 'mcp-rejected' })])
+    useStudioStore.getState().acceptProposal('mcp-claim')
+    useStudioStore.getState().rejectProposal('mcp-rejected')
+    useStudioStore.getState().addProposals([importedClaim(), importedClaim({ id: 'mcp-rejected' })])
+    const state = useStudioStore.getState()
+    expect(state.proposals).toHaveLength(2)
+    expect(state.proposals.find((p) => p.id === 'mcp-claim')?.status).toBe('accepted')
+    expect(state.proposals.find((p) => p.id === 'mcp-rejected')?.status).toBe('rejected')
+  })
+
+  it('adds an imported link proposal without touching entities', () => {
+    useStudioStore.getState().addProposals([makeLinkProposal()])
+    expect(useStudioStore.getState().proposals).toHaveLength(1)
+    expect(useStudioStore.getState().entities[0]?.links).toEqual([])
+  })
+
+  it('accepts a link through the canonical entity write, one undo step', () => {
+    useStudioStore.getState().addProposals([makeLinkProposal()])
+    useStudioStore.getState().acceptProposal('mcp-link')
+    const source = useStudioStore.getState().entities.find((e) => e.id === 'e-source')
+    expect(source?.links).toEqual([{ targetId: 'e-target', relation: 'extends' }])
+    expect(useStudioStore.getState().proposals[0]?.status).toBe('accepted')
+    useStudioStore.getState().undo()
+    expect(useStudioStore.getState().entities.find((e) => e.id === 'e-source')?.links).toEqual([])
+    expect(useStudioStore.getState().proposals[0]?.status).toBe('accepted')
+  })
+
+  it('does not duplicate a link that is already present', () => {
+    useStudioStore.setState({
+      entities: [
+        makeEntityRecord({ links: [{ targetId: 'e-target', relation: 'extends' }] }),
+        makeEntityRecord({ id: 'e-target', name: 'Target' }),
+      ],
+    })
+    useStudioStore.getState().addProposals([makeLinkProposal()])
+    useStudioStore.getState().acceptProposal('mcp-link')
+    expect(
+      useStudioStore.getState().entities.find((e) => e.id === 'e-source')?.links,
+    ).toHaveLength(1)
+    expect(useStudioStore.getState().proposals[0]?.status).toBe('accepted')
+  })
+
+  it('leaves a link proposal pending when an endpoint is gone', () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    useStudioStore.setState({ entities: [makeEntityRecord()] })
+    useStudioStore.getState().addProposals([makeLinkProposal()])
+    useStudioStore.getState().acceptProposal('mcp-link')
+    expect(useStudioStore.getState().proposals[0]?.status).toBe('pending')
+    expect(useStudioStore.getState().entities[0]?.links).toEqual([])
+    expect(consoleError).toHaveBeenCalled()
+  })
+
+  it('creates an imported claim unverified with MCP provenance', () => {
+    useStudioStore.getState().addProposals([importedClaim()])
+    useStudioStore.getState().acceptProposal('mcp-claim')
+    const created = useStudioStore.getState().claims[0]
+    expect(created).toMatchObject({
+      entityId: 'e-source',
+      statement: 'Imported statement',
+      confidence: 1,
+      verification: 'unverified',
+      source: 'mcp:bundle-abc123',
+    })
   })
 })
