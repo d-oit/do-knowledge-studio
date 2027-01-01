@@ -159,16 +159,23 @@ const generationFromChunkPath = (pathname: string): string | null => {
   return id.length > 0 && Number.isFinite(Number(id)) ? id : null;
 };
 
-/** Copies the request headers a proxy must forward, minus the hop-by-hop set. */
-const forwardableRequestHeaders = (request: IncomingMessage): Record<string, string> => {
-  const forwarded: Record<string, string> = {};
+/**
+ * Copies the request headers a proxy must forward, minus the hop-by-hop set.
+ *
+ * Built as a `Headers` instance rather than a plain record: header names come
+ * off the wire, and using one as a computed object key is the dynamic-index
+ * assignment static analysis flags as an injection sink. `Headers.set` does the
+ * same job with its own validation instead of a property write.
+ */
+const forwardableRequestHeaders = (request: IncomingMessage): Headers => {
+  const forwarded = new Headers();
   for (const [name, value] of Object.entries(request.headers)) {
-    if (HOP_BY_HOP_HEADERS.has(name.toLowerCase())) continue;
-    if (name.toLowerCase() === 'host') continue;
+    const lower = name.toLowerCase();
+    if (lower === 'host' || HOP_BY_HOP_HEADERS.has(lower)) continue;
     // Node types each header as string | string[]; Playwright only ever sends
     // one value per name, so joining keeps a repeated header honest.
-    if (typeof value === 'string') forwarded[name] = value;
-    else if (Array.isArray(value)) forwarded[name] = value.join(', ');
+    if (typeof value === 'string') forwarded.set(name, value);
+    else if (Array.isArray(value)) forwarded.set(name, value.join(', '));
   }
   return forwarded;
 };
@@ -271,12 +278,14 @@ export const startGenerationDeployment = async (): Promise<GenerationDeployment>
     });
     const body =
       request.method === 'HEAD' ? '' : Buffer.from(await upstream.arrayBuffer()).toString('binary');
-    const headers: Record<string, string> = {};
+    // Node's flat name/value list: the same reason as the request headers, the
+    // upstream's header names are not ours to use as computed object keys.
+    const forwardedResponseHeaders: string[] = [];
     upstream.headers.forEach((value, name) => {
       if (DROPPED_RESPONSE_HEADERS.has(name.toLowerCase())) return;
-      headers[name] = value;
+      forwardedResponseHeaders.push(name, value);
     });
-    response.writeHead(upstream.status, headers);
+    response.writeHead(upstream.status, forwardedResponseHeaders);
     response.end(body, 'binary');
   };
 
@@ -355,7 +364,13 @@ export const startGenerationDeployment = async (): Promise<GenerationDeployment>
     chunkUrl: (generation: string) => `${origin}${chunkPathFor(generation)}`,
     close: async () => {
       await new Promise<void>((resolve, reject) => {
-        server.close((error) => (error ? reject(error) : resolve()));
+        server.close((error) => {
+          if (error) {
+            reject(error);
+            return;
+          }
+          resolve();
+        });
       });
     },
   };
