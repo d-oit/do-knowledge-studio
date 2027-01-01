@@ -30,6 +30,26 @@ const messages = {
   'timeline.filteredEmpty.body': (label: string) =>
     `The ${label} filter is active, but no entries match it. Clear the filter to see every entry again.`,
   'timeline.filteredEmpty.action': 'Clear type filter',
+  // Date-source control and the undated group (Plan 299, #1461).
+  /** Accessible name of the control that chooses which date places markers. */
+  'timeline.dateSource.label': 'Dates from',
+  /** Date source: the entry's creation timestamp (the default). */
+  'timeline.dateSource.created': 'Created at',
+  /** Date source: the entry's last-update timestamp. */
+  'timeline.dateSource.updated': 'Updated at',
+  /** Screen-reader prefix for a property date source option. */
+  'timeline.dateSource.propertyOption': (field: string) => `Field date: ${field}`,
+  /** Notice shown when the remembered property date field no longer exists. */
+  'timeline.dateSource.fellBack':
+    'That date field is no longer available, so entries are placed by creation date.',
+  /** Heading of the group holding entries the selected date cannot place. */
+  'timeline.undated.title': (count: string) =>
+    count === '1' ? 'Without selected date (1)' : `Without selected date (${count})`,
+  /** Explains why an entry is in the undated group, and how to place it. */
+  'timeline.undated.body':
+    'These entries have no usable value for the selected date field. Fill it in, or pick another date source.',
+  /** Opens an undated entry in the editor so its date can be filled in. */
+  'timeline.undated.open': (label: string) => `Open ${label} to add a date`,
 } as const
 
 export const translate = makeT(messages)

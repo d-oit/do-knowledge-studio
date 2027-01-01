@@ -1,6 +1,6 @@
 'use client'
 
-import { memo, useCallback, useEffect, useMemo, useRef } from 'react'
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { Ref } from 'react'
 import { format } from 'date-fns'
 import { CalendarDays, Clock, FileText, Filter, Quote, X } from 'lucide-react'
@@ -9,11 +9,28 @@ import { getEntityTypeMeta, type EntityTypeMeta } from '@/lib/studio/entity-type
 import { listTypeFilterOptions } from '@/lib/studio/entity-types'
 import { cn } from '@/lib/utils'
 import type { AnyEntityType } from '@/lib/studio/types'
+import type { CustomTypeDef } from '@/lib/studio/custom-types'
+import type { PropertyPredicate } from '@/lib/studio/property-predicates'
 import { translate } from '@/lib/i18n/messages/timeline'
 import { EntityIcon } from '../entity-type-icon'
 import { ViewEmptyState, ViewHeader, VIEW_CONTAINER_CLASS } from '../ui/shared-primitives'
-import { buildTimelineGroups, type TimelineGroup, type TimelineItem } from './timeline-helpers'
+import {
+  TIMELINE_CREATED_OPTION_ID,
+  buildTimelinePlan,
+  listTimelineDateOptions,
+  resolveTimelineDateSource,
+  type TimelineGroup,
+  type TimelineItem,
+} from './timeline-helpers'
+import {
+  buildEntityFilter,
+  resolveActivePropertyFields,
+} from '@/lib/studio/entity-filter-pipeline'
 import { TypeFilterButtons } from './type-filter-buttons'
+
+/** Shared empty lists so selector fallbacks keep a stable identity. */
+const NO_CUSTOM_TYPES: readonly CustomTypeDef[] = []
+const NO_PREDICATES: readonly PropertyPredicate[] = []
 
 /** Total number of markers inside a month band, used for the count badge. */
 const monthItemCount = (group: TimelineGroup): number =>
@@ -142,25 +159,68 @@ export const TimelineView = () => {
   // Shared with the library: one persisted type filter across both views.
   const typeFilter = useStudioStore((s) => s.typeFilter) ?? 'all'
   const setTypeFilter = useStudioStore((s) => s.setTypeFilter)
-  const customEntityTypes = useStudioStore((s) => s.customEntityTypes) ?? []
+  const customEntityTypes = useStudioStore((s) => s.customEntityTypes) ?? NO_CUSTOM_TYPES
+
+  // Shared advanced facets (Plan 299): the Timeline filters through the same
+  // pipeline as the Library, so a property predicate set in one view means the
+  // same records in the other.
+  const propertyPredicates = useStudioStore((s) => s.propertyPredicates) ?? NO_PREDICATES
+  const tagQuery = useStudioStore((s) => s.tagQuery) ?? ''
+  const hasDescriptionOnly = useStudioStore((s) => s.hasDescriptionOnly) ?? false
 
   const entityById = useMemo(() => new Map(entities.map((entity) => [entity.id, entity])), [entities])
-  // Claims carry no type of their own: they follow their owning entity.
-  const visibleEntities = typeFilter === 'all' ? entities : entities.filter((entity) => entity.type === typeFilter)
-  const visibleClaims =
-    typeFilter === 'all'
-      ? claims
-      : claims.filter((claim) => entityById.get(claim.entityId)?.type === typeFilter)
-
-  const groups = useMemo(
-    () => buildTimelineGroups(visibleEntities, visibleClaims),
-    [visibleEntities, visibleClaims],
+  const activeFacets = useMemo(
+    () =>
+      buildEntityFilter(
+        { tagQuery, hasDescriptionOnly, propertyPredicates },
+        resolveActivePropertyFields(typeFilter, customEntityTypes),
+      ),
+    [tagQuery, hasDescriptionOnly, propertyPredicates, typeFilter, customEntityTypes],
   )
+
+  // Claims carry no type of their own: they follow their owning entity, and a
+  // claim whose owner was deleted is judged by its own stored timestamp.
+  const visibleEntities = useMemo(
+    () =>
+      (typeFilter === 'all' ? entities : entities.filter((entity) => entity.type === typeFilter)).filter(
+        (entity) => activeFacets.passes(entity),
+      ),
+    [entities, typeFilter, activeFacets],
+  )
+  const visibleClaims = useMemo(
+    () =>
+      (typeFilter === 'all' ? claims : claims.filter((claim) => entityById.get(claim.entityId)?.type === typeFilter)).filter(
+        (claim) => {
+          const owner = entityById.get(claim.entityId)
+          return owner === undefined ? true : activeFacets.passes(owner)
+        },
+      ),
+    [claims, typeFilter, entityById, activeFacets],
+  )
+
+  // Date source: created at by default; a remembered property field that went
+  // away resolves back to created at with an explicit notice, never to a
+  // silently different date.
+  const [dateOptionId, setDateOptionId] = useState<string>(TIMELINE_CREATED_OPTION_ID)
+  const dateSourceId = useId()
+  const activeTypeDef = useMemo(
+    () => customEntityTypes.find((candidate) => candidate.id === typeFilter) ?? null,
+    [customEntityTypes, typeFilter],
+  )
+  const dateOptions = useMemo(() => listTimelineDateOptions(activeTypeDef), [activeTypeDef])
+  const resolvedDateOption = resolveTimelineDateSource(dateOptionId, activeTypeDef)
+
+  const plan = useMemo(
+    () => buildTimelinePlan(visibleEntities, visibleClaims, { dateSource: resolvedDateOption.option.source }),
+    [visibleEntities, visibleClaims, resolvedDateOption.option.source],
+  )
+  const groups = plan.groups
 
   // A genuinely empty corpus and a filter that excludes everything are
   // different dead ends (#1339): only the former invites entity creation.
   const corpusEmpty = entities.length === 0 && claims.length === 0
-  const filterZeroResults = typeFilter !== 'all' && !corpusEmpty && groups.length === 0
+  const filterZeroResults =
+    typeFilter !== 'all' && !corpusEmpty && groups.length === 0 && plan.undated.length === 0
   const filteredTypeLabel =
     listTypeFilterOptions(customEntityTypes).find((option) => option.id === typeFilter)?.label ??
     typeFilter
@@ -209,8 +269,43 @@ export const TimelineView = () => {
       />
 
       {/* Type filter — shared with the library view */}
-      <div className="mb-5">
+      <div className="mb-3">
         <TypeFilterButtons value={typeFilter} onChange={setTypeFilter} customTypes={customEntityTypes} />
+      </div>
+
+      {/* Date source (Plan 299): created at by default, updated at, or a date
+          field of the active custom type. Switching it only changes which
+          stored timestamp places a marker; entity data is never written. */}
+      {resolvedDateOption.fellBack && (
+        <p role="status" className="mb-2 text-caption text-ink-mute">
+          {translate('timeline.dateSource.fellBack')}
+        </p>
+      )}
+      <div className="mb-5 flex flex-wrap items-center gap-2">
+        <label
+          htmlFor={dateSourceId}
+          className="text-label font-semibold uppercase tracking-wide text-ink-faint"
+        >
+          {translate('timeline.dateSource.label')}
+        </label>
+        <select
+          id={dateSourceId}
+          value={resolvedDateOption.option.id}
+          onChange={(event) => { setDateOptionId(event.target.value) }}
+          className="min-h-touch rounded-md border border-border bg-background px-2 text-label-lg text-ink focus:border-saffron focus:outline-none focus:ring-1 focus:ring-saffron/30"
+        >
+          {dateOptions.map((option) => (
+            <option key={option.id} value={option.id}>
+              {option.field === undefined
+                ? translate(
+                    option.source.kind === 'updated'
+                      ? 'timeline.dateSource.updated'
+                      : 'timeline.dateSource.created',
+                  )
+                : translate('timeline.dateSource.propertyOption', option.field.label)}
+            </option>
+          ))}
+        </select>
       </div>
 
       {/* Refreshed marker count, announced politely on every filter change. */}
@@ -226,7 +321,7 @@ export const TimelineView = () => {
           onClearFilter={clearTypeFilter}
           actionRef={clearFilterRef}
         />
-      ) : groups.length === 0 ? (
+      ) : groups.length === 0 && plan.undated.length === 0 ? (
         <ViewEmptyState
           icon={CalendarDays}
           title={translate('timeline.empty.title')}
@@ -262,6 +357,34 @@ export const TimelineView = () => {
             </li>
           ))}
         </ol>
+      )}
+
+      {/* Entries the selected date cannot place stay listed, with a way back to
+          the editor — never dropped without explanation (Plan 299). */}
+      {plan.undated.length > 0 && (
+        <section
+          aria-label={translate('timeline.undated.title', String(plan.undated.length))}
+          className="mt-8 rounded-xl border border-dashed border-border bg-card/50 p-4"
+        >
+          <h2 className="font-serif text-lg font-semibold text-ink">
+            {translate('timeline.undated.title', String(plan.undated.length))}
+          </h2>
+          <p className="mt-1 text-body-sm text-ink-mute">{translate('timeline.undated.body')}</p>
+          <ul className="mt-3 space-y-1.5">
+            {plan.undated.map((item) => (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  onClick={() => { startEdit(item.id) }}
+                  aria-label={translate('timeline.undated.open', item.label)}
+                  className="flex min-h-touch w-full items-center gap-2 rounded-md border border-border bg-card px-3 text-left text-body-sm font-medium text-ink transition-colors hover:border-saffron/40 hover:text-saffron-deep focus-ring"
+                >
+                  <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </div>
   )

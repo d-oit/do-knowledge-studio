@@ -124,6 +124,10 @@ export const mockSetTagQuery = vi.fn()
 export const mockSetHasDescriptionOnly = vi.fn()
 export const mockSetViewMode = vi.fn()
 export const mockSetShowAll = vi.fn()
+export const mockAddPropertyPredicate = vi.fn()
+export const mockRemovePropertyPredicate = vi.fn()
+export const mockClearPropertyPredicates = vi.fn()
+export const mockSetPropertyPredicates = vi.fn()
 export const mockAddSavedSearch = vi.fn()
 export const mockRenameSavedSearch = vi.fn()
 export const mockRemoveSavedSearch = vi.fn()
@@ -169,6 +173,8 @@ export const libraryViewState = {
   currentSemanticSearchEnabled: false,
   currentTagQuery: '',
   currentHasDescriptionOnly: false,
+  currentPropertyPredicates: [] as { field: string; op: string; value?: string; valueTo?: string }[],
+  currentDroppedPropertyPredicateFields: [] as string[],
   currentViewMode: 'grid',
   currentShowAll: false,
   currentClaims: [] as unknown[],
@@ -195,6 +201,12 @@ vi.mock('@/lib/studio/store', () => ({
       setTagQuery: mockSetTagQuery,
       hasDescriptionOnly: libraryViewState.currentHasDescriptionOnly,
       setHasDescriptionOnly: mockSetHasDescriptionOnly,
+      propertyPredicates: libraryViewState.currentPropertyPredicates,
+      setPropertyPredicates: mockSetPropertyPredicates,
+      addPropertyPredicate: mockAddPropertyPredicate,
+      removePropertyPredicate: mockRemovePropertyPredicate,
+      clearPropertyPredicates: mockClearPropertyPredicates,
+      droppedPropertyPredicateFields: libraryViewState.currentDroppedPropertyPredicateFields,
       viewMode: libraryViewState.currentViewMode,
       setViewMode: mockSetViewMode,
       showAll: libraryViewState.currentShowAll,
@@ -256,6 +268,8 @@ export const resetLibraryViewMocks = () => {
   libraryViewState.currentSemanticSearchEnabled = false
   libraryViewState.currentTagQuery = ''
   libraryViewState.currentHasDescriptionOnly = false
+  libraryViewState.currentPropertyPredicates = []
+  libraryViewState.currentDroppedPropertyPredicateFields = []
   libraryViewState.currentViewMode = 'grid'
   libraryViewState.currentShowAll = false
   libraryViewState.currentSavedSearches = []
