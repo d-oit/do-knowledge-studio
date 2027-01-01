@@ -43,12 +43,28 @@ export interface EntityProposal extends ProposalBase {
   description: string
 }
 
+/**
+ * A source a proposal was derived from (#1459). Carried so an accepted claim
+ * keeps its provenance instead of collapsing every origin into an `ai:` label.
+ */
+export interface ProposalSourceRef {
+  /** Source URL, or its origin once the receipt was redacted. */
+  url: string
+  /** Source title, or its host when the title is unknown. */
+  title: string
+}
+
 /** A proposal to create a claim on the source note. */
 export interface ClaimProposal extends ProposalBase {
   kind: 'claim'
   statement: string
   /** Entity name the model attached the claim to, when it named one. */
   entityName: string | null
+  /**
+   * Sources the claim was derived from, when it came from web research. Absent
+   * for model extraction over a local note.
+   */
+  sourceRefs?: ProposalSourceRef[]
 }
 
 /** One reviewable proposal. */

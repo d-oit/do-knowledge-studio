@@ -43,18 +43,20 @@ import {
   type StoredDraftContent,
   type StoredSessionBody,
 } from './ai-session-at-rest'
+import {
+  AI_DRAFTS_STORE,
+  AI_SESSIONS_STORE,
+  readAiSessionsRecord,
+  requestPromise,
+  withAiSessionsStore,
+} from './ai-session-idb'
+import { deleteResearchReceiptsForSession } from './research-receipt-repository'
 
 /** Subsystem tag for AI-session repository logs. */
 const log = logger.child({ area: 'store' })
 
-/** IndexedDB database holding AI session records. */
-export const AI_SESSIONS_DB_NAME = 'dks-ai-sessions'
-/** Schema version. Bump when the record shape changes. */
-export const AI_SESSIONS_DB_VERSION = 1
-/** Object store holding session records (descriptor + body). */
-export const AI_SESSIONS_STORE = 'sessions'
-/** Object store holding per-session draft inputs. */
-export const AI_DRAFTS_STORE = 'drafts'
+/** IndexedDB database holding AI session records (see `ai-session-idb.ts`). */
+export { AI_SESSIONS_DB_NAME, AI_SESSIONS_DB_VERSION, AI_DRAFTS_STORE, AI_SESSIONS_STORE } from './ai-session-idb'
 
 /** Raw stored session record; `turns` may be an encrypted envelope (PR 3). */
 interface StoredAiSession {
@@ -69,105 +71,6 @@ interface StoredAiDraft {
   updatedAt: string
   revision: number
 }
-
-// ---------------------------------------------------------------------------
-// Database open — single-flight with transient failure recovery (#1454 pattern)
-// ---------------------------------------------------------------------------
-
-interface DbAttempt {
-  readonly promise: Promise<IDBDatabase>
-}
-
-let currentAttempt: DbAttempt | null = null
-
-/** Opens the AI sessions database, recovering from transient failures. */
-const openDatabase = (): Promise<IDBDatabase> => {
-  if (currentAttempt !== null) return currentAttempt.promise
-
-  const attempt: DbAttempt = {
-    promise: new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open(AI_SESSIONS_DB_NAME, AI_SESSIONS_DB_VERSION)
-
-      request.onupgradeneeded = () => {
-        const db = request.result
-        if (!db.objectStoreNames.contains(AI_SESSIONS_STORE)) {
-          db.createObjectStore(AI_SESSIONS_STORE, { keyPath: 'descriptor.id' })
-        }
-        if (!db.objectStoreNames.contains(AI_DRAFTS_STORE)) {
-          db.createObjectStore(AI_DRAFTS_STORE, { keyPath: 'sessionId' })
-        }
-      }
-
-      request.onsuccess = () => {
-        const db = request.result
-        db.onversionchange = () => {
-          db.close()
-          if (currentAttempt === attempt) currentAttempt = null
-        }
-        resolve(db)
-      }
-
-      request.onerror = () => {
-        if (currentAttempt === attempt) currentAttempt = null
-        reject(request.error ?? new Error('Failed to open AI sessions database'))
-      }
-
-      request.onblocked = () => {
-        if (currentAttempt === attempt) currentAttempt = null
-        reject(new Error('AI sessions database open blocked by another tab'))
-      }
-    }),
-  }
-
-  currentAttempt = attempt
-  // Clear a rejected attempt so the next call retries fresh (#1454).
-  attempt.promise.catch(() => {
-    if (currentAttempt === attempt) currentAttempt = null
-  })
-  return attempt.promise
-}
-
-// ---------------------------------------------------------------------------
-// Transaction helper
-// ---------------------------------------------------------------------------
-
-/** Runs a callback inside a transaction on the named store. */
-const withStore = async <T>(
-  storeName: string,
-  mode: IDBTransactionMode,
-  fn: (store: IDBObjectStore) => Promise<T>,
-): Promise<T> => {
-  const db = await openDatabase()
-  return new Promise<T>((resolve, reject) => {
-    const transaction = db.transaction(storeName, mode)
-    const store = transaction.objectStore(storeName)
-    transaction.oncomplete = () => resolve(result)
-    transaction.onerror = () =>
-      reject(transaction.error ?? new Error(`Transaction failed on ${storeName}`))
-    transaction.onabort = () =>
-      reject(transaction.error ?? new Error(`Transaction aborted on ${storeName}`))
-    let result: T
-    fn(store)
-      .then((value) => {
-        result = value
-      })
-      .catch(reject)
-  })
-}
-
-/** Wraps an IDBRequest in a promise. */
-const requestPromise = <T>(request: IDBRequest<T>): Promise<T> =>
-  new Promise<T>((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result)
-    request.onerror = () =>
-      reject(request.error ?? new Error('IndexedDB request failed'))
-  })
-
-/** Reads a single raw record by key (no decoding — callers decode outside). */
-const readRecord = <T>(storeName: string, key: string): Promise<T | undefined> =>
-  withStore(storeName, 'readonly', (store) =>
-    requestPromise(store.get(key) as IDBRequest<T | undefined>),
-  )
 
 // ---------------------------------------------------------------------------
 // Session CRUD
@@ -187,7 +90,7 @@ export const createSession = async (title?: string): Promise<AiSessionDescriptor
   // Encode OUTSIDE the transaction; throws AiSessionWriteBlockedError when locked.
   const body = await encodeSessionBody([])
   const record: StoredAiSession = { descriptor, turns: body }
-  await withStore(AI_SESSIONS_STORE, 'readwrite', async (store) => {
+  await withAiSessionsStore(AI_SESSIONS_STORE, 'readwrite', async (store) => {
     await requestPromise(store.put(record))
   })
   log.info('AI session created', { sessionId: descriptor.id })
@@ -196,7 +99,7 @@ export const createSession = async (title?: string): Promise<AiSessionDescriptor
 
 /** Lists all session descriptors, most recently updated first. */
 export const listSessions = async (): Promise<AiSessionDescriptor[]> => {
-  return withStore(AI_SESSIONS_STORE, 'readonly', async (store) => {
+  return withAiSessionsStore(AI_SESSIONS_STORE, 'readonly', async (store) => {
     const records = await requestPromise(store.getAll() as IDBRequest<StoredAiSession[]>)
     return records
       .map((r) => r.descriptor)
@@ -210,7 +113,7 @@ export const listSessions = async (): Promise<AiSessionDescriptor[]> => {
  * workspace is locked.
  */
 export const getSession = async (sessionId: string): Promise<AiSession | null> => {
-  const record = await readRecord<StoredAiSession>(AI_SESSIONS_STORE, sessionId)
+  const record = await readAiSessionsRecord<StoredAiSession>(AI_SESSIONS_STORE, sessionId)
   if (!record) return null
   // Decode OUTSIDE the transaction.
   const turns = await decodeSessionBody(record.turns)
@@ -222,7 +125,7 @@ export const renameSession = async (
   sessionId: string,
   title: string,
 ): Promise<AiSessionDescriptor | null> => {
-  return withStore(AI_SESSIONS_STORE, 'readwrite', async (store) => {
+  return withAiSessionsStore(AI_SESSIONS_STORE, 'readwrite', async (store) => {
     const record = await requestPromise(
       store.get(sessionId) as IDBRequest<StoredAiSession | undefined>,
     )
@@ -238,18 +141,21 @@ export const renameSession = async (
 
 /** Deletes a session and its draft. Idempotent — absent IDs are a no-op. */
 export const deleteSession = async (sessionId: string): Promise<void> => {
-  await withStore(AI_SESSIONS_STORE, 'readwrite', async (store) => {
+  await withAiSessionsStore(AI_SESSIONS_STORE, 'readwrite', async (store) => {
     await requestPromise(store.delete(sessionId))
   })
-  await withStore(AI_DRAFTS_STORE, 'readwrite', async (store) => {
+  await withAiSessionsStore(AI_DRAFTS_STORE, 'readwrite', async (store) => {
     await requestPromise(store.delete(sessionId))
   })
+  // A research receipt is evidence for its turn; deleting the session discards
+  // its receipts with it, so no orphaned audit record outlives the transcript.
+  await deleteResearchReceiptsForSession(sessionId)
   log.info('AI session deleted', { sessionId })
 }
 
 /** Appends a turn to a session, updating turnCount and updatedAt. */
 export const addTurn = async (sessionId: string, turn: AiTurn): Promise<void> => {
-  const record = await readRecord<StoredAiSession>(AI_SESSIONS_STORE, sessionId)
+  const record = await readAiSessionsRecord<StoredAiSession>(AI_SESSIONS_STORE, sessionId)
   if (!record) {
     throw new Error(`Session not found: ${sessionId}`)
   }
@@ -262,7 +168,7 @@ export const addTurn = async (sessionId: string, turn: AiTurn): Promise<void> =>
     turnCount: turns.length,
     updatedAt: new Date().toISOString(),
   }
-  await withStore(AI_SESSIONS_STORE, 'readwrite', async (store) => {
+  await withAiSessionsStore(AI_SESSIONS_STORE, 'readwrite', async (store) => {
     await requestPromise(store.put({ descriptor, turns: body } satisfies StoredAiSession))
   })
 }
@@ -271,7 +177,7 @@ export const addTurn = async (sessionId: string, turn: AiTurn): Promise<void> =>
 export const setTurns = async (sessionId: string, turns: AiTurn[]): Promise<void> => {
   // Encode OUTSIDE the transaction; throws AiSessionWriteBlockedError when locked.
   const body = await encodeSessionBody(turns)
-  await withStore(AI_SESSIONS_STORE, 'readwrite', async (store) => {
+  await withAiSessionsStore(AI_SESSIONS_STORE, 'readwrite', async (store) => {
     const record = await requestPromise(
       store.get(sessionId) as IDBRequest<StoredAiSession | undefined>,
     )
@@ -299,7 +205,7 @@ export const saveDraft = async (
   // Encode OUTSIDE the transaction; throws AiSessionWriteBlockedError when locked.
   const stored = await encodeDraftContent(content)
   const now = new Date().toISOString()
-  return withStore(AI_DRAFTS_STORE, 'readwrite', async (store) => {
+  return withAiSessionsStore(AI_DRAFTS_STORE, 'readwrite', async (store) => {
     const existing = await requestPromise(
       store.get(sessionId) as IDBRequest<StoredAiDraft | undefined>,
     )
@@ -320,7 +226,7 @@ export const saveDraft = async (
  * `AiSessionLockedError` when the draft is encrypted but the workspace is locked.
  */
 export const getDraft = async (sessionId: string): Promise<AiSessionDraft | null> => {
-  const record = await readRecord<StoredAiDraft>(AI_DRAFTS_STORE, sessionId)
+  const record = await readAiSessionsRecord<StoredAiDraft>(AI_DRAFTS_STORE, sessionId)
   if (!record) return null
   // Decode OUTSIDE the transaction.
   const content = await decodeDraftContent(record.content)
@@ -334,7 +240,7 @@ export const getDraft = async (sessionId: string): Promise<AiSessionDraft | null
 
 /** Deletes a session draft. Idempotent. */
 export const deleteDraft = async (sessionId: string): Promise<void> => {
-  await withStore(AI_DRAFTS_STORE, 'readwrite', async (store) => {
+  await withAiSessionsStore(AI_DRAFTS_STORE, 'readwrite', async (store) => {
     await requestPromise(store.delete(sessionId))
   })
 }

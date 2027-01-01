@@ -266,6 +266,11 @@ export const StoredSettingsSchema = z.object({
   augmentWithLocal: z.boolean().optional().default(true),
   ollamaCpuOnly: z.boolean().optional().default(true),
   allowWebResearch: z.boolean().optional().default(false),
+  /**
+   * Consent to keep a bounded excerpt of each fetched page in a research
+   * receipt (#1459). Absent (older records) means no retention.
+   */
+  retainResearchExcerpts: z.boolean().optional().default(false),
   ollamaBaseUrl: z
     .string()
     .refine(

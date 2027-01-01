@@ -128,6 +128,7 @@ describe('ai-settings encryption and persistence', () => {
       augmentWithLocal: true,
       ollamaCpuOnly: false,
       allowWebResearch: false,
+      retainResearchExcerpts: false,
       ollamaBaseUrl: 'http://localhost:11434',
       localDevice: 'wasm',
     }
@@ -149,6 +150,7 @@ describe('ai-settings encryption and persistence', () => {
       augmentWithLocal: true,
       ollamaCpuOnly: false,
       allowWebResearch: false,
+      retainResearchExcerpts: false,
       ollamaBaseUrl: 'http://localhost:11434',
       localDevice: 'wasm',
     }
@@ -213,6 +215,7 @@ describe('ai-settings encryption and persistence', () => {
       augmentWithLocal: true,
       ollamaCpuOnly: false,
       allowWebResearch: false,
+      retainResearchExcerpts: false,
       ollamaBaseUrl: 'http://localhost:11434',
       localDevice: 'wasm',
     }
@@ -240,6 +243,7 @@ describe('ai-settings encryption and persistence', () => {
       augmentWithLocal: false,
       ollamaCpuOnly: true,
       allowWebResearch: true,
+      retainResearchExcerpts: false,
       ollamaBaseUrl: 'http://localhost:11434',
       localDevice: 'wasm',
     }
@@ -276,6 +280,7 @@ describe('ai-settings encryption and persistence', () => {
       augmentWithLocal: true,
       ollamaCpuOnly: false,
       allowWebResearch: false,
+      retainResearchExcerpts: false,
       ollamaBaseUrl: 'http://localhost:11434',
       localDevice: 'wasm',
     }
@@ -335,6 +340,7 @@ describe('ai-settings encryption and persistence', () => {
       augmentWithLocal: true,
       ollamaCpuOnly: false,
       allowWebResearch: false,
+      retainResearchExcerpts: false,
       ollamaBaseUrl: 'http://localhost:11434',
       localDevice: 'wasm',
     }

@@ -737,9 +737,14 @@ describe('StoredSettingsSchema', () => {
       allowWebResearch: false,
       ollamaBaseUrl: 'http://localhost:11434',
     }
-    // localDevice is backfilled by the schema; the explicitly-stored
-    // ollamaCpuOnly: false survives the new CPU-first default.
-    expect(StoredSettingsSchema.parse(valid)).toEqual({ ...valid, localDevice: 'wasm' })
+    // localDevice and the research-excerpt consent (#1459) are backfilled by the
+    // schema; the explicitly-stored ollamaCpuOnly: false survives the new
+    // CPU-first default.
+    expect(StoredSettingsSchema.parse(valid)).toEqual({
+      ...valid,
+      localDevice: 'wasm',
+      retainResearchExcerpts: false,
+    })
   })
 
   it('applies defaults for missing optional boolean fields', () => {

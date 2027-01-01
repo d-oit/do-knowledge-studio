@@ -27,6 +27,12 @@ export interface AISettings {
   augmentWithLocal: boolean
   ollamaCpuOnly: boolean
   allowWebResearch: boolean
+  /**
+   * Consent to retain a bounded excerpt of each fetched page in the local
+   * research receipt (#1459). Default off: raw page text stays memory-only
+   * unless the user explicitly asks for reviewable evidence.
+   */
+  retainResearchExcerpts: boolean
   ollamaBaseUrl: string
   /** Inference device for the in-browser 'local' provider. */
   localDevice: 'wasm' | 'webgpu'
@@ -43,6 +49,7 @@ const DEFAULT_SETTINGS: AISettings = {
   augmentWithLocal: true,
   ollamaCpuOnly: true,
   allowWebResearch: false,
+  retainResearchExcerpts: false,
   ollamaBaseUrl: DEFAULT_OLLAMA_BASE_URL,
   localDevice: 'wasm',
 }
@@ -267,6 +274,7 @@ async function applyStoredSettings(stored: StoredSettings): Promise<AISettings> 
     // than the older GPU-friendly default.
     ollamaCpuOnly: stored.ollamaCpuOnly ?? DEFAULT_SETTINGS.ollamaCpuOnly,
     allowWebResearch: stored.allowWebResearch ?? false,
+    retainResearchExcerpts: stored.retainResearchExcerpts ?? false,
     ollamaBaseUrl: stored.ollamaBaseUrl ?? DEFAULT_SETTINGS.ollamaBaseUrl,
     localDevice: stored.localDevice ?? DEFAULT_SETTINGS.localDevice,
   }
@@ -311,6 +319,7 @@ export async function saveAISettings(settings: AISettings): Promise<void> {
       augmentWithLocal: settings.augmentWithLocal,
       ollamaCpuOnly: settings.ollamaCpuOnly,
       allowWebResearch: settings.allowWebResearch,
+      retainResearchExcerpts: settings.retainResearchExcerpts,
       ollamaBaseUrl: settings.ollamaBaseUrl,
       localDevice: settings.localDevice,
     }

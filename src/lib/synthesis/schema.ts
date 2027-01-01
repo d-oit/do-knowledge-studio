@@ -81,6 +81,17 @@ export const EntityProposalSchema = z.object({
   duplicateOf: z.string().nullable(),
 })
 
+/** Longest source URL recorded on a proposal. */
+export const MAX_PROPOSAL_SOURCE_URL_CHARS = 2048
+/** Most sources one proposal may cite. */
+export const MAX_PROPOSAL_SOURCES = 5
+
+/** A source cited by a research-derived proposal (#1459). */
+export const ProposalSourceRefSchema = z.object({
+  url: z.string().max(MAX_PROPOSAL_SOURCE_URL_CHARS),
+  title: z.string().max(MAX_PROPOSAL_TEXT_CHARS),
+})
+
 /** A stored claim proposal. */
 export const ClaimProposalSchema = z.object({
   kind: z.literal('claim'),
@@ -96,6 +107,12 @@ export const ClaimProposalSchema = z.object({
   createdAt: z.string(),
   status: z.enum(['pending', 'accepted', 'rejected']),
   duplicateOf: z.string().nullable(),
+  /**
+   * Sources the claim was derived from (#1459). Optional so proposals stored
+   * before research receipts existed (and model extraction over a local note)
+   * still parse.
+   */
+  sourceRefs: z.array(ProposalSourceRefSchema).max(MAX_PROPOSAL_SOURCES).optional(),
 })
 
 /** A stored proposal of either kind. */

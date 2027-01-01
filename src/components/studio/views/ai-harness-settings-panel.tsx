@@ -7,7 +7,6 @@ import {
   Cpu,
   Plug,
   Check,
-  BookOpen,
   Zap,
   RefreshCw,
   Globe,
@@ -22,6 +21,7 @@ import { DEFAULT_LOCAL_MODELS, LOCAL_PROVIDER_ID, isChromeAIAvailable, validateO
 import { translate as tAi } from '@/lib/i18n/messages/ai'
 import { Field, PROVIDERS } from './ai-harness-settings'
 import { SwitchToggle } from '../ui/shared-primitives'
+import { AiHarnessCapabilityToggles } from './ai-harness-capability-toggles'
 
 interface SettingsPanelProps {
   settings: {
@@ -33,6 +33,7 @@ interface SettingsPanelProps {
     ollamaCpuOnly: boolean
     ollamaBaseUrl: string
     allowWebResearch: boolean
+    retainResearchExcerpts: boolean
     customModel: string
     ollamaModels: string[]
     localDevice: 'wasm' | 'webgpu'
@@ -46,6 +47,7 @@ interface SettingsPanelProps {
     setOllamaCpuOnly: (v: boolean) => void
     setOllamaBaseUrl: (u: string) => void
     setAllowWebResearch: (v: boolean) => void
+    setRetainResearchExcerpts: (v: boolean) => void
     setCustomModel: (m: string) => void
     handleRefreshOllamaModels: () => void | Promise<void>
     setLocalDevice: (d: 'wasm' | 'webgpu') => void
@@ -247,11 +249,11 @@ const EngineSelect = ({
 export const AiHarnessSettingsPanel = ({ settings, actions, status }: SettingsPanelProps) => {
   const {
     provider, model, apiKey, showKey, augment, ollamaCpuOnly, ollamaBaseUrl,
-    allowWebResearch, customModel, ollamaModels, localDevice,
+    allowWebResearch, retainResearchExcerpts, customModel, ollamaModels, localDevice,
   } = settings
   const {
     setProvider, setModel, setApiKey, setShowKey, setAugment, setOllamaCpuOnly,
-    setOllamaBaseUrl, setAllowWebResearch, setCustomModel,
+    setOllamaBaseUrl, setAllowWebResearch, setRetainResearchExcerpts, setCustomModel,
     handleRefreshOllamaModels, setLocalDevice,
   } = actions
   const { entityCount, effectiveModel, selectedEngineTarget, isLoading } = status
@@ -405,20 +407,13 @@ export const AiHarnessSettingsPanel = ({ settings, actions, status }: SettingsPa
             </>
           )}
 
-          <SwitchToggle
-            label={tAi('ai.settings.augment.label')}
-            description={tAi('ai.settings.augment.description')}
-            icon={BookOpen}
-            checked={augment}
-            onToggle={() => { setAugment(!augment) }}
-          />
-
-          <SwitchToggle
-            label={tAi('ai.settings.webResearch.label')}
-            description={tAi('ai.settings.webResearch.description')}
-            icon={Globe}
-            checked={allowWebResearch}
-            onToggle={() => { setAllowWebResearch(!allowWebResearch) }}
+          <AiHarnessCapabilityToggles
+            augment={augment}
+            setAugment={setAugment}
+            allowWebResearch={allowWebResearch}
+            setAllowWebResearch={setAllowWebResearch}
+            retainResearchExcerpts={retainResearchExcerpts}
+            setRetainResearchExcerpts={setRetainResearchExcerpts}
           />
         </div>
       </div>

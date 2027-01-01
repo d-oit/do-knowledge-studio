@@ -6,7 +6,8 @@
  * existing entity and claim actions, which means a single Undo reverses the
  * accept exactly like a manual edit (ADR 054).
  */
-import type { SynthesisProposal } from '@/lib/synthesis/types'
+import type { ClaimProposal, SynthesisProposal } from '@/lib/synthesis/types'
+import { MAX_PROVENANCE_CHARS } from '@/lib/synthesis/schema'
 import type { Entity } from '../types'
 import type { StudioState } from '../store-types'
 import type { StudioSlice } from './slice-types'
@@ -25,6 +26,36 @@ const withStatus = (
   status: SynthesisProposal['status'],
 ): SynthesisProposal[] =>
   proposals.map((proposal) => (proposal.id === id ? { ...proposal, status } : proposal))
+
+/** Hostname of a proposal's first source, or '' when it cannot be parsed. */
+const sourceHostname = (url: string): string => {
+  try {
+    return new URL(url).hostname
+  } catch {
+    return ''
+  }
+}
+
+/**
+ * Provenance written onto a claim accepted from a proposal (#1459).
+ *
+ * A model extraction keeps `ai:<model>`. A research-derived proposal cites the
+ * web source it was quoted from instead, because the model did not assert the
+ * statement — the page did. The label stays short and never carries the full
+ * URL, query string, or any credential.
+ */
+const claimProvenance = (proposal: ClaimProposal): string => {
+  const ref = proposal.sourceRefs?.[0]
+  if (ref === undefined) return `ai:${proposal.model}`
+  const host = sourceHostname(ref.url)
+  // A hostname is already lowercase; a title-derived label is normalized to
+  // match so provenance is stable regardless of the source's capitalization.
+  const label = host !== '' ? host : ref.title.trim().toLowerCase()
+  const provenance = label === '' ? 'web:source' : `web:${label}`
+  return provenance.length > MAX_PROVENANCE_CHARS
+    ? provenance.slice(0, MAX_PROVENANCE_CHARS)
+    : provenance
+}
 
 /** Builds the entity an accepted entity proposal creates. */
 const toEntity = (proposal: Extract<SynthesisProposal, { kind: 'entity' }>): Entity => {
@@ -75,7 +106,7 @@ export const createProposalsSlice: StudioSlice<ProposalsSlice> = (set, get) => (
         ...(proposal.evidence === '' ? {} : { evidence: proposal.evidence }),
         confidence: proposal.confidence,
         verification: 'unverified',
-        source: `ai:${proposal.model}`,
+        source: claimProvenance(proposal),
       })
     }
     set((state) => ({ proposals: withStatus(state.proposals, id, 'accepted') }))
