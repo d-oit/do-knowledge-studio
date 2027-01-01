@@ -27,7 +27,7 @@
     "bench:measure": "vitest bench --run --config vitest.bench.config.ts",
     "test:e2e": "playwright test",
     "test:ladybird": "node scripts/ladybird/smoke.mjs",
-    "test:e2e:offline": "PLAYWRIGHT_PRODUCTION=1 playwright test e2e/offline-views.spec.ts --project=chromium",
+    "test:e2e:offline": "PLAYWRIGHT_PRODUCTION=1 playwright test e2e/offline-views.spec.ts e2e/pwa-upgrade.spec.ts --project=chromium",
     "eval:answers": "vitest run src/lib/ai/eval/harness.test.ts --reporter=verbose",
     "build:mcp": "pnpm --filter dks-mcp build",
     "build:cli": "pnpm --filter dks-cli build",
