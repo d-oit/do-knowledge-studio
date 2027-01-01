@@ -1,7 +1,8 @@
 # ADR 063: PWA app-shell generation-based cache naming with a rollback window
 
-**Status**: Proposed
+**Status**: Accepted
 **Date**: 2026-12-28
+**Accepted**: 2027-01-01 — real-browser evidence in Plan 296 (`e2e/pwa-upgrade.spec.ts`)
 **Plan**: 288 (PR 2, increment 1)
 **Related**: `public/sw.js`, `scripts/generate-precache-manifest.mjs`, `src/lib/studio/pwa-cache.ts`, `e2e/pwa-cache-policy.spec.ts`
 
@@ -56,11 +57,20 @@ generation identity that the worker reads at install time.
 - A client mid-session on build A keeps working after build B activates, because
   A's generation cache is retained for the rollback window.
 - Cache names are inspectable per release (`dks-static-<epochMs>`).
-- **Deferred to later PR 2 increments (not in this change):** user-controlled
-  update timing (remove automatic `skipWaiting()` + an "Update available" UI in
-  `service-worker-registration.tsx`), multi-tab update coordination, and
-  two-generation real-browser upgrade e2e. `skipWaiting()` on install success is
-  intentionally retained here.
-- **Risk to validate in a real browser before promoting:** the rollback window
-  bounds storage to ~2 app-shell generations; the fetch write path depends on
-  `getStaticCacheName()` re-deriving correctly after a worker restart.
+- **Delivered in later PR 2 increments:** user-controlled update timing (install
+  no longer calls `skipWaiting()`; `service-worker-registration.tsx` shows an
+  "Update available" notice and posts `SKIP_WAITING` only when the user accepts).
+- **Validated in a real browser (Plan 296, `e2e/pwa-upgrade.spec.ts`):** a
+  two-generation deploy keeps the running generation cached while the next
+  waits, both generations survive an accepted upgrade, a third generation prunes
+  the oldest (the window is bounded, verified by shrinking
+  `ROLLBACK_GENERATIONS` to 1 and watching the spec fail), a failed install
+  leaves the previous worker in control with no update affordance, and every
+  controlled tab reloads exactly once on activation.
+- **One previous generation is the whole rollback budget.** The window is
+  counted in generations, not time: a deploy that is superseded twice before a
+  user reloads can no longer be rolled back to the generation they are actually
+  running. Raising `ROLLBACK_GENERATIONS` trades storage for that.
+- **Storage bound:** the window bounds the shell to two generations; the fetch
+  write path re-derives its cache name from the manifest after a worker restart,
+  which the two-generation spec exercises across a real reload.
