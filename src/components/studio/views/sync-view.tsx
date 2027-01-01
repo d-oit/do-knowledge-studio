@@ -223,7 +223,7 @@ export const SyncView = () => {
     })
   }), [])
 
-  const handleJoin = useCallback(() => {
+  const handleJoin = useCallback(async () => {
     const candidate = inputRoomId.trim()
     const invite = candidate === '' ? null : parseInvite(candidate)
     if (invite !== null && !invite.ok) {
@@ -244,7 +244,7 @@ export const SyncView = () => {
     addEvent('join', t('sync.event.joining', id))
 
     try {
-      void ensurePersistenceReady()
+      await ensurePersistenceReady()
       const roomOptions = {
         ...(password === '' ? {} : { password }),
         ...(iceServers.length === 0 ? {} : { iceServers }),

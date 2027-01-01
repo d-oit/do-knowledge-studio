@@ -23,6 +23,15 @@ export default defineConfig({
     unstubGlobals: true,
     pool: 'threads',
     maxWorkers: '50%',
+    // Preload a filter for undici's ExperimentalWarning (DecompressInterceptor)
+    // before jsdom environment setup triggers it in each worker. The warning
+    // fires when `new JSDOM()` calls undici's interceptors.decompress(), which
+    // happens during environment setup — before setupFiles run. NODE_OPTIONS
+    // is the only mechanism that preloads early enough. See
+    // scripts/filter-experimental-warnings.cjs for details.
+    env: {
+      NODE_OPTIONS: `--require=${path.resolve(import.meta.dirname, './scripts/filter-experimental-warnings.cjs')}`,
+    },
     // Test-source types are checked separately by `pnpm run typecheck:test`;
     // Vitest's experimental typecheck feature duplicates that gate and emits a warning.
     coverage: {

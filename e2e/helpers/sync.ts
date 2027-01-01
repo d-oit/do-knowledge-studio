@@ -4,6 +4,7 @@ import { navClick, waitForAppReady } from './navigation'
 
 const SYNC_DATABASE_NAME = 'dks-sync'
 const SYNC_UPDATES_STORE_NAME = 'updates'
+const JOIN_TIMEOUT_MS = 45_000
 
 /** Two distinct origins; separate origins guarantee no BroadcastChannel path. */
 export const SYNC_ORIGIN_A = 'http://localhost:3000'
@@ -116,7 +117,8 @@ export const joinSyncRoom = async (
     await page.getByLabel('Room password').fill(password)
   }
   await page.getByRole('button', { name: 'Join' }).click()
-  await expect(page.getByRole('button', { name: 'Leave' })).toBeVisible({ timeout: 45_000 })
+  await expect(page.getByRole('button', { name: 'Leave' })).toBeVisible({ timeout: JOIN_TIMEOUT_MS })
+  await expect(page.getByText(`Joined room ${roomId}`, { exact: true }).last()).toBeVisible({ timeout: JOIN_TIMEOUT_MS })
 }
 
 /** Wait until the provider reports a live peer (not merely room-active). */
@@ -141,6 +143,8 @@ const ICE_PROBE_TIMEOUT_MS = 5_000
 export const probeIceGatherCapability = async (page: Page): Promise<boolean> =>
   page.evaluate(async (probeTimeoutMs) => {
     const pc = new RTCPeerConnection()
+    // An offer with no media or data channel has no m-line, so ICE never starts.
+    pc.createDataChannel('ice-capability-probe')
     const firstCandidate = new Promise<boolean>((resolve) => {
       pc.onicecandidate = (event) => {
         if (event.candidate) resolve(true)
@@ -193,13 +197,22 @@ export const probeSignalingExchange = async (browser: Browser): Promise<boolean>
   const room = `signaling-probe-${randomUUID()}`
   const openProbePage = async (origin: string) => {
     const context = await browser.newContext()
-    const page = await context.newPage()
-    await page.goto(origin)
-    return { context, page }
+    try {
+      const page = await context.newPage()
+      await page.goto(origin)
+      return { context, page }
+    } catch (error) {
+      await context.close()
+      throw error
+    }
   }
-  const deviceA = await openProbePage(SYNC_ORIGIN_A)
-  const deviceB = await openProbePage(SYNC_ORIGIN_B)
+  let deviceA: Awaited<ReturnType<typeof openProbePage>> | undefined
+  let deviceB: Awaited<ReturnType<typeof openProbePage>> | undefined
   try {
+    deviceA = await openProbePage(SYNC_ORIGIN_A)
+    deviceB = await openProbePage(SYNC_ORIGIN_B)
+    // Join failures are product regressions and must fail loudly. Only the
+    // peer-badge probes below convert an unreachable signaling path to a skip.
     await joinSyncRoom(deviceA.page, room, SIGNALING_PROBE_PASSWORD)
     await joinSyncRoom(deviceB.page, room, SIGNALING_PROBE_PASSWORD)
     const results = await Promise.allSettled([
@@ -207,11 +220,9 @@ export const probeSignalingExchange = async (browser: Browser): Promise<boolean>
       expect(deviceB.page.getByText('Peers connected')).toBeVisible({ timeout: SIGNALING_PROBE_TIMEOUT_MS }),
     ])
     return results.every((result) => result.status === 'fulfilled')
-  } catch {
-    return false
   } finally {
-    await deviceA.context.close()
-    await deviceB.context.close()
+    await deviceA?.context.close()
+    await deviceB?.context.close()
   }
 }
 

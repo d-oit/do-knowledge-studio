@@ -1,18 +1,40 @@
-import { getSyncDoc, getDoc } from './doc'
+import { getSyncDoc, getDoc, onRoomJoin } from './doc'
 import { entityToYMap, claimToYMap } from './types'
 import { getConflictResolutionKey, mergeEntities, mergeClaims, type FieldConflict, type MergeResult } from './merge'
 import { recordEntityRevision } from '@/lib/studio/revision-capture'
 import { hasEntityChanged } from '@/lib/studio/revision-model'
-import { isTombstoned, addTombstone, getTombstone } from './tombstones'
+import {
+  isTombstoned,
+  addTombstone,
+  getCanonicalDeleteTombstone,
+  getTombstoneClock,
+  isCanonicallyDeleted,
+} from './tombstones'
 import { clockFromRecord, compareClocks, readRecordClock, setVersionedRecord } from './causality'
 import { validateInboundEntity, validateInboundClaim } from './inbound'
 import { resolveEntityConflict, resolveClaimConflict } from './conflict'
-import { ORIGIN_OUTBOUND, reconcileMergedRecords } from './merge-reconciliation'
+import { ORIGIN_OUTBOUND, nextConflictTimestamp, reconcileMergedRecords } from './merge-reconciliation'
 import { computeScopeDelta, getScopeEntityIds, filterEntitiesForSync, filterClaimsForSync } from './scope'
 import { writeScopedEntities, writeScopedClaims } from './bridge-scope-filter'
+import {
+  getYjsEntities,
+  getYjsClaims,
+  getScopeHiddenRecordIds,
+  reconcileDocToScope,
+} from './sync-records'
+import type { SyncScope } from 'dks-core'
 import type { Entity, Claim } from '@/lib/studio/types'
 import { useStudioStore } from '@/lib/studio/store'
 import { translate as t } from '@/lib/i18n/messages/sync'
+
+export {
+  getYjsEntities,
+  getYjsClaims,
+  setYjsEntity,
+  removeYjsEntity,
+  setYjsClaim,
+  removeYjsClaim,
+} from './sync-records'
 
 type Unsubscribe = () => void
 
@@ -21,8 +43,9 @@ let outboundSubscribed = false
 let applyingInbound = false
 let previousEntities: Entity[] = []
 let previousClaims: Claim[] = []
-/** Entity IDs that were in scope on the last outbound sync pass (#1448 PR 2). */
+/** Entity IDs and scope from the last outbound sync pass (#1448 PR 2). */
 let previousScopeIds: Set<string> = new Set()
+let previousScope: SyncScope | null = null
 type SyncConflictListener = (conflicts: FieldConflict[]) => void
 const syncConflictListeners = new Set<SyncConflictListener>()
 
@@ -34,63 +57,17 @@ export function subscribeSyncConflicts(listener: SyncConflictListener): Unsubscr
   }
 }
 
-/** Read all non-tombstoned entities from the Yjs sync document. */
-export function getYjsEntities(): Entity[] {
-  const sync = getSyncDoc()
-  const entities: Entity[] = []
-  sync.entities.forEach((data, id) => {
-    const result = validateInboundEntity(data)
-    if (result.success && result.data.id === id &&
-        !isTombstoned(id, 'entities', clockFromRecord(data))) entities.push(result.data)
-  })
-  return entities
-}
-
-/** Read all non-tombstoned claims from the Yjs sync document. */
-export function getYjsClaims(): Claim[] {
-  const sync = getSyncDoc()
-  const claims: Claim[] = []
-  sync.claims.forEach((data, id) => {
-    const result = validateInboundClaim(data)
-    if (result.success && result.data.id === id &&
-        !isTombstoned(id, 'claims', clockFromRecord(data))) claims.push(result.data)
-  })
-  return claims
-}
-
-/** Write an entity to the Yjs sync document. */
-export function setYjsEntity(entity: Entity): void {
-  const sync = getSyncDoc()
-  setVersionedRecord(sync.entities, 'entities', entity.id, entityToYMap(entity), getTombstone(entity.id)?.clock)
-}
-
-/** Delete an entity from the Yjs sync document and add a tombstone. */
-export function removeYjsEntity(id: string): void {
-  addTombstone(id)
-}
-
-/** Write a claim to the Yjs sync document. */
-export function setYjsClaim(claim: Claim): void {
-  const sync = getSyncDoc()
-  setVersionedRecord(sync.claims, 'claims', claim.id, claimToYMap(claim), getTombstone(claim.id, 'claims')?.clock)
-}
-
-/** Delete a claim from the Yjs sync document and add a tombstone. */
-export function removeYjsClaim(id: string): void {
-  addTombstone(id, undefined, 'claims')
-}
-
 /** Merge local entities and claims into the Yjs sync document with conflict tracking. */
 export function mergeIntoYjs(
   entities: Entity[],
   claims: Claim[],
 ): MergeResult<{ entities: Entity[]; claims: Claim[] }> {
-  // Scope enforcement (#1448 PR 2): filter input through the active scope
-  // before merging into the Y.Doc. Out-of-scope entities never enter the
-  // shared document. In `all` mode (default), no filtering is applied.
+  // Reconcile records written under an earlier scope before reading the doc;
+  // filtering only the input would leak a pre-populated document into merged.
   const sync = getSyncDoc()
-  const existingEntities = getYjsEntities()
-  const existingClaims = getYjsClaims()
+  const existing = reconcileDocToScope(entities, claims)
+  const existingEntities = existing.entities
+  const existingClaims = existing.claims
   const allEntities = [...existingEntities, ...entities]
   const scopedEntities = filterEntitiesForSync(entities)
   const scopedClaims = filterClaimsForSync(claims, allEntities)
@@ -110,7 +87,7 @@ export function mergeIntoYjs(
   for (const [kind, map] of [['entity', sync.entities], ['claim', sync.claims]] as const) {
     map.forEach((raw, id) => {
       const recordKind = kind === 'entity' ? 'entities' : 'claims'
-      const tombstone = getTombstone(id, recordKind)
+      const tombstone = getCanonicalDeleteTombstone(id, recordKind)
       if (!tombstone?.clock) return
       const validated = kind === 'entity'
         ? validateInboundEntity(raw)
@@ -174,7 +151,7 @@ export function applyRemoteUpdate(
 
   const entityMap = new Map(
     localEntities.filter((entity) =>
-      !isTombstoned(entity.id, 'entities', readRecordClock('entities', entity.id)),
+      !isCanonicallyDeleted(entity.id, 'entities', readRecordClock('entities', entity.id)),
     ).map((entity) => [entity.id, entity]),
   )
   for (const remote of validEntities) {
@@ -185,7 +162,7 @@ export function applyRemoteUpdate(
 
   const claimMap = new Map(
     localClaims.filter((claim) =>
-      !isTombstoned(claim.id, 'claims', readRecordClock('claims', claim.id)),
+      !isCanonicallyDeleted(claim.id, 'claims', readRecordClock('claims', claim.id)),
     ).map((claim) => [claim.id, claim]),
   )
   for (const remote of validClaims) {
@@ -222,20 +199,13 @@ export function destroyBridge(): void {
   previousEntities = []
   previousClaims = []
   previousScopeIds = new Set()
+  previousScope = null
 }
 
 /** Initialize Yjs persistence and indexing. */
 export async function initSync(): Promise<void> {
   const { initPersistence } = await import('./doc')
   await initPersistence()
-}
-
-function nextConflictTimestamp(previous?: string): string {
-  const previousMilliseconds = previous ? Date.parse(previous) : Number.NaN
-  const nextMilliseconds = Number.isNaN(previousMilliseconds)
-    ? Date.now()
-    : Math.max(Date.now(), previousMilliseconds + 1)
-  return new Date(nextMilliseconds).toISOString()
 }
 
 /** Apply validated conflict choices to canonical state and the Yjs replica. */
@@ -339,11 +309,11 @@ export function applyConflictResolution(
       }
       for (const entity of nextEntities) {
         if (!touchedEntities.has(entity.id)) continue
-        setVersionedRecord(sync.entities, 'entities', entity.id, entityToYMap(entity), getTombstone(entity.id)?.clock)
+        setVersionedRecord(sync.entities, 'entities', entity.id, entityToYMap(entity), getTombstoneClock(entity.id))
       }
       for (const claim of nextClaims) {
         if (!touchedClaims.has(claim.id)) continue
-        setVersionedRecord(sync.claims, 'claims', claim.id, claimToYMap(claim), getTombstone(claim.id, 'claims')?.clock)
+        setVersionedRecord(sync.claims, 'claims', claim.id, claimToYMap(claim), getTombstoneClock(claim.id, 'claims'))
       }
     }, ORIGIN_OUTBOUND)
   } finally {
@@ -363,14 +333,15 @@ export function commitMergedState(entities: Entity[], claims: Claim[]): boolean 
   const normalizedClaims = validatedClaims.map((result) => result.success ? result.data : null)
     .filter((claim): claim is Claim => claim !== null)
   const state = useStudioStore.getState()
-  if (JSON.stringify(state.entities) === JSON.stringify(normalizedEntities) &&
-      JSON.stringify(state.claims) === JSON.stringify(normalizedClaims)) return true
+  const merged = applyRemoteUpdate(normalizedEntities, normalizedClaims, state.entities, state.claims)
+  if (JSON.stringify(state.entities) === JSON.stringify(merged.entities) &&
+      JSON.stringify(state.claims) === JSON.stringify(merged.claims)) return true
   applyingInbound = true
   try {
-    useStudioStore.setState({ entities: normalizedEntities, claims: normalizedClaims })
+    useStudioStore.setState({ entities: merged.entities, claims: merged.claims })
     useStudioStore.getState().pushHistory()
-    previousEntities = normalizedEntities
-    previousClaims = normalizedClaims
+    previousEntities = merged.entities
+    previousClaims = merged.claims
   } finally {
     applyingInbound = false
   }
@@ -385,30 +356,47 @@ export function startBidirectionalSync(): Unsubscribe {
   const store = useStudioStore
   previousEntities = store.getState().entities
   previousClaims = store.getState().claims
+  previousScope = store.getState().syncScope
   previousScopeIds = getScopeEntityIds(previousEntities)
+
+  // joinRoom sets the new room ID before emitting, and constructs transport
+  // only after this listener returns. Reconcile the dirty doc in that window.
+  const unsubscribeRoomJoin = onRoomJoin(() => {
+    const state = store.getState()
+    reconcileDocToScope(state.entities, state.claims)
+    previousEntities = state.entities
+    previousClaims = state.claims
+    previousScope = state.syncScope
+    previousScopeIds = getScopeEntityIds(state.entities)
+  })
 
   const unsubscribeStore = store.subscribe((state) => {
     if (applyingInbound) return
     const entitiesChanged = state.entities !== previousEntities
     const claimsChanged = state.claims !== previousClaims
-    if (!entitiesChanged && !claimsChanged) return
+    const scopeChanged = state.syncScope !== previousScope
+    if (!entitiesChanged && !claimsChanged && !scopeChanged) return
+    previousScope = state.syncScope
 
-    // Scope enforcement (#1448 PR 2): only entities in the active scope may
-    // enter the Y.Doc. Entities that left scope are tombstoned so peers drop
-    // them. In `all` mode (default), filtering is skipped for backward compat.
     const { inScope, outOfScope, filterActive } = computeScopeDelta(state.entities, previousScopeIds)
-    if (filterActive) previousScopeIds = inScope
-
     const sync = getSyncDoc()
     const doc = getDoc()
     doc.transact(() => {
-      if (entitiesChanged) {
-        writeScopedEntities(sync, state.entities, previousEntities, inScope, outOfScope, filterActive)
+      if (entitiesChanged || scopeChanged) {
+        writeScopedEntities(
+          sync, state.entities, previousEntities, inScope, outOfScope, filterActive, scopeChanged,
+        )
       }
-      if (claimsChanged) {
-        writeScopedClaims(sync, state.claims, previousClaims, inScope, filterActive)
+      if (claimsChanged || scopeChanged) {
+        writeScopedClaims(sync, state.claims, previousClaims, inScope, filterActive, scopeChanged)
       }
     }, ORIGIN_OUTBOUND)
+    // Entity links can expand or contract claim membership without a claims
+    // array change. Reconcile those cases and every explicit scope change.
+    if (scopeChanged || (filterActive && entitiesChanged)) {
+      reconcileDocToScope(state.entities, state.claims)
+    }
+    previousScopeIds = filterActive ? inScope : getScopeEntityIds(state.entities)
     previousEntities = state.entities
     previousClaims = state.claims
   })
@@ -426,7 +414,7 @@ export function startBidirectionalSync(): Unsubscribe {
           ? validateInboundEntity(raw)
           : validateInboundClaim(raw)
         if (!validated.success) return
-        const tombstone = getTombstone(id, recordKind)
+        const tombstone = getCanonicalDeleteTombstone(id, recordKind)
         if (!tombstone?.clock) return
         const relation = compareClocks(clockFromRecord(raw), tombstone.clock)
         if (relation !== null && relation !== 0) return
@@ -478,10 +466,15 @@ export function startBidirectionalSync(): Unsubscribe {
         applyingInbound = false
       }
     }
+    // Inbound updates never create scope tombstones. Only the filtered
+    // write-back enforces outbound scope, and existing hides stay excluded.
+    const scopeHidden = getScopeHiddenRecordIds(result)
+    const excludedEntities = new Set([...conflictedEntities, ...scopeHidden.entities])
+    const excludedClaims = new Set([...conflictedClaims, ...scopeHidden.claims])
     reconcileMergedRecords(
-      { entities: result.entities, claims: result.claims },
+      { entities: filterEntitiesForSync(result.entities), claims: filterClaimsForSync(result.claims, result.entities) },
       { entities: remoteEntities, claims: remoteClaims },
-      { entities: conflictedEntities, claims: conflictedClaims },
+      { entities: excludedEntities, claims: excludedClaims },
     )
   }
   doc.on('update', onUpdate)
@@ -490,6 +483,7 @@ export function startBidirectionalSync(): Unsubscribe {
   const unsubscribe = () => {
     unsubscribeStore()
     unsubscribeDoc()
+    unsubscribeRoomJoin()
     outboundSubscribed = false
   }
   unsubscribeFns.push(unsubscribe)

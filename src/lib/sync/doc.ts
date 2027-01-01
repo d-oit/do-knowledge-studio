@@ -4,6 +4,11 @@ import { IndexeddbPersistence } from 'y-indexeddb'
 import { WebrtcProvider } from 'y-webrtc'
 import type { SyncDoc } from './types'
 import { getSignalingServers, SIGNALING_SERVERS } from './discovery'
+import {
+  invalidateDeviceIdentityRecovery,
+  restoreDeviceIdentity,
+  SYNC_REPLICA_DB_NAME,
+} from './device-identity'
 import { sameIceServers, toRtcIceServers, type IceServerConfig } from './ice-config'
 import { bindCursorAwareness, unbindCursorAwareness } from './cursors'
 import { bindPresenceAwareness, unbindPresenceAwareness } from './presence'
@@ -25,8 +30,6 @@ export interface RoomJoinOptions {
 /** Awareness protocol instance for the current provider. */
 export type SyncAwareness = WebrtcProvider['awareness']
 
-/** IndexedDB database name for Yjs persistence. */
-const DB_NAME = 'dks-sync'
 /** Maximum wait for other tabs to release the plaintext Yjs database. */
 const SYNC_REPLICA_DELETE_TIMEOUT_MS = 5_000
 /** Prefix for WebRTC room names. */
@@ -44,6 +47,20 @@ let currentRoomId: string | null = null
 let lastRoomId: string | null = null
 let currentOpts: RoomJoinOptions | undefined
 let connectivityListenersAttached = false
+
+/** Listener runs after room identity changes and before any transport exists. */
+export type RoomJoinListener = (roomId: string) => void
+const roomJoinListeners = new Set<RoomJoinListener>()
+
+/** Register scope reconciliation that must finish before a provider is built. */
+export const onRoomJoin = (listener: RoomJoinListener): (() => void) => {
+  roomJoinListeners.add(listener)
+  return () => { roomJoinListeners.delete(listener) }
+}
+
+const emitRoomJoin = (roomId: string): void => {
+  for (const listener of [...roomJoinListeners]) listener(roomId)
+}
 
 /**
  * Drop broken WebRTC peers when the browser goes offline and reconnect the
@@ -109,11 +126,12 @@ export const getSyncDoc = (): SyncDoc => {
  */
 const createPersistence = (): IndexeddbPersistence | null => {
   if (isAtRestEncryptionEnabled()) return null
-  return new IndexeddbPersistence(DB_NAME, getDoc())
+  return new IndexeddbPersistence(SYNC_REPLICA_DB_NAME, getDoc())
 }
 
 /** Initialize IndexedDB persistence for the Yjs document and local room context. */
 export const initPersistence = async (): Promise<void> => {
+  await restoreDeviceIdentity()
   if (!currentPersistence) {
     currentPersistence = createPersistence()
   }
@@ -162,6 +180,7 @@ export const isPersistenceSynced = (): boolean => {
  * Returns null for an encrypted workspace, where no plaintext replica is kept.
  */
 export const ensurePersistenceReady = async (): Promise<IndexeddbPersistence | null> => {
+  await restoreDeviceIdentity()
   if (!currentPersistence) {
     currentPersistence = createPersistence()
   }
@@ -184,7 +203,7 @@ export const purgeSyncReplica = async (): Promise<void> => {
   }
   if (typeof indexedDB === 'undefined') return
   const { promise, resolve, reject } = Promise.withResolvers<void>()
-  const request = indexedDB.deleteDatabase(DB_NAME)
+  const request = indexedDB.deleteDatabase(SYNC_REPLICA_DB_NAME)
   const timeout = setTimeout(() => {
     reject(new Error('the plaintext Yjs replica could not be deleted before timeout'))
   }, SYNC_REPLICA_DELETE_TIMEOUT_MS)
@@ -198,7 +217,10 @@ export const purgeSyncReplica = async (): Promise<void> => {
   request.onblocked = () => {
     console.warn('Waiting for other tabs to close the plaintext Yjs replica')
   }
-  return promise
+  await promise
+  // The next gated replica creation must re-read and re-mirror identity before
+  // any surviving in-memory origin stamps can meet a new device ID.
+  invalidateDeviceIdentityRecovery()
 }
 
 const handleAtRestStorageChange = (event: StorageEvent): void => {
@@ -230,6 +252,10 @@ export const joinRoom = (roomId: string, opts?: RoomJoinOptions): RoomProvider =
         iceServers: opts.iceServers ? opts.iceServers.map((server) => ({ ...server, urls: [...server.urls] })) : undefined,
       }
     : undefined
+
+  // Scope reconciliation must finish while the new room ID is active and
+  // before y-webrtc can exchange the previously populated document.
+  emitRoomJoin(roomId)
 
   if (currentPersistence) {
     void currentPersistence.set(LAST_ROOM_ID_KEY, roomId).catch((error: unknown) => {

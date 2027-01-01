@@ -2,8 +2,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 
-const { mockStopViewHashSync } = vi.hoisted(() => ({
+const { mockStopViewHashSync, mockRestoreDeviceIdentity, mockRecoveryListeners } = vi.hoisted(() => ({
   mockStopViewHashSync: vi.fn(),
+  mockRestoreDeviceIdentity: vi.fn(),
+  mockRecoveryListeners: new Set<() => void>(),
 }))
 
 vi.mock('./sidebar', () => ({
@@ -90,6 +92,15 @@ vi.mock('@/lib/sync/bridge', () => ({
   startBidirectionalSync: vi.fn(() => vi.fn()),
 }))
 
+vi.mock('@/lib/sync/device-identity', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/sync/device-identity')>()),
+  restoreDeviceIdentity: mockRestoreDeviceIdentity,
+  subscribeDeviceIdentityRecovery: (listener: () => void) => {
+    mockRecoveryListeners.add(listener)
+    return () => { mockRecoveryListeners.delete(listener) }
+  },
+}))
+
 vi.mock('@/lib/studio/view-hash-sync', () => ({
   startViewHashSync: vi.fn(() => mockStopViewHashSync),
 }))
@@ -146,6 +157,8 @@ import { startViewHashSync } from '@/lib/studio/view-hash-sync'
 describe('AppShell', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mockRestoreDeviceIdentity.mockResolvedValue('device-id')
+    mockRecoveryListeners.clear()
     currentView = 'home'
     editingEntityId = null
     mockRefusal = null
@@ -331,6 +344,40 @@ describe('AppShell', () => {
 
     expect(startBidirectionalSync).not.toHaveBeenCalled()
     expect(startViewHashSync).not.toHaveBeenCalled()
+  })
+
+  it('waits for durable identity recovery before starting the bridge', async () => {
+    let resolveIdentity: ((deviceId: string) => void) | null = null
+    mockRestoreDeviceIdentity.mockReturnValue(new Promise<string>((resolve) => {
+      resolveIdentity = resolve
+    }))
+    render(<AppShell />)
+
+    await waitFor(() => expect(mockRestoreDeviceIdentity).toHaveBeenCalled())
+    expect(startBidirectionalSync).not.toHaveBeenCalled()
+
+    await act(async () => {
+      resolveIdentity?.('device-id')
+      await Promise.resolve()
+    })
+    await waitFor(() => expect(startBidirectionalSync).toHaveBeenCalled())
+  })
+
+  it('re-arms the bridge after a transient identity recovery failure', async () => {
+    mockRestoreDeviceIdentity.mockRejectedValueOnce(new Error('transient identity failure'))
+    render(<AppShell />)
+
+    await waitFor(() => expect(mockRestoreDeviceIdentity).toHaveBeenCalledTimes(1))
+    expect(startBidirectionalSync).not.toHaveBeenCalled()
+    expect(mockRecoveryListeners.size).toBe(1)
+
+    await act(async () => {
+      for (const listener of [...mockRecoveryListeners]) listener()
+      await Promise.resolve()
+    })
+
+    await waitFor(() => expect(startBidirectionalSync).toHaveBeenCalledTimes(1))
+    expect(mockRecoveryListeners.size).toBe(0)
   })
 
   it('starts sync services on a normal hydration', async () => {

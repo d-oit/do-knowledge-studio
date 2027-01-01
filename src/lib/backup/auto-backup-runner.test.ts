@@ -5,6 +5,7 @@ import {
   stagingFileName,
   type AutoBackupCorpus,
   type AutoBackupDeps,
+  type AutoBackupOutcome,
 } from './auto-backup-runner'
 import {
   corpusSignature,
@@ -48,6 +49,7 @@ const makeDeps = (existingNewestFirst: string[] = []): AutoBackupDeps & {
 } => {
   const written: string[] = []
   const removed: string[] = []
+  let runSeq = 0
   const rawArchive = '{"format":"do-knowledge-studio-backup"}'
   return {
     now: () => new Date('2026-12-04T11:00:00Z'),
@@ -65,9 +67,77 @@ const makeDeps = (existingNewestFirst: string[] = []): AutoBackupDeps & {
     // Default mock: verification passes. Tests override to simulate failure.
     verifyArchive: vi.fn(async () => ({ ok: true })),
     removeArchive: vi.fn(async (_dir: DirectoryHandle, name: string) => void removed.push(name)),
+    newRunId: () => `run-${++runSeq}`,
     written,
     removed,
   }
+}
+
+/** One-entity corpus for a distinct archive identity. */
+const entityCorpus = (id: string): AutoBackupCorpus =>
+  ({
+    ...CORPUS,
+    entities: [{ id, updatedAt: '2026-12-04T10:00:00.000Z', content: `body ${id}` }],
+  }) as unknown as AutoBackupCorpus
+
+/** Resolvable gate used to pause an in-flight write. */
+const deferred = (): { promise: Promise<void>; resolve: () => void } => {
+  let resolve: () => void = () => undefined
+  const promise = new Promise<void>((done) => {
+    resolve = done
+  })
+  return { promise, resolve }
+}
+
+/** In-memory archive folder for coordination tests (#1506). */
+const makeFileDeps = (initial: Record<string, string> = {}) => {
+  const files = new Map<string, string>(Object.entries(initial))
+  let runSeq = 0
+  const deps: AutoBackupDeps = {
+    now: () => new Date('1970-01-01T00:00:00.000Z'),
+    isDue: isBackupDue,
+    buildArchive: vi.fn(async (corpus: AutoBackupCorpus) => {
+      const first = (corpus as unknown as { entities: { id: string }[] }).entities[0]
+      return `archive:${first?.id ?? 'empty'}`
+    }),
+    listArchives: vi.fn(async () =>
+      [...files.keys()].filter(isManagedArchiveName).sort().reverse(),
+    ),
+    writeArchive: vi.fn(async (_dir: DirectoryHandle, name: string, raw: string) => {
+      files.set(name, raw)
+    }),
+    readArchive: vi.fn(async (_dir: DirectoryHandle, name: string) => {
+      const value = files.get(name)
+      if (value === undefined) throw new Error(`missing ${name}`)
+      return value
+    }),
+    verifyArchive: vi.fn(async (raw: string) => ({ ok: raw.startsWith('archive:') })),
+    removeArchive: vi.fn(async (_dir: DirectoryHandle, name: string) => {
+      files.delete(name)
+    }),
+    isSameEntry: async (a: DirectoryHandle, b: DirectoryHandle) =>
+      a === b || a.name === b.name,
+    newRunId: () => `run-${++runSeq}`,
+  }
+  return { deps, files }
+}
+
+/** Pauses the first archive write until the test releases it (#1506). */
+const pauseFirstWrite = (deps: AutoBackupDeps) => {
+  const firstWriteStarted = deferred()
+  const releaseFirstWrite = deferred()
+  let pauseOnce = true
+  const realWrite = deps.writeArchive
+  const writeSpy = vi.fn(async (dir: DirectoryHandle, name: string, raw: string) => {
+    if (pauseOnce) {
+      pauseOnce = false
+      firstWriteStarted.resolve()
+      await releaseFirstWrite.promise
+    }
+    await realWrite(dir, name, raw)
+  })
+  deps.writeArchive = writeSpy
+  return { firstWriteStarted, releaseFirstWrite, writeSpy }
 }
 
 describe('runAutoBackup', () => {
@@ -79,7 +149,7 @@ describe('runAutoBackup', () => {
     expect(outcome.fileName).toBe('dks-backup-20261204-110000.dksb')
     // Staged write first, then promotion to the final managed name (#1455 PR 4).
     expect(deps.written).toEqual([
-      '.dks-staging-dks-backup-20261204-110000.dksb.tmp',
+      stagingFileName('dks-backup-20261204-110000.dksb', 'run-1'),
       'dks-backup-20261204-110000.dksb',
     ])
   })
@@ -293,12 +363,12 @@ describe('runAutoBackup', () => {
     expect(outcome.ran).toBe(true)
     // Staging + final promotion (#1455 PR 4).
     expect(deps.written).toEqual([
-      '.dks-staging-dks-backup-20261201-110000.dksb.tmp',
+      stagingFileName('dks-backup-20261201-110000.dksb', 'run-1'),
       'dks-backup-20261201-110000.dksb',
     ])
     // The older-stamped new file must survive the rotation pass.
     expect(deps.removed).toEqual([
-      '.dks-staging-dks-backup-20261201-110000.dksb.tmp',
+      stagingFileName('dks-backup-20261201-110000.dksb', 'run-1'),
     ])
   })
 
@@ -308,12 +378,12 @@ describe('runAutoBackup', () => {
     expect(outcome.ran).toBe(true)
     // Staging + final promotion (#1455 PR 4).
     expect(deps.written).toEqual([
-      '.dks-staging-dks-backup-20261204-110000-1.dksb.tmp',
+      stagingFileName('dks-backup-20261204-110000-1.dksb', 'run-1'),
       'dks-backup-20261204-110000-1.dksb',
     ])
     // Only the staging file is removed after promotion.
     expect(deps.removed).toEqual([
-      '.dks-staging-dks-backup-20261204-110000-1.dksb.tmp',
+      stagingFileName('dks-backup-20261204-110000-1.dksb', 'run-1'),
     ])
   })
 
@@ -389,7 +459,7 @@ describe('runAutoBackup', () => {
     expect(outcome.verificationFailed).toBe(true)
     // Both the corrupt final file and the staging file are removed.
     expect(deps.removed).toContain(outcome.fileName)
-    expect(deps.removed).toContain(stagingFileName(outcome.fileName!))
+    expect(deps.removed).toContain(stagingFileName(outcome.fileName!, 'run-1'))
     // The pre-existing valid archive is NOT touched.
     expect(deps.removed).not.toContain('dks-backup-20261203-090000.dksb')
   })
@@ -408,7 +478,7 @@ describe('runAutoBackup', () => {
     expect(outcome.reason).toBe('verification-failed')
     expect(outcome.verificationFailed).toBe(true)
     expect(deps.removed).toContain(outcome.fileName)
-    expect(deps.removed).toContain(stagingFileName(outcome.fileName!))
+    expect(deps.removed).toContain(stagingFileName(outcome.fileName!, 'run-1'))
     expect(deps.removed).not.toContain('dks-backup-20261203-090000.dksb')
   })
 
@@ -424,7 +494,7 @@ describe('runAutoBackup', () => {
     // The final managed name must NEVER have been written.
     expect(deps.written).not.toContain(outcome.fileName)
     // Only the staging file was written and then removed.
-    const staging = stagingFileName(outcome.fileName!)
+    const staging = stagingFileName(outcome.fileName!, 'run-1')
     expect(deps.written).toEqual([staging])
     expect(deps.removed).toEqual([staging])
   })
@@ -438,7 +508,7 @@ describe('runAutoBackup', () => {
     expect(outcome.ran).toBe(false)
     expect(outcome.reason).toBe('verification-failed')
     expect(deps.written).not.toContain(outcome.fileName)
-    const staging = stagingFileName(outcome.fileName!)
+    const staging = stagingFileName(outcome.fileName!, 'run-1')
     expect(deps.written).toEqual([staging])
     expect(deps.removed).toEqual([staging])
     expect(deps.removed).not.toContain('dks-backup-20261203-090000.dksb')
@@ -448,7 +518,7 @@ describe('runAutoBackup', () => {
     const deps = makeDeps()
     const outcome = await runAutoBackup(dueSettings, CORPUS, makeDir(), deps)
     expect(outcome.ran).toBe(true)
-    const staging = stagingFileName(outcome.fileName!)
+    const staging = stagingFileName(outcome.fileName!, 'run-1')
     // Write order: staging first, then the final managed name.
     expect(deps.written).toEqual([staging, outcome.fileName])
     // Staging file is cleaned up after promotion.
@@ -467,7 +537,7 @@ describe('runAutoBackup', () => {
     const outcome = await runAutoBackup(dueSettings, CORPUS, makeDir(), deps)
     expect(outcome.ran).toBe(false)
     expect(outcome.reason).toBe('verification-failed')
-    const staging = stagingFileName(outcome.fileName!)
+    const staging = stagingFileName(outcome.fileName!, 'run-1')
     // Both the staging file and any partial final file are cleaned up.
     expect(deps.removed).toContain(staging)
     expect(deps.removed).toContain(outcome.fileName)
@@ -501,7 +571,7 @@ describe('runAutoBackup', () => {
   })
 
   it('staging name never matches the managed archive pattern (#1455 PR 4)', () => {
-    expect(isManagedArchiveName(stagingFileName('dks-backup-20261204-110000.dksb'))).toBe(false)
+    expect(isManagedArchiveName(stagingFileName('dks-backup-20261204-110000.dksb', 'run-1'))).toBe(false)
   })
 
   it('reports verification-failed and removes only the staging file on read-back failure (#1455 PR 4)', async () => {
@@ -515,7 +585,7 @@ describe('runAutoBackup', () => {
     expect(outcome.verificationFailed).toBe(true)
     // Only the staging file is removed; the pre-existing valid archive and
     // the (never-written) final name are NOT touched.
-    expect(deps.removed).toEqual([stagingFileName(outcome.fileName!)])
+    expect(deps.removed).toEqual([stagingFileName(outcome.fileName!, 'run-1')])
     expect(deps.removed).not.toContain('dks-backup-20261203-090000.dksb')
     expect(deps.removed).not.toContain(outcome.fileName)
   })
@@ -530,7 +600,7 @@ describe('runAutoBackup', () => {
     expect(outcome.ran).toBe(false)
     expect(outcome.reason).toBe('verification-failed')
     expect(outcome.verificationFailed).toBe(true)
-    expect(deps.removed).toEqual([stagingFileName(outcome.fileName!)])
+    expect(deps.removed).toEqual([stagingFileName(outcome.fileName!, 'run-1')])
     expect(deps.removed).not.toContain('dks-backup-20261203-090000.dksb')
   })
 
@@ -549,7 +619,7 @@ describe('runAutoBackup', () => {
     expect(outcome.ran).toBe(false)
     expect(outcome.verificationFailed).toBe(true)
     // Only the staging file is removed; both pre-existing archives survive.
-    expect(deps.removed).toEqual([stagingFileName(outcome.fileName!)])
+    expect(deps.removed).toEqual([stagingFileName(outcome.fileName!, 'run-1')])
     expect(deps.removed).not.toContain('dks-backup-20261203-090000.dksb')
     expect(deps.removed).not.toContain('dks-backup-20261202-090000.dksb')
   })
@@ -564,6 +634,297 @@ describe('runAutoBackup', () => {
     expect(outcome.ran).toBe(false)
     expect(outcome.reason).toBe('verification-failed')
     expect(outcome.verificationFailed).toBe(true)
+  })
+
+  // #1506: scheduled and manual runs share one exclusive section from name
+  // reservation through promotion, rotation, and settings advancement.
+
+  it('serializes overlapping runs with a frozen clock so each writes its own bytes (#1506)', async () => {
+    const { deps, files } = makeFileDeps()
+    const { firstWriteStarted, releaseFirstWrite, writeSpy } = pauseFirstWrite(deps)
+    const settings: AutoBackupSettings = { ...dueSettings, lastRunAt: null }
+    const first = runAutoBackup(settings, entityCorpus('A'), makeDir(), deps)
+    await firstWriteStarted.promise
+    const second = runAutoBackup(settings, entityCorpus('B'), makeDir(), deps)
+    // The second call queues on the shared lock and writes nothing yet.
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(writeSpy).toHaveBeenCalledTimes(1)
+    releaseFirstWrite.resolve()
+    const [firstOutcome, secondOutcome] = await Promise.all([first, second])
+    expect(firstOutcome.ran).toBe(true)
+    expect(secondOutcome.ran).toBe(true)
+    expect(firstOutcome.fileName).toBe('dks-backup-19700101-000000.dksb')
+    expect(secondOutcome.fileName).toBe('dks-backup-19700101-000000-1.dksb')
+    expect(files.get(firstOutcome.fileName ?? '')).toBe('archive:A')
+    expect(files.get(secondOutcome.fileName ?? '')).toBe('archive:B')
+    const stagedNames = writeSpy.mock.calls
+      .map((call) => call[1])
+      .filter((name) => name.includes('.dks-staging-'))
+    expect(stagedNames).toEqual([
+      stagingFileName(firstOutcome.fileName ?? '', 'run-1'),
+      stagingFileName(secondOutcome.fileName ?? '', 'run-2'),
+    ])
+    expect([...files.keys()].filter(isManagedArchiveName).sort()).toEqual([
+      'dks-backup-19700101-000000-1.dksb',
+      'dks-backup-19700101-000000.dksb',
+    ])
+  })
+
+  it('rejects a valid but different read-back, keeps the prior archive, and releases the lock (#1506)', async () => {
+    const previousName = 'dks-backup-19691231-000000.dksb'
+    const { deps, files } = makeFileDeps({ [previousName]: 'archive:previous' })
+    const originalRead = deps.readArchive
+    deps.readArchive = vi.fn(async (dir: DirectoryHandle, name: string) => {
+      if (name.includes('.dks-staging-')) return 'archive:other-valid'
+      return originalRead(dir, name)
+    })
+    const onSuccess = vi.fn()
+    const outcome = await runAutoBackup(
+      { ...dueSettings, lastRunAt: null },
+      entityCorpus('A'),
+      makeDir(),
+      deps,
+      { onSuccess },
+    )
+    expect(outcome.ran).toBe(false)
+    expect(outcome.reason).toBe('verification-failed')
+    expect(outcome.verificationFailed).toBe(true)
+    expect(onSuccess).not.toHaveBeenCalled()
+    expect(files.get(previousName)).toBe('archive:previous')
+    expect([...files.keys()].filter(isManagedArchiveName)).toEqual([previousName])
+    expect([...files.keys()].some((name) => name.includes('.dks-staging-'))).toBe(false)
+
+    // Lock released after verification failure: the next run succeeds.
+    deps.readArchive = originalRead
+    const next = await runAutoBackup(
+      { ...dueSettings, lastRunAt: null },
+      entityCorpus('B'),
+      makeDir(),
+      deps,
+      { onSuccess },
+    )
+    expect(next.ran).toBe(true)
+    expect(onSuccess).toHaveBeenCalledTimes(1)
+    expect(files.get(next.fileName ?? '')).toBe('archive:B')
+  })
+
+  it('does not delete a final file whose content belongs to another writer (#1506)', async () => {
+    const { deps, files } = makeFileDeps()
+    const originalRead = deps.readArchive
+    deps.readArchive = vi.fn(async (dir: DirectoryHandle, name: string) => {
+      if (isManagedArchiveName(name)) return 'archive:other-run'
+      return originalRead(dir, name)
+    })
+    const removeSpy = vi.fn(async (_dir: DirectoryHandle, name: string) => {
+      files.delete(name)
+    })
+    deps.removeArchive = removeSpy
+    const onSuccess = vi.fn()
+    const outcome = await runAutoBackup(
+      { ...dueSettings, lastRunAt: null },
+      entityCorpus('A'),
+      makeDir(),
+      deps,
+      { onSuccess },
+    )
+    expect(outcome.ran).toBe(false)
+    expect(outcome.reason).toBe('verification-failed')
+    expect(onSuccess).not.toHaveBeenCalled()
+    const fileName = outcome.fileName ?? ''
+    expect(files.get(fileName)).toBe('archive:A')
+    expect(removeSpy.mock.calls.map((call) => call[1])).not.toContain(fileName)
+  })
+
+  it('leaves the previous archive and run state intact when a write fails and releases the lock (#1506)', async () => {
+    const previousName = 'dks-backup-19691231-000000.dksb'
+    const { deps, files } = makeFileDeps({ [previousName]: 'archive:previous' })
+    const settings: AutoBackupSettings = { ...dueSettings, lastRunAt: null }
+    const onSuccess = vi.fn()
+    const realWrite = deps.writeArchive
+    deps.writeArchive = vi.fn(async () => {
+      throw new Error('disk full')
+    })
+    const failed = await runAutoBackup(settings, entityCorpus('A'), makeDir(), deps, { onSuccess })
+    expect(failed.ran).toBe(false)
+    expect(failed.reason).toBeUndefined()
+    expect(onSuccess).not.toHaveBeenCalled()
+    expect(settings.lastSignature).toBeNull()
+    expect(files.get(previousName)).toBe('archive:previous')
+    expect([...files.keys()].filter(isManagedArchiveName)).toEqual([previousName])
+
+    // Lock released after the failed write: the next run succeeds.
+    deps.writeArchive = realWrite
+    const next = await runAutoBackup(settings, entityCorpus('B'), makeDir(), deps, { onSuccess })
+    expect(next.ran).toBe(true)
+    expect(onSuccess).toHaveBeenCalledTimes(1)
+  })
+
+  it('serializes scheduled and manual runs, advances settings inside the lock, and keeps both archives (#1506)', async () => {
+    const { deps, files } = makeFileDeps({
+      'dks-backup-19691230-000000.dksb': 'archive:old-1',
+      'dks-backup-19691231-000000.dksb': 'archive:old-2',
+    })
+    let settings: AutoBackupSettings = { ...dueSettings, lastRunAt: null, keepLast: 2 }
+    const commit = (outcome: AutoBackupOutcome): void => {
+      settings = {
+        ...settings,
+        lastRunAt: '1970-01-01T00:00:00.000Z',
+        lastSignature: outcome.signature ?? null,
+        lastRunDestination: outcome.destination ?? null,
+      }
+    }
+    const { firstWriteStarted, releaseFirstWrite } = pauseFirstWrite(deps)
+    const scheduled = runAutoBackup(settings, entityCorpus('S'), makeDir(), deps, {
+      getCurrentDirectory: async () => makeDir(),
+      getLatestSettings: () => settings,
+      onSuccess: commit,
+    })
+    await firstWriteStarted.promise
+    const manual = runAutoBackup(settings, entityCorpus('M'), makeDir(), deps, {
+      ignoreSchedule: true,
+      ignoreUnchanged: true,
+      getCurrentDirectory: async () => makeDir(),
+      getLatestSettings: () => settings,
+      onSuccess: commit,
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    releaseFirstWrite.resolve()
+    const [scheduledOutcome, manualOutcome] = await Promise.all([scheduled, manual])
+    expect(scheduledOutcome.ran).toBe(true)
+    expect(manualOutcome.ran).toBe(true)
+    expect(files.get(scheduledOutcome.fileName ?? '')).toBe('archive:S')
+    expect(files.get(manualOutcome.fileName ?? '')).toBe('archive:M')
+    const managed = [...files.keys()].filter(isManagedArchiveName).sort()
+    expect(managed).toHaveLength(2)
+    expect(managed).toContain(scheduledOutcome.fileName)
+    expect(managed).toContain(manualOutcome.fileName)
+    expect(settings.lastSignature).toBe(manualOutcome.signature)
+    expect(settings.lastRunDestination).toBe('Backups')
+  })
+
+  it('queued scheduled run reads settings committed by a manual run and skips (#1506)', async () => {
+    const { deps, files } = makeFileDeps()
+    let settings: AutoBackupSettings = { ...dueSettings, lastRunAt: null }
+    const commit = (outcome: AutoBackupOutcome): void => {
+      settings = {
+        ...settings,
+        lastRunAt: '1970-01-01T00:00:00.000Z',
+        lastSignature: outcome.signature ?? null,
+        lastRunDestination: outcome.destination ?? null,
+      }
+    }
+    const { firstWriteStarted, releaseFirstWrite } = pauseFirstWrite(deps)
+    const manual = runAutoBackup(settings, entityCorpus('A'), makeDir(), deps, {
+      ignoreSchedule: true,
+      ignoreUnchanged: true,
+      getLatestSettings: () => settings,
+      onSuccess: commit,
+    })
+    await firstWriteStarted.promise
+    const scheduled = runAutoBackup(settings, entityCorpus('A'), makeDir(), deps, {
+      getCurrentDirectory: async () => makeDir(),
+      getLatestSettings: () => settings,
+      onSuccess: commit,
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    releaseFirstWrite.resolve()
+    const [manualOutcome, scheduledOutcome] = await Promise.all([manual, scheduled])
+    expect(manualOutcome.ran).toBe(true)
+    expect(scheduledOutcome.ran).toBe(false)
+    expect(scheduledOutcome.reason).toBe('not-due')
+    expect([...files.keys()].filter(isManagedArchiveName)).toEqual([manualOutcome.fileName])
+  })
+
+  it('aborts a queued run when the destination disconnects before it gets the lock (#1506)', async () => {
+    const { deps, files } = makeFileDeps()
+    const { firstWriteStarted, releaseFirstWrite } = pauseFirstWrite(deps)
+    const settings: AutoBackupSettings = { ...dueSettings, lastRunAt: null }
+    const first = runAutoBackup(settings, entityCorpus('A'), makeDir(), deps)
+    await firstWriteStarted.promise
+    let connected = true
+    const queuedSuccess = vi.fn()
+    const queued = runAutoBackup(settings, entityCorpus('B'), makeDir(), deps, {
+      ignoreSchedule: true,
+      ignoreUnchanged: true,
+      getCurrentDirectory: async () => (connected ? makeDir() : null),
+      onSuccess: queuedSuccess,
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    connected = false
+    releaseFirstWrite.resolve()
+    const [firstOutcome, queuedOutcome] = await Promise.all([first, queued])
+    expect(firstOutcome.ran).toBe(true)
+    expect(queuedOutcome).toEqual({ ran: false, reason: 'no-directory' })
+    expect(queuedSuccess).not.toHaveBeenCalled()
+    expect([...files.keys()].filter(isManagedArchiveName)).toEqual([firstOutcome.fileName])
+
+    // Lock released: after reconnect a later run succeeds.
+    connected = true
+    const next = await runAutoBackup(settings, entityCorpus('C'), makeDir(), deps, {
+      ignoreSchedule: true,
+      ignoreUnchanged: true,
+      getCurrentDirectory: async () => (connected ? makeDir() : null),
+    })
+    expect(next.ran).toBe(true)
+    expect(files.get(next.fileName ?? '')).toBe('archive:C')
+  })
+
+  it('aborts a queued run when a different destination is connected (#1506)', async () => {
+    const { deps, files } = makeFileDeps()
+    const onSuccess = vi.fn()
+    const outcome = await runAutoBackup(
+      { ...dueSettings, lastRunAt: null },
+      entityCorpus('A'),
+      makeDir('Backups'),
+      deps,
+      {
+        ignoreSchedule: true,
+        ignoreUnchanged: true,
+        getCurrentDirectory: async () => makeDir('Other'),
+        onSuccess,
+      },
+    )
+    expect(outcome).toEqual({ ran: false, reason: 'destination-changed' })
+    expect(onSuccess).not.toHaveBeenCalled()
+    expect([...files.keys()]).toHaveLength(0)
+  })
+
+  it('fails closed when same-named folder identity cannot be confirmed (#1506)', async () => {
+    const { deps, files } = makeFileDeps()
+    deps.isSameEntry = async () => false
+    const outcome = await runAutoBackup(
+      { ...dueSettings, lastRunAt: null },
+      entityCorpus('A'),
+      makeDir('Backups'),
+      deps,
+      {
+        ignoreSchedule: true,
+        ignoreUnchanged: true,
+        getCurrentDirectory: async () => makeDir('Backups'),
+      },
+    )
+    expect(outcome).toEqual({ ran: false, reason: 'destination-changed' })
+    expect([...files.keys()]).toHaveLength(0)
+  })
+
+  it('re-checks readiness after waiting for the lock (#1506)', async () => {
+    const { deps } = makeFileDeps()
+    const { firstWriteStarted, releaseFirstWrite } = pauseFirstWrite(deps)
+    const settings: AutoBackupSettings = { ...dueSettings, lastRunAt: null }
+    const first = runAutoBackup(settings, entityCorpus('A'), makeDir(), deps)
+    await firstWriteStarted.promise
+    let ready = true
+    const queued = runAutoBackup(settings, entityCorpus('B'), makeDir(), deps, {
+      ignoreSchedule: true,
+      ignoreUnchanged: true,
+      isReady: () => ready,
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    ready = false
+    releaseFirstWrite.resolve()
+    const [firstOutcome, queuedOutcome] = await Promise.all([first, queued])
+    expect(firstOutcome.ran).toBe(true)
+    expect(queuedOutcome).toEqual({ ran: false, reason: 'not-ready' })
   })
 })
 
