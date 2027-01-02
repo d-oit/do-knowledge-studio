@@ -18,6 +18,12 @@ import {
   SAVED_SEARCH_UPDATED_WITHIN_DAYS_MAX,
 } from 'dks-core'
 import type { Entity, Claim } from './types'
+import type { CustomTypeDef } from './custom-types'
+import {
+  PropertyPredicatesSchema,
+  entityMatchesPropertyPredicates,
+  reconcilePropertyPredicates,
+} from './property-predicates'
 
 /**
  * The limits and vocabularies come from dks-core, the same constants its
@@ -35,6 +41,32 @@ export {
   SAVED_SEARCH_UPDATED_WITHIN_DAYS_MAX,
 }
 
+/**
+ * Version of the stored property-predicate payload (Plan 299, #1461).
+ *
+ * Property predicates travel as a versioned group rather than a serialized
+ * expression: a reader that meets a version it does not know refuses the group
+ * with a named reason instead of guessing at its meaning.
+ */
+export const PROPERTY_FILTER_SCHEMA_VERSION = 1
+
+/**
+ * Zod schema for the versioned property-predicate group a saved view carries.
+ *
+ * `version` is validated as an integer, not a literal: rejecting it here would
+ * reject the whole persistence envelope (and quarantine the library) just
+ * because a backup came from a newer build. The build that *applies* the view
+ * checks the version and refuses it visibly.
+ */
+export const PropertyFilterGroupSchema = z.object({
+  version: z.number().int(),
+  typeId: z.string().min(1).max(64),
+  predicates: PropertyPredicatesSchema,
+})
+
+/** A saved view's structured property predicates, scoped to one custom type. */
+export type PropertyFilterGroup = z.infer<typeof PropertyFilterGroupSchema>
+
 /** Zod schema for one saved search collection. */
 export const SavedSearchSchema = z.object({
   id: z.string().min(1),
@@ -47,6 +79,12 @@ export const SavedSearchSchema = z.object({
   minConfidence: z.number().min(0).max(1),
   updatedWithinDays: z.number().int().min(0).max(SAVED_SEARCH_UPDATED_WITHIN_DAYS_MAX),
   hasConflictsOnly: z.boolean(),
+  /**
+   * Structured property predicates (Plan 299). Optional *without a default* on
+   * purpose: a collection saved before this field existed validates and
+   * re-serializes byte-identically, so an older build reads it unchanged.
+   */
+  propertyFilter: PropertyFilterGroupSchema.optional(),
   createdAt: z.string().min(1),
 })
 
@@ -152,11 +190,20 @@ export const renameSavedSearchInList = (
 export const removeSavedSearchFromList = (searches: SavedSearch[], id: string): SavedSearch[] =>
   searches.filter((search) => search.id !== id)
 
-/** Pure predicate: does an entity match the collection filter (text matched by caller). */
+/**
+ * Pure predicate: does an entity match the collection filter (text matched by caller).
+ *
+ * `customTypes` resolves the collection's property group against the live type
+ * registry. A group whose type or fields are gone is *ignored* rather than
+ * failing every entity — the apply path refuses it with a named reason, and a
+ * strip count must not read zero in the meantime.
+ */
 export const entityMatchesSavedSearch = (
   entity: Entity,
-  filter: Pick<SavedSearch, 'types' | 'tags' | 'updatedWithinDays'>,
+  filter: Pick<SavedSearch, 'types' | 'tags' | 'updatedWithinDays'> &
+    Partial<Pick<SavedSearch, 'propertyFilter'>>,
   now: number = Date.now(),
+  customTypes: readonly CustomTypeDef[] = [],
 ): boolean => {
   if (filter.types.length > 0 && !filter.types.includes(entity.type)) return false
   if (filter.tags.length > 0 && !filter.tags.every((tag) => entity.tags.includes(tag))) return false
@@ -165,6 +212,13 @@ export const entityMatchesSavedSearch = (
     if (Number.isNaN(updated)) return false
     const cutoff = now - filter.updatedWithinDays * 24 * 60 * 60 * 1000
     if (updated < cutoff) return false
+  }
+  const group = filter.propertyFilter
+  if (group !== undefined) {
+    const fields = customTypes.find((def) => def.id === group.typeId)?.fields
+    const { retained } = reconcilePropertyPredicates(group.predicates, fields)
+    if (retained.length > 0 && entity.type !== group.typeId) return false
+    if (!entityMatchesPropertyPredicates(entity, retained, fields)) return false
   }
   return true
 }

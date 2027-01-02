@@ -19,6 +19,7 @@ import type { CustomFieldKind, CustomTypeDef, CustomTypeTone } from './custom-ty
 import type { SynthesisProposal } from '@/lib/synthesis/types'
 import type { SavedGraphView } from './graph-views'
 import type { SavedSearch, SavedSearchInput, SavedSearchMutation } from './saved-searches'
+import type { PropertyPredicate } from './property-predicates'
 import type { ValidatedGraph, ValidatedMindMap, ValidatedLink, ValidatedTag } from './schema'
 import type { HistorySnapshot } from './history-snapshot'
 import type { RecoveryPersistFailure } from './recovery-helpers'
@@ -163,6 +164,25 @@ export interface StudioState {
   /** Advanced filter: hide entities whose description is blank (persisted). */
   hasDescriptionOnly: boolean
   setHasDescriptionOnly: (v: boolean) => void
+  /**
+   * Structured property predicates for the active custom type (Plan 299,
+   * persisted). One predicate per field; a predicate the active type cannot
+   * answer is removed by the type change itself, not left to hide records.
+   */
+  propertyPredicates: PropertyPredicate[]
+  /** Sets the whole list, e.g. when a saved collection is applied. */
+  setPropertyPredicates: (predicates: readonly PropertyPredicate[]) => void
+  /** Adds or replaces the predicate for the same field. */
+  addPropertyPredicate: (predicate: PropertyPredicate) => void
+  /** Removes the predicate for one field; false when none was stored. */
+  removePropertyPredicate: (field: string) => boolean
+  clearPropertyPredicates: () => void
+  /**
+   * Field ids the last type change (or field deletion) stripped from
+   * {@link StudioState.propertyPredicates}, so the UI can explain the removal
+   * instead of showing fewer results for no visible reason. Ephemeral.
+   */
+  droppedPropertyPredicateFields: string[]
   /** Library layout: card grid or the entity table (persisted). */
   viewMode: 'grid' | 'list'
   setViewMode: (m: 'grid' | 'list') => void

@@ -24,6 +24,7 @@ export const clearWorkspaceFromMemory = (): void => {
     graphViews: [],
     searchQuery: '',
     tagQuery: '',
+    propertyPredicates: [],
     selectedEntityId: null,
     editingEntityId: null,
     pendingEntityName: null,
