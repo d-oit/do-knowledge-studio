@@ -16,7 +16,10 @@ import {
   type CustomTypeTone,
 } from '../custom-types'
 import { syncCustomEntityTypes } from '../entity-types'
+import { reconcileForActiveType } from '../entity-filter-pipeline'
 import type { StudioState } from '../store-types'
+import type { AnyEntityType } from '../types'
+import type { PropertyPredicate } from '../property-predicates'
 import type { StudioSlice } from './slice-types'
 
 /** Keys owned by the custom-type slice. */
@@ -32,6 +35,25 @@ export type CustomTypesSlice = Pick<
 /** Re-registers every persisted type after a list change. */
 const sync = (defs: CustomTypeDef[]): void => {
   syncCustomEntityTypes(defs.map(toEntityTypeDef))
+}
+
+/**
+ * Property-filter state after a definition change (Plan 299): a predicate whose
+ * field no longer exists is removed and named, so deleting a field can never
+ * leave a comparison that silently hides every record. The notice is rewritten
+ * on every definition change, so one that drops nothing also clears the notice
+ * the previous change left behind.
+ */
+const propertyFilterAfterDefinitionChange = (
+  predicates: readonly PropertyPredicate[],
+  typeFilter: AnyEntityType | 'all',
+  defs: CustomTypeDef[],
+): Pick<StudioState, 'propertyPredicates' | 'droppedPropertyPredicateFields'> => {
+  const reconciled = reconcileForActiveType(predicates, typeFilter, defs)
+  return {
+    propertyPredicates: reconciled.propertyPredicates,
+    droppedPropertyPredicateFields: reconciled.droppedFields,
+  }
 }
 
 /** Builds the custom-type slice of the studio store. */
@@ -65,7 +87,10 @@ export const createCustomTypesSlice: StudioSlice<CustomTypesSlice> = (set, get) 
     // silently relabel those notes to a neutral badge, so refuse instead.
     if (get().entities.some((entity) => entity.type === id)) return false
     const next = current.filter((def) => def.id !== id)
-    set({ customEntityTypes: next })
+    set({
+      customEntityTypes: next,
+      ...propertyFilterAfterDefinitionChange(get().propertyPredicates, get().typeFilter, next),
+    })
     sync(next)
     get().pushHistory()
     return true
@@ -108,7 +133,10 @@ export const createCustomTypesSlice: StudioSlice<CustomTypesSlice> = (set, get) 
         ? { ...entry, fields: (entry.fields ?? []).filter((field) => field.id !== fieldId) }
         : entry,
     )
-    set({ customEntityTypes: next })
+    set({
+      customEntityTypes: next,
+      ...propertyFilterAfterDefinitionChange(get().propertyPredicates, get().typeFilter, next),
+    })
     sync(next)
     get().pushHistory()
     return true
