@@ -4,6 +4,7 @@ import { validateOllamaUrl } from '../ai/url-guard'
 import { SavedGraphViewsSchema } from './graph-views'
 import { CustomTypeDefSchema } from './custom-types'
 import { SavedSearchesSchema } from './saved-searches'
+import { PropertyPredicatesSchema } from './property-predicates'
 import { SynthesisProposalSchema } from '../synthesis/schema'
 import { VIEW_IDS } from './types'
 
@@ -209,6 +210,10 @@ export const PersistedEnvelopeSchema = z.object({
   // the parsing step fills them in, so no reader has to guess.
   tagQuery: z.string().default(''),
   hasDescriptionOnly: z.boolean().default(false),
+  // Structured property filters (Plan 299). A tolerant transform, not a strict
+  // array: a corrupt filter must degrade to "no predicate" so it can never
+  // reject the envelope and quarantine the corpus behind it.
+  propertyPredicates: PropertyPredicatesSchema.optional().default([]),
   viewMode: z.enum(['grid', 'list']).default('grid'),
   showAll: z.boolean().default(false),
   rightPanelOpen: z.boolean().optional(),

@@ -135,6 +135,7 @@ describe('migration and hydration properties', () => {
         ...buildSeedState(),
         tagQuery: '',
         hasDescriptionOnly: false,
+        propertyPredicates: [],
         viewMode: 'grid' as const,
         showAll: false,
         graphViews: [],

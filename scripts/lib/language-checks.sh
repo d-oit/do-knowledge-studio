@@ -115,6 +115,25 @@ if [[ " ${DETECTED_LANGUAGES[*]} " =~ " typescript " ]] && [[ "$SCOPE" == "all" 
             fi
         fi
 
+        # Static-analysis hotspots: the three syntactic shapes Codacy's ESLint8
+        # and Opengrep engines flag on new code, which `pnpm lint` does not
+        # carry (LESSON-071). Codacy reports them only after a push, so PR #1516
+        # paid three CI round trips for findings that were already written down
+        # in agents-docs/GIT-WORKFLOW.md as prose. The script's --self-test runs
+        # first: a detector that stops matching passes every scan silently, and
+        # a check that cannot fail is worse than none (LESSON-046/047).
+        if ! OUTPUT=$(node scripts/check-static-analysis-hotspots.mjs --self-test 2>&1); then
+            echo -e "${RED}  ✗ static-analysis hotspot detectors failed their self-test${NC}"
+            echo "$OUTPUT" >&2
+            CHECKS_FAILED=1
+        elif ! OUTPUT=$(node scripts/check-static-analysis-hotspots.mjs 2>&1); then
+            echo -e "${RED}  ✗ static-analysis hotspots found in changed lines${NC}"
+            echo "$OUTPUT" >&2
+            CHECKS_FAILED=1
+        else
+            echo -e "${GREEN}  ✓ static-analysis hotspots passed${NC}"
+        fi
+
         # Typecheck: Runs tsc --noEmit to verify types without generating JS
         # Catches type errors that might not appear in tests
         if ! OUTPUT=$(pnpm typecheck 2>&1); then

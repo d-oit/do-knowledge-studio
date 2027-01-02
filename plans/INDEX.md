@@ -12,6 +12,61 @@ carried no longer exist.
 
 ## Active work
 
+### Plan 304 — Inspectable retrieval traces and resolvable citations (2027-01-01)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | Stable source identities the provider can cite | Done | `dks:` token = 8 hex of a hash over `kind:id`; deterministic, replayable without a model, collisions marked `ambiguous`. Names, tags, URIs and excerpts neutralize `dks:` lookalikes so a record cannot forge a token |
+| 2 | A retrieval-selection record | Done | `retrieval-trace.ts`: augmentation state, requested vs served signal and lexical fallback, every candidate with rank/score/relative score/excerpt hash and `includedInPrompt`, plus URL-only web-research entries. Oversampling past the prompt budget measures "retrieved but not sent" instead of guessing |
+| 3 | Citations that resolve, and unresolvable ones that say so | Done | `citation-resolver.ts` answers `resolved`/`unsent`/`stale`/`ambiguous`/`unknown` with a reason, rendered as buttons that open the cited record or as flagged non-interactive markers |
+| 4 | An evidence drawer | Done | Retrieved-vs-cited counts, budget omissions, fallback text, unresolved list and web sources; a claim citation opens its owner (the app has no claim anchor) |
+| 5 | Privacy: the trace never travels | Done | `toProviderMessages` strips it, the session converter persists resolved entity ids only, and an e2e asserts the provider request carries no token |
+| F1 | Persisted trace for restored sessions | Open | A restored session shows no citation markers rather than markers it cannot resolve |
+
+See [Plan 304](304-retrieval-traces-and-citations-2027-01-01.md). Issue #1447.
+
+### Plan 303 — Static-analysis hotspots need a local guard (2027-01-01)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | Catch the three Codacy-only shapes before a push | Done | `scripts/check-static-analysis-hotspots.mjs`: settle-callback arrow shorthand, `Object.entries`-derived computed key writes, request-derived URLs into HTTP clients |
+| 2 | Make the detectors themselves testable | Done | `--self-test` runs first in the gate: each rule must flag its sample and ignore a benign one, so a broken regex fails instead of passing everything |
+| 3 | Scope to changed lines, like Codacy | Done | Working-tree diff against the base (staged changes included); the commit-only diff was vacuous |
+| 4 | Wire into gate + docs | Done | `scripts/lib/language-checks.sh`; `agents-docs/GIT-WORKFLOW.md` links the check; LESSON-071 records the credential diagnosis |
+| F1 | Clear the 5 pre-existing `wire-derived-object-key` hits | Open | `logger.ts`, `custom-types.ts`, `causality.ts` ×2, `tombstones.ts`; then gate `--all` |
+| F2 | Write-scoped Codacy token | Open | Stored credentials are read-only: every ignore/reanalyze write 404s, so a genuine FP cannot be suppressed |
+| F3 | Fast node test for the deploy fixture | Open | Its only consumer needs a production build + browser, which is why a proxy rewrite took two slow runs |
+
+See [Plan 303](303-static-analysis-hotspot-guard-2027-01-01.md).
+
+### Plan 299 — Property filters and custom timeline dates (2027-01-01)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | Typed predicates over the Plan 244 field registry | Done | `property-predicates.ts`: exact/contains/empty/notEmpty, numeric equality + comparisons, date equals/before/after/between at local calendar-day granularity; impossible days rejected; reconciles unsupportable predicates with a named reason |
+| 2 | One filter pipeline for every entity list | Done | `entity-filter-pipeline.ts` composes tag/description/property facets for the Library list, the active-filter badge, saved-collection counts and the Timeline |
+| 3 | Persisted predicates, reconciled on type/field change | Done | `propertyPredicates` is an additive, tolerant envelope key (a corrupt filter degrades to "no predicate" rather than quarantining the corpus); `setTypeFilter`, `removeCustomTypeField`, `removeCustomEntityType` reconcile and report |
+| 4 | Saved views round-trip property predicates | Done | Optional versioned `propertyFilter`; pre-299 records validate and re-serialize byte-identically; unknown version/type/field refuse with named reasons |
+| 5 | Timeline date source + undated recovery | Done | Created/Updated/date-property sources, "Without selected date" group, claim timestamps kept distinct, switching never mutates entity data |
+| F1 | Real-browser coverage (keyboard, mobile, property rows) | Open | No Playwright spec in this change; the issue's E2E criterion is unmet |
+| F2 | Backup/import round trip for `propertyFilter` | Open | Rides the envelope schema (covered by schema tests), not exercised through the import path |
+| F3 | `store-persist.test.ts` flake under full parallel load | Open | Reproduced on `main` at `f8eae884`; passes isolated and at `--maxWorkers=2` |
+
+See [Plan 299](299-property-filters-timeline-2027-01-01.md). Issue #1461.
+
+### Plan 301 — File-bundle share boundary follows the sync scope (2027-01-01)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | One scope-selection composition point for shares | Done | `selectRecordsForShare` in `src/lib/sync/scope.ts` reuses the room path's `filterEntitiesByScope`/`filterClaimsByScope` and returns excluded counts |
+| 2 | File bundle exports only scoped records | Done | `SyncFilePanel` subscribes to `syncScope`, exports the selection, and refuses `local-only`/empty selections instead of writing an empty or full bundle |
+| 3 | Visible included/excluded counts before export | Done | Summary + excluded lines; the room path already had them, the file path did not |
+| F1 | Define scope on **import** (reception policy) | Open | Import merges regardless of the active scope today; needs a decision |
+| F2 | Real-browser bundle-download case | Open | Component test asserts the download payload; a browser run would also cover the download event |
+| F3 | Persisted scope manifest (#1448 criterion 6) | Open | Scope is still session-only, so counts reset to `all` on reload |
+
+See [Plan 301](301-sync-file-bundle-scope-2027-01-01.md). Issue #1448.
+
 ### Plan 297 — Ten sources sit inside the file-size warning band (2027-01-01)
 
 | Wave | Goal | Status | Outcome |

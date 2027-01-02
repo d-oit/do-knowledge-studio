@@ -1,10 +1,11 @@
 'use client'
 
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { Download, Loader2, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { useStudioStore } from '@/lib/studio/store'
 import { commitMergedState } from '@/lib/sync/bridge'
+import { selectRecordsForShare } from '@/lib/sync/scope'
 import {
   MAX_SYNC_BUNDLE_BYTES,
   buildSyncBundle,
@@ -63,6 +64,13 @@ export const SyncFilePanel = ({
 }) => {
   const entities = useStudioStore((state) => state.entities)
   const claims = useStudioStore((state) => state.claims)
+  // The scope is store state, so this subscription is what makes the counts and
+  // the exported records follow a scope change without leaving the view.
+  const syncScope = useStudioStore((state) => state.syncScope)
+  const share = useMemo(
+    () => selectRecordsForShare(entities, claims, syncScope),
+    [entities, claims, syncScope],
+  )
   const [roomId, setRoomId] = useState(activeRoomId)
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState<'export' | 'import' | null>(null)
@@ -74,9 +82,33 @@ export const SyncFilePanel = ({
       toast.error(t('syncFile.error.roomRequired'))
       return
     }
+    // A bundle is a share. Refusing is the point: an empty or local-only scope
+    // must not produce a file the user believes carries their library.
+    if (share.mode === 'local-only') {
+      const message = t('syncFile.error.localOnlyScope')
+      toast.error(message)
+      onEvent('error', message)
+      return
+    }
+    if (share.entities.length === 0 && share.claims.length === 0) {
+      // Refuse either way, but name the real cause: a narrowed scope can be
+      // widened, an empty library cannot.
+      const message =
+        share.mode === 'all'
+          ? t('syncFile.error.emptyLibrary')
+          : t('syncFile.error.emptyScope')
+      toast.error(message)
+      onEvent('error', message)
+      return
+    }
     setBusy('export')
     try {
-      const text = await buildSyncBundle({ roomId: id, entities, claims, password })
+      const text = await buildSyncBundle({
+        roomId: id,
+        entities: share.entities,
+        claims: share.claims,
+        password,
+      })
       const name = syncBundleFileName(id)
       downloadFile(name, text, 'application/json')
       toast.success(t('syncFile.exported', name))
@@ -88,7 +120,7 @@ export const SyncFilePanel = ({
     } finally {
       setBusy(null)
     }
-  }, [roomId, entities, claims, password, onEvent])
+  }, [roomId, share, password, onEvent])
 
   const handleImport = useCallback(
     async (file: File): Promise<void> => {
@@ -168,6 +200,24 @@ export const SyncFilePanel = ({
         </label>
       </div>
       <p className="mt-2 text-caption text-ink-faint">{t('syncFile.passwordHint')}</p>
+
+      <p className="mt-3 text-caption text-ink-soft" data-testid="sync-file-scope-summary">
+        {t(
+          'syncFile.scopeSummary',
+          String(share.entities.length),
+          String(entities.length),
+          String(share.claims.length),
+        )}
+      </p>
+      {share.excludedEntities > 0 || share.excludedClaims > 0 ? (
+        <p className="mt-1 text-caption text-ink-faint">
+          {t(
+            'syncFile.scopeExcluded',
+            String(share.excludedEntities),
+            String(share.excludedClaims),
+          )}
+        </p>
+      ) : null}
 
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <button
