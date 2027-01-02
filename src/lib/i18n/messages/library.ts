@@ -40,6 +40,57 @@ const messages = {
   'library.advanced.hasDescription': 'Only show entities with a description',
   /** Button label to clear only the advanced filter values. */
   'library.advanced.clear': 'Clear advanced filters',
+  // Structured property filters (Plan 299, #1461). Only field kinds the type
+  // registry declares get an operator, and the field's own label is always
+  // part of the accessible name.
+  /** Legend of the property-predicate field set. */
+  'library.advanced.properties.legend': 'Property filters',
+  /** Helper text under the property-predicate field set. */
+  'library.advanced.properties.hint':
+    'Compare the fields of the active type. Dates accept a range for due dates.',
+  /** Option that clears one field's predicate. */
+  'library.advanced.properties.none': 'No filter',
+  /** Operator label: exact value (also how a select or boolean reads). */
+  'library.advanced.properties.op.equals': 'is',
+  /** Operator label: substring match. */
+  'library.advanced.properties.op.contains': 'contains',
+  /** Operator label: value is absent or blank. */
+  'library.advanced.properties.op.empty': 'is empty',
+  /** Operator label: value is present. */
+  'library.advanced.properties.op.notEmpty': 'is not empty',
+  /** Operator label: numeric strictly greater. */
+  'library.advanced.properties.op.greaterThan': 'is more than',
+  /** Operator label: numeric greater or equal. */
+  'library.advanced.properties.op.greaterOrEqual': 'is at least',
+  /** Operator label: numeric strictly less. */
+  'library.advanced.properties.op.lessThan': 'is less than',
+  /** Operator label: numeric less or equal. */
+  'library.advanced.properties.op.lessOrEqual': 'is at most',
+  /** Operator label: date strictly earlier. */
+  'library.advanced.properties.op.before': 'is before',
+  /** Operator label: date strictly later. */
+  'library.advanced.properties.op.after': 'is after',
+  /** Operator label: inclusive numeric or date range. */
+  'library.advanced.properties.op.between': 'is between',
+  /** Joins the two bounds of a range. */
+  'library.advanced.properties.rangeSeparator': 'and',
+  /** Accessible name of a field's operator select. */
+  'library.advanced.properties.operatorLabel': (field: string) => `${field} operator`,
+  /** Accessible name of a field's comparison value input. */
+  'library.advanced.properties.valueLabel': (field: string) => `${field} value`,
+  /** Accessible name of a range's second bound. */
+  'library.advanced.properties.valueToLabel': (field: string) => `${field} upper bound`,
+  /** Accessible name of the per-field clear button. */
+  'library.advanced.properties.clearField': (field: string) => `Clear ${field} filter`,
+  /** Relative range preset: the current day. */
+  'library.advanced.properties.preset.today': 'today',
+  /** Relative range preset: the current calendar month. */
+  'library.advanced.properties.preset.thisMonth': 'this month',
+  /** Accessible name of a date preset button, e.g. "Due date this month". */
+  'library.advanced.properties.presetLabel': (field: string, preset: string) => `${field} ${preset}`,
+  /** Names the predicates a type change removed, so results are explained. */
+  'library.advanced.properties.dropped': (fields: string) =>
+    `Removed property filters the active type no longer declares: ${fields}.`,
   /** Validation: entity name is required. */
   'library.entity.emptyName': 'Entity name cannot be empty',
   // Saved collections strip (ADR 060, #1137).
@@ -102,6 +153,15 @@ const messages = {
   /** Refusal: a stored collection names a type this library no longer defines. */
   'library.collections.error.unknown-type':
     'This collection filters by a type this library no longer defines',
+  /** Refusal: property predicates were active with no custom type selected. */
+  'library.collections.error.property-without-type':
+    'Property filters need a custom type — select the type before saving',
+  /** Refusal: a collection compares a field the live type no longer declares. */
+  'library.collections.error.unknown-property':
+    'This collection filters by a property field this library no longer defines',
+  /** Refusal: a collection carries a property-filter version this build cannot read. */
+  'library.collections.error.unsupported-property-version':
+    'This collection was saved by a newer version and its property filters cannot be read here',
   /** Accessible name of the sort-field selector. */
   'library.sort.ariaLabel': 'Sort by',
   /** Visible field names used in the selector options and order announcements. */
@@ -275,6 +335,9 @@ const messages = {
   /** Button that starts a new entity. */
   'library.action.new': 'New',
 } as const
+
+/** Keys of the library message scope, for tables that map data onto copy. */
+export type LibraryMessageKey = keyof typeof messages
 
 /** Typed `translate` helper bound to the library message scope. */
 export const translate = makeT(messages)

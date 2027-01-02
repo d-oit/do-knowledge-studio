@@ -6,12 +6,22 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { ChevronDown, SlidersHorizontal, Tag, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { translate as libraryT } from '@/lib/i18n/messages/library'
+import { buildEntityFilter, resolveActivePropertyFields } from '@/lib/studio/entity-filter-pipeline'
+import type { CustomTypeDef } from '@/lib/studio/custom-types'
+import type { PropertyPredicate } from '@/lib/studio/property-predicates'
+import { LibraryPropertyFilters } from './library-property-filters'
+
+/** Shared empty lists so selector fallbacks keep a stable identity. */
+const NO_CUSTOM_TYPES: readonly CustomTypeDef[] = []
+const NO_PREDICATES: readonly PropertyPredicate[] = []
 
 /**
- * Advanced filters disclosure (tag contains + description-only), extracted
- * from library-view.tsx for the bulk-tagging work (#1342) so the view file
- * stays under the 500-LOC cap. Self-contained: reads its filter state from
- * the store.
+ * Advanced filters disclosure (tag contains, description-only, and the active
+ * custom type's structured property predicates), extracted from
+ * library-view.tsx for the bulk-tagging work (#1342) so the view file stays
+ * under the 500-LOC cap. Self-contained: reads its filter state from the
+ * store, and counts its active facets through the same shared pipeline the
+ * Library list and the Timeline filter with (Plan 299).
  */
 export const LibraryAdvancedFilters = () => {
   const [advancedOpen, setAdvancedOpen] = useState(false)
@@ -19,12 +29,22 @@ export const LibraryAdvancedFilters = () => {
   const setTagQuery = useStudioStore((s) => s.setTagQuery)
   const hasDescriptionOnly = useStudioStore((s) => s.hasDescriptionOnly)
   const setHasDescriptionOnly = useStudioStore((s) => s.setHasDescriptionOnly)
-  const hasAdvancedFilters = tagQuery.trim().length > 0 || hasDescriptionOnly
+  const propertyPredicates = useStudioStore((s) => s.propertyPredicates) ?? NO_PREDICATES
+  const clearPropertyPredicates = useStudioStore((s) => s.clearPropertyPredicates)
+  const typeFilter = useStudioStore((s) => s.typeFilter) ?? 'all'
+  const customEntityTypes = useStudioStore((s) => s.customEntityTypes) ?? NO_CUSTOM_TYPES
 
-  /** Clears only the advanced filter values (tag query and description toggle). */
+  const activeCount = buildEntityFilter(
+    { tagQuery, hasDescriptionOnly, propertyPredicates },
+    resolveActivePropertyFields(typeFilter, customEntityTypes),
+  ).activeCount
+  const hasAdvancedFilters = activeCount > 0
+
+  /** Clears only the advanced filter values (tag, description, properties). */
   const clearAdvancedFilters = () => {
     setTagQuery('')
     setHasDescriptionOnly(false)
+    clearPropertyPredicates()
   }
 
   return (
@@ -48,7 +68,7 @@ export const LibraryAdvancedFilters = () => {
         />
         {hasAdvancedFilters && (
           <span className="ml-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-saffron px-1 text-badge font-bold text-saffron-foreground">
-            {Number(hasDescriptionOnly) + (tagQuery.trim() ? 1 : 0)}
+            {activeCount}
           </span>
         )}
       </button>
@@ -99,6 +119,7 @@ export const LibraryAdvancedFilters = () => {
                 {libraryT('library.advanced.clear')}
             </button>
           )}
+          <LibraryPropertyFilters />
           <p className="w-full text-caption text-ink-faint">{libraryT('library.advanced.hint')}</p>
         </div>
       )}

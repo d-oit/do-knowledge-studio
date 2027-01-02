@@ -27,11 +27,17 @@ import {
   savedSearchFromLibraryFilters,
   type SavedSearchMappingError,
 } from '@/lib/studio/saved-searches-library'
+import type { CustomTypeDef } from '@/lib/studio/custom-types'
+import type { PropertyPredicate } from '@/lib/studio/property-predicates'
 import { translate } from '@/lib/i18n/messages/library'
 import { cn } from '@/lib/utils'
 
 /** Shared empty count map so a closed strip passes a stable reference. */
 const NO_COUNTS: Map<string, number> = new Map()
+
+/** Shared empty lists so selector fallbacks keep a stable identity. */
+const NO_CUSTOM_TYPES: readonly CustomTypeDef[] = []
+const NO_PREDICATES: readonly PropertyPredicate[] = []
 
 /** Toast copy for a refused save or rename. */
 const mutationErrorCopy = (reason: SavedSearchMutationError): string =>
@@ -54,7 +60,10 @@ const mappingErrorCopy = (reason: SavedSearchMappingError): string =>
       | 'library.collections.error.multiple-types'
       | 'library.collections.error.multiple-tags'
       | 'library.collections.error.claim-filters'
-      | 'library.collections.error.unknown-type',
+      | 'library.collections.error.unknown-type'
+      | 'library.collections.error.property-without-type'
+      | 'library.collections.error.unknown-property'
+      | 'library.collections.error.unsupported-property-version',
   )
 
 /** One saved collection row: name, count, and its apply/rename/delete actions. */
@@ -147,6 +156,9 @@ export const SavedCollectionsStrip = () => {
   const tagQuery = useStudioStore((s) => s.tagQuery)
   const setTagQuery = useStudioStore((s) => s.setTagQuery)
   const hasDescriptionOnly = useStudioStore((s) => s.hasDescriptionOnly)
+  const propertyPredicates = useStudioStore((s) => s.propertyPredicates) ?? NO_PREDICATES
+  const setPropertyPredicates = useStudioStore((s) => s.setPropertyPredicates)
+  const customEntityTypes = useStudioStore((s) => s.customEntityTypes) ?? NO_CUSTOM_TYPES
   const semanticMode = useStudioStore((s) => s.semanticSearchEnabled)
   const setSemanticMode = useStudioStore((s) => s.setSemanticSearchEnabled)
 
@@ -159,19 +171,28 @@ export const SavedCollectionsStrip = () => {
   // Counts exist only while the strip is expanded; a closed strip shares one
   // stable empty map and recomputes nothing on corpus edits.
   const counts = useMemo(
-    () => (open ? computeSavedSearchCounts(entities, claims, savedSearches) : NO_COUNTS),
-    [open, entities, claims, savedSearches],
+    // `undefined` is the helper's "now": resolving it inside the helper keeps
+    // the render body free of a Date.now() call (react-hooks/purity).
+    () =>
+      open
+        ? computeSavedSearchCounts(entities, claims, savedSearches, undefined, customEntityTypes)
+        : NO_COUNTS,
+    [open, entities, claims, savedSearches, customEntityTypes],
   )
 
   const submitSave = (event: FormEvent) => {
     event.preventDefault()
-    const mapped = savedSearchFromLibraryFilters({
-      searchQuery,
-      semanticSearchEnabled: semanticMode,
-      typeFilter,
-      tagQuery,
-      hasDescriptionOnly,
-    })
+    const mapped = savedSearchFromLibraryFilters(
+      {
+        searchQuery,
+        semanticSearchEnabled: semanticMode,
+        typeFilter,
+        tagQuery,
+        hasDescriptionOnly,
+        propertyPredicates,
+      },
+      customEntityTypes,
+    )
     if (!mapped.ok) {
       toast.error(mappingErrorCopy(mapped.reason))
       return
@@ -187,7 +208,7 @@ export const SavedCollectionsStrip = () => {
   }
 
   const apply = (saved: SavedSearch) => {
-    const mapped = libraryFiltersFromSavedSearch(saved)
+    const mapped = libraryFiltersFromSavedSearch(saved, customEntityTypes)
     if (!mapped.ok) {
       toast.error(mappingErrorCopy(mapped.reason))
       return
@@ -196,6 +217,9 @@ export const SavedCollectionsStrip = () => {
     setSemanticMode(mapped.value.semanticSearchEnabled)
     setTypeFilter(mapped.value.typeFilter)
     setTagQuery(mapped.value.tagQuery)
+    // Predicates are restored after the type, and never before it: the type
+    // action reconciles, so setting them first would let it drop them.
+    setPropertyPredicates(mapped.value.propertyPredicates)
     toast.success(translate('library.collections.applied', saved.name))
   }
 
