@@ -1,6 +1,6 @@
 # Plans Index
 
-**Updated**: 2026-12-30
+**Updated**: 2027-01-01
 **Method**: GOAP (Goal-Oriented Action Planning) with ADRs
 
 Plan records are filed as `plans/NNN-slug.md`, where `NNN` is the plan number used
@@ -11,6 +11,43 @@ merged as a squash is cited by its squash commit, because the branch commits it
 carried no longer exist.
 
 ## Active work
+
+### Plan 300 — Research receipts: persisted, source-linked research turns (2027-01-01)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | A receipt record with honest per-source status | Done | `discovered`/`fetched`/`failed`/`refused` plus `contextIncluded`/`providerDisclosed`; named bounds (20 sources, 600-char excerpt, 240-char reason); `parseResearchReceipt` rejects unknown `schemaVersion` by name |
+| 2 | Persist before the provider call, not after | Done | `research-turn.ts` order contract: draft saved, statuses saved per fetch, prompt inclusion marked only after the prompt is built; a persist failure is logged, never fatal |
+| 3 | Durable storage that survives reload and encryption | Done | `dks-ai-sessions` v1→v2 adds only a `research-receipts` store; bodies go through the existing at-rest codec, so a locked corpus fails closed; session delete cascades |
+| 4 | Review surface: statuses, links, redaction, export | Done | Panel shows per-source status and prompt/local/provider chips, links only `http(s)`, redacts and exports JSON/Markdown offline (never refetches) |
+| 5 | Conversion is mechanical and preview-gated | Done | No model call: a retained excerpt becomes a pending claim proposal with `web:<host>` provenance, and nothing is accepted without an explicit click |
+| 6 | Verification | Partial | 562 targeted unit tests and 6 browser tests green; encrypted receipt storage is covered at repository level, not yet in a browser spec |
+
+See [Plan 300](300-research-receipts-2027-01-01.md). Issue #1459.
+
+### Plan 297 — Ten sources sit inside the file-size warning band (2027-01-01)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | `src/lib/studio/cross-tab.ts` (499 LOC) split before its next edit | Open | One line from the enforced 500 limit; split channel transport from payload validation |
+| 2–5 | `bridge.ts`, `editor-claims-panel.tsx`, `use-ai-harness-chat.ts`, `graph-view.tsx` | Open | See seam table in the plan |
+| 6–10 | `library-entities.tsx`, `sync-helpers.tsx`, `providers.ts`, `at-rest-workspace.ts`, `mention.ts` | Open | Pure moves, one PR each |
+
+See [Plan 297](297-file-size-warning-band-2027-01-01.md).
+
+### Plan 296 — Two-generation PWA upgrade E2E, multi-tab coordination, privacy inventory (2027-01-01)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | Switchable two-generation deployment fixture over the real worker + real build | Done | `e2e/helpers/generation-deploy.ts`: serves real `public/sw.js` per generation, real manifest shape, proxies the production build; ephemeral origin per test |
+| 2 | Two-generation upgrade spec (waiting generation, rollback window, bounded pruning) | Done | Both generations cached after an accepted upgrade; third generation prunes the oldest. Fails when `ROLLBACK_GENERATIONS` drops to 1 |
+| 3 | Multi-tab coordination spec | Done | Every controlled tab reloads exactly once (no loop); note created in the second tab survives. Corrected a wrong first-draft assumption (see plan) |
+| 4 | Failed/redundant install truthfulness + recovery | Done | Install reaches `redundant`, no affordance shown, no reload, cache unchanged; repaired deploy succeeds |
+| 5 | Readiness privacy inventory (static + browser) | Done | `pwa-privacy-inventory.test.ts` audits manifest + worker; browser spec asserts same-origin shell and no corpus text. `docs/CACHE_INVENTORY.md` corrected |
+| F1 | Gate the coordinated reload on an explicit unsaved-work guard | Open | Needs #1451's persisted draft; unsaved overlay text is still lost by the reload |
+| F2 | `ROLLBACK_GENERATIONS` counts generations, not time | Open | Two fast deploys can outrun a user's rollback budget (ADR 063) |
+
+See [Plan 296](296-pwa-upgrade-e2e-privacy-inventory-2027-01-01.md). Issue #1493.
 
 ### Plan 295 — Test console suppression follow-ups (2027-01-01)
 
@@ -767,7 +804,7 @@ its file. Rows with a superseded or historical status keep that word.
 | 060 | Saved searches (smart collections) persistence and surface (2026-12-04) | Accepted (2026-12-14; #1137/#1341) | plans/ADRs/060-saved-searches.md |
 | 061 | do-harness-style release automation, adapted (2026-12-07) | Proposed (Plan 243) | plans/ADRs/061-release-automation.md |
 | 062 | user-defined entity types stored as constrained definitions (2026-12-07) | Accepted (Plan 242) | plans/ADRs/062-custom-entity-types.md |
-| 063 | PWA app-shell generation-based cache naming with rollback window (2026-12-28) | Proposed (Plan 288, PR 2 increment 1) | plans/ADRs/063-pwa-generation-cache-rollback.md |
+| 063 | PWA app-shell generation-based cache naming with rollback window (2026-12-28) | Accepted (Plan 288, PR 2 increment 1; browser evidence in Plan 296) | plans/ADRs/063-pwa-generation-cache-rollback.md |
 | 064 | Sync scopes — application-layer isolation at the Y.Doc boundary (2026-12-29; updated 2026-12-30) | Accepted (Plan 290, PRs 1–4 + follow-up PR #1509) | plans/ADRs/064-sync-scopes.md |
 
 ADR 028 §4a makes the decision operational: a refused hydration fails closed for the

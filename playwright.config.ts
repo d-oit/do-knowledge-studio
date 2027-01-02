@@ -45,7 +45,7 @@ const isProductionRun = process.env.PLAYWRIGHT_PRODUCTION === '1' || isPreviewRu
  * behavior of the offline views is NOT covered there — the dev-server
  * `mobile` project exercises the views, but never the offline contract.
  */
-const PRODUCTION_ONLY_SPECS = ['**/offline-views.spec.ts'];
+const PRODUCTION_ONLY_SPECS = ['**/offline-views.spec.ts', '**/pwa-upgrade.spec.ts'];
 
 /**
  * Specs that cannot run against a remote preview deployment.
@@ -56,8 +56,15 @@ const PRODUCTION_ONLY_SPECS = ['**/offline-views.spec.ts'];
  * - `offline-views` waits for service-worker control, which never resolves
  *   on the remote deployment in this harness; the offline contract stays a
  *   local production-build concern (`PLAYWRIGHT_PRODUCTION=1`).
+ * - `pwa-upgrade` proxies a local production server through its own loopback
+ *   origin to switch between two deployment generations, so it needs the app
+ *   server preview mode does not start.
  */
-const PREVIEW_INCOMPATIBLE_SPECS = ['**/multi-device-sync.spec.ts', '**/offline-views.spec.ts'];
+const PREVIEW_INCOMPATIBLE_SPECS = [
+  '**/multi-device-sync.spec.ts',
+  '**/offline-views.spec.ts',
+  '**/pwa-upgrade.spec.ts',
+];
 
 /**
  * Frame-timeline perf spec: Chromium desktop only.

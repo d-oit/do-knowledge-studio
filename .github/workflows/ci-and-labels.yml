@@ -83,6 +83,8 @@ jobs:
               - 'src/components/studio/offline-indicator.tsx'
               - 'src/components/studio/service-worker-registration.tsx'
               - 'e2e/offline-views.spec.ts'
+              - 'e2e/pwa-upgrade.spec.ts'
+              - 'e2e/helpers/generation-deploy.ts'
               - 'playwright.config.ts'
               - 'package.json'
               - 'pnpm-lock.yaml'
