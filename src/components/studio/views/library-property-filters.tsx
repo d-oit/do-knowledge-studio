@@ -130,6 +130,9 @@ const PropertyFieldRow = ({
   // value box, before the selection is complete enough to store. An incomplete
   // draft is never written as a filter, so it can never hide records.
   const [draft, setDraft] = useState<RowDraft | null>(null)
+  // A field with no stored operator has nothing to show. This also covers the
+  // row clearing its own incomplete draft, so blanking the value box returns the
+  // row to "no filter" instead of displaying a comparison the store dropped.
   useEffect(() => {
     if (storedOp === '') setDraft(null)
   }, [storedOp])
@@ -140,14 +143,19 @@ const PropertyFieldRow = ({
     valueTo: predicate?.valueTo ?? '',
   }
 
-  /** Stores the draft when it is complete, or clears the field's predicate. */
+  /**
+   * Stores the draft when it is complete, or clears the field's predicate.
+   *
+   * An incomplete draft (no operator, or a comparison value still empty) drops
+   * whatever comparison this field held: the row would otherwise keep filtering
+   * by a value the input no longer shows.
+   */
   const update = (next: RowDraft) => {
     setDraft(next)
-    if (next.op === '') {
+    if (!isCompleteDraft(next)) {
       removePropertyPredicate(field.id)
       return
     }
-    if (!isCompleteDraft(next)) return
     const built = draftToPredicate(field, next)
     if (built !== null) addPropertyPredicate(built)
   }

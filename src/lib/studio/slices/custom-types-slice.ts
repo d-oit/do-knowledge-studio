@@ -40,15 +40,16 @@ const sync = (defs: CustomTypeDef[]): void => {
 /**
  * Property-filter state after a definition change (Plan 299): a predicate whose
  * field no longer exists is removed and named, so deleting a field can never
- * leave a comparison that silently hides every record.
+ * leave a comparison that silently hides every record. The notice is rewritten
+ * on every definition change, so one that drops nothing also clears the notice
+ * the previous change left behind.
  */
 const propertyFilterAfterDefinitionChange = (
   predicates: readonly PropertyPredicate[],
   typeFilter: AnyEntityType | 'all',
   defs: CustomTypeDef[],
-): Partial<Pick<StudioState, 'propertyPredicates' | 'droppedPropertyPredicateFields'>> => {
+): Pick<StudioState, 'propertyPredicates' | 'droppedPropertyPredicateFields'> => {
   const reconciled = reconcileForActiveType(predicates, typeFilter, defs)
-  if (reconciled.droppedFields.length === 0) return {}
   return {
     propertyPredicates: reconciled.propertyPredicates,
     droppedPropertyPredicateFields: reconciled.droppedFields,

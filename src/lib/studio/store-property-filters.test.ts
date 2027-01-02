@@ -86,6 +86,33 @@ describe('library property predicates (Plan 299)', () => {
     expect(store.getState().droppedPropertyPredicateFields).toEqual([])
   })
 
+  it('clears the removal notice when a later type change drops nothing', async () => {
+    const store = await storeWithProjectType()
+    store.getState().setTypeFilter('project-x')
+    store.getState().addPropertyPredicate(UNBLOCKED)
+    store.getState().setTypeFilter('note')
+    expect(store.getState().droppedPropertyPredicateFields).toEqual(['status'])
+
+    // Switching back leaves nothing to reconcile, so the previous notice must
+    // not stay on screen claiming fields were just dropped.
+    store.getState().setTypeFilter('project-x')
+    expect(store.getState().droppedPropertyPredicateFields).toEqual([])
+    expect(store.getState().propertyPredicates).toEqual([])
+  })
+
+  it('clears the removal notice when a later field deletion drops nothing', async () => {
+    const store = await storeWithProjectType()
+    store.getState().setTypeFilter('project-x')
+    store.getState().addPropertyPredicate(UNBLOCKED)
+    store.getState().removeCustomTypeField('project-x', 'status')
+    expect(store.getState().droppedPropertyPredicateFields).toEqual(['status'])
+
+    // `due` carries no predicate, so deleting it removes nothing — and must not
+    // keep the notice the previous deletion produced.
+    store.getState().removeCustomTypeField('project-x', 'due')
+    expect(store.getState().droppedPropertyPredicateFields).toEqual([])
+  })
+
   it('persists the predicates across a reload', async () => {
     const store = await storeWithProjectType()
     store.getState().setTypeFilter('project-x')

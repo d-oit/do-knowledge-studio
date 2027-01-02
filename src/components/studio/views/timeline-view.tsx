@@ -208,7 +208,13 @@ export const TimelineView = () => {
     [customEntityTypes, typeFilter],
   )
   const dateOptions = useMemo(() => listTimelineDateOptions(activeTypeDef), [activeTypeDef])
-  const resolvedDateOption = resolveTimelineDateSource(dateOptionId, activeTypeDef)
+  // Resolved once per option/type pair, not once per render: the resolution
+  // builds a fresh `source` object each call, so resolving it inline would hand
+  // the plan memo a new dependency every render and re-sort the whole timeline.
+  const resolvedDateOption = useMemo(
+    () => resolveTimelineDateSource(dateOptionId, activeTypeDef),
+    [dateOptionId, activeTypeDef],
+  )
 
   const plan = useMemo(
     () => buildTimelinePlan(visibleEntities, visibleClaims, { dateSource: resolvedDateOption.option.source }),

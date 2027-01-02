@@ -244,6 +244,24 @@ describe('date predicate semantics', () => {
     expect(matches([{ field: 'due', op: 'after', value: '2026-03-15' }], entity)).toBe(false)
   })
 
+  it('orders before and after by calendar day, whichever side carries a time', () => {
+    // Same calendar day on both sides is neither before nor after, so a stored
+    // timestamp must not slip past a date-only bound just because it is later
+    // in the clock day.
+    const lateOnBoundDay = makeEntity({ properties: { due: '2026-03-15T09:00:00' } })
+    expect(matches([{ field: 'due', op: 'after', value: '2026-03-15' }], lateOnBoundDay)).toBe(false)
+    expect(matches([{ field: 'due', op: 'before', value: '2026-03-15' }], lateOnBoundDay)).toBe(false)
+
+    // A date-only stored value against a same-day timestamp bound is the same
+    // calendar day too: not before it.
+    const dateOnly = makeEntity({ properties: { due: '2026-03-15' } })
+    expect(matches([{ field: 'due', op: 'before', value: '2026-03-15T09:00:00' }], dateOnly)).toBe(false)
+
+    // Neighbouring days still order strictly in both directions.
+    expect(matches([{ field: 'due', op: 'after', value: '2026-03-14' }], lateOnBoundDay)).toBe(true)
+    expect(matches([{ field: 'due', op: 'before', value: '2026-03-16' }], lateOnBoundDay)).toBe(true)
+  })
+
   it('includes both ends of a range at day granularity', () => {
     const first = makeEntity({ properties: { due: '2026-03-01' } })
     const last = makeEntity({ properties: { due: '2026-03-31' } })
@@ -254,6 +272,25 @@ describe('date predicate semantics', () => {
     expect(matches(range, first)).toBe(true)
     expect(matches(range, last)).toBe(true)
     expect(matches(range, outside)).toBe(false)
+  })
+
+  it('ends a range on the real last instant of a DST transition day', () => {
+    // 2026-03-29 is the 23-hour day DST starts on (Europe/Berlin): a fixed
+    // 24-hour day reaches an hour into the next one and matches a record that
+    // is not due yet. 2026-10-25 is the 25-hour day DST ends on, where the same
+    // arithmetic stops an hour early and hides a record due that evening.
+    const springForward: PropertyPredicate[] = [
+      { field: 'due', op: 'between', value: '2026-03-29', valueTo: '2026-03-29' },
+    ]
+    const fallBack: PropertyPredicate[] = [
+      { field: 'due', op: 'between', value: '2026-10-25', valueTo: '2026-10-25' },
+    ]
+    const dueOn = (value: string) => makeEntity({ properties: { due: value } })
+
+    expect(matches(springForward, dueOn('2026-03-29T12:00:00'))).toBe(true)
+    expect(matches(springForward, dueOn('2026-03-30T00:30:00'))).toBe(false)
+    expect(matches(fallBack, dueOn('2026-10-25T23:30:00'))).toBe(true)
+    expect(matches(fallBack, dueOn('2026-10-26T00:30:00'))).toBe(false)
   })
 
   it('never matches a date predicate against a missing or unparsable value', () => {

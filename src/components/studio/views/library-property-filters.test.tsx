@@ -68,6 +68,20 @@ describe('LibraryAdvancedFilters property predicates', () => {
     expect(mockRemovePropertyPredicate).toHaveBeenCalledWith('status')
   })
 
+  it('stops filtering when the value box is cleared, instead of keeping the old comparison', () => {
+    libraryViewState.currentCustomTypes = [PROJECT_TYPE]
+    libraryViewState.currentTypeFilter = 'project-x'
+    libraryViewState.currentPropertyPredicates = [{ field: 'status', op: 'equals', value: 'blocked' }]
+    render(<LibraryAdvancedFilters />)
+    openPanel()
+    // Mid-edit the input is blank but the operator is still chosen: the draft is
+    // incomplete, so the stored comparison must go rather than keep filtering by
+    // a value the user can no longer see.
+    fireEvent.change(screen.getByLabelText('Status value'), { target: { value: '' } })
+    expect(mockRemovePropertyPredicate).toHaveBeenCalledWith('status')
+    expect(mockAddPropertyPredicate).not.toHaveBeenCalled()
+  })
+
   it('fills a due-this-month range from the date preset', () => {
     libraryViewState.currentCustomTypes = [PROJECT_TYPE]
     libraryViewState.currentTypeFilter = 'project-x'

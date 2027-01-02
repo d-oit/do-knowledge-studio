@@ -192,17 +192,15 @@ export const createUiSlice: StudioSlice<UiSlice> = (set, get) => ({
   // Switching type re-scopes structured property predicates (Plan 299): a
   // predicate on a field the new type does not declare is removed here rather
   // than left in place to hide every record. The removed field ids are
-  // recorded so the advanced-filters panel can say what happened.
+  // recorded so the advanced-filters panel can say what happened, and the list
+  // is rewritten on every switch so a change that drops nothing also clears the
+  // previous notice instead of leaving it stale on screen.
   setTypeFilter: (t) => {
     const reconciled = reconcileForActiveType(get().propertyPredicates, t, get().customEntityTypes)
     set({
       typeFilter: t,
-      ...(reconciled.droppedFields.length === 0
-        ? {}
-        : {
-            propertyPredicates: reconciled.propertyPredicates,
-            droppedPropertyPredicateFields: reconciled.droppedFields,
-          }),
+      propertyPredicates: reconciled.propertyPredicates,
+      droppedPropertyPredicateFields: reconciled.droppedFields,
     })
   },
   setSemanticSearchEnabled: (enabled) => set({ semanticSearchEnabled: enabled }),

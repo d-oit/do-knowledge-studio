@@ -103,9 +103,6 @@ const MAX_PROPERTY_FIELD_ID_LENGTH = 64
 /** A `yyyy-mm-dd` date-only string, parsed as a local calendar day. */
 const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 
-/** Milliseconds in one day, used only for equal-day arithmetic. */
-const MS_PER_DAY = 24 * 60 * 60 * 1000
-
 /** Zod schema for one property predicate (shape only, no applicability). */
 export const PropertyPredicateSchema = z.object({
   field: z.string().min(1).max(MAX_PROPERTY_FIELD_ID_LENGTH).regex(CUSTOM_TYPE_ID_PATTERN),
@@ -154,9 +151,23 @@ const localDay = (date: Date, hours: number): Date =>
 /** Start of the local calendar day a date falls on. */
 const startOfLocalDay = (date: Date): Date => localDay(date, 0)
 
-/** Last millisecond of the local calendar day a date falls on. */
-const endOfLocalDay = (date: Date): Date =>
-  new Date(localDay(date, 0).getTime() + MS_PER_DAY - 1)
+/**
+ * Start of the local calendar day after the one a date falls on. The oversized
+ * `getDate()` rolls over on month and year ends, which is exactly what a
+ * calendar step needs.
+ */
+const startOfNextLocalDay = (date: Date): Date =>
+  new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1)
+
+/**
+ * Last millisecond of the local calendar day a date falls on.
+ *
+ * Calendar arithmetic, never "midnight plus one day": a local day lasts 23 or
+ * 25 hours when a DST transition falls on it, so a fixed day would reach an
+ * hour into the next one (and match records that are not due yet) or stop an
+ * hour early (and hide records that are).
+ */
+const endOfLocalDay = (date: Date): Date => new Date(startOfNextLocalDay(date).getTime() - 1)
 
 /**
  * Parses a stored or typed date value.
@@ -317,25 +328,28 @@ const matchesNumber = (raw: string | undefined, predicate: PropertyPredicate): b
   }
 }
 
-/** Date comparison at calendar-day granularity for equality and ranges. */
+/**
+ * Date comparison at calendar-day granularity: equality, ordering, and ranges
+ * all compare local days, so a stored timestamp on the same day as a date-only
+ * bound is neither before nor after it.
+ */
 const matchesDate = (raw: string | undefined, predicate: PropertyPredicate): boolean => {
   const stored = parsePropertyDate(raw)
   const wanted = parsePropertyDate(predicate.value)
   if (stored === null || wanted === null) return false
+  const storedDay = startOfLocalDay(stored).getTime()
+  const wantedDay = startOfLocalDay(wanted).getTime()
   switch (predicate.op) {
     case 'equals':
-      return startOfLocalDay(stored).getTime() === startOfLocalDay(wanted).getTime()
+      return storedDay === wantedDay
     case 'before':
-      return stored.getTime() < wanted.getTime()
+      return storedDay < wantedDay
     case 'after':
-      return stored.getTime() > wanted.getTime()
+      return storedDay > wantedDay
     case 'between': {
       const upper = parsePropertyDate(predicate.valueTo)
       if (upper === null) return false
-      return (
-        startOfLocalDay(stored).getTime() >= startOfLocalDay(wanted).getTime() &&
-        stored.getTime() <= endOfLocalDay(upper).getTime()
-      )
+      return storedDay >= wantedDay && stored.getTime() <= endOfLocalDay(upper).getTime()
     }
     default:
       return false
