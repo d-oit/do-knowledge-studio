@@ -82,6 +82,8 @@ export interface LoadedBundle {
   concepts: BundleConcept[]
   /** Non-fatal notes (skipped entries, unknown keys are tolerated). */
   warnings: string[]
+  /** Declared `okf_version` from index.md, recorded as bundle provenance. */
+  okfVersion?: string
 }
 
 /** A minimal entity shape (id, name, type, description, content, tags, aliases). */

@@ -372,5 +372,5 @@ export const parseBundleFiles = (files: Map<string, string>): LoadedBundle => {
   if (concepts.length === 0) {
     throw new Error('Bundle holds no parseable concepts; refusing to serve an empty library.')
   }
-  return { concepts, warnings }
+  return { concepts, warnings, okfVersion: declared }
 }

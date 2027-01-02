@@ -8,31 +8,24 @@
  * a bundle cannot steer which handler runs through a dynamic key.
  */
 
-import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
-import { DEFAULT_LIMIT, LibraryIndex, type BundleClaim, type BundleConcept } from 'dks-core'
+import { DEFAULT_LIMIT, type BundleClaim, type BundleConcept, type LibraryIndex } from 'dks-core'
 import { z } from 'zod'
+import { fail, ok, validated, type ToolHandler, type ToolResult } from './tool-result.js'
+import {
+  isBridgeEnabled,
+  proposeClaimTool,
+  proposeEntityTool,
+  proposeLinkTool,
+  type ProposalSource,
+} from './proposal-tools.js'
 
-/** Tool result envelope: SDK call result with text content. */
-export type ToolResult = CallToolResult
-
-/** Unhandled-handler guard message (never exposes stack traces). */
-const INTERNAL_ERROR = 'Internal tool error.'
+export { isBridgeEnabled } from './proposal-tools.js'
+export type { ProposalSource } from './proposal-tools.js'
 
 /** Smallest `limit` the `search` tool accepts (0 would be a no-op query). */
 const SEARCH_LIMIT_MIN = 1
 /** Largest `limit` the `search` tool accepts (guards oversized tool responses). */
 const SEARCH_LIMIT_MAX = 50
-
-/** Serializes a payload as a successful text result. */
-const ok = (payload: unknown): ToolResult => ({
-  content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }],
-})
-
-/** Serializes a failure as an error text result. */
-const fail = (message: string): ToolResult => ({
-  content: [{ type: 'text', text: message }],
-  isError: true,
-})
 
 /** Provenance block attached to every claim result. */
 const claimView = (claim: BundleClaim): Record<string, unknown> => {
@@ -79,30 +72,6 @@ const ClaimsArgsSchema = z.object({
   ref: z.string().min(1).max(500),
   verifiedOnly: z.boolean().optional(),
 })
-
-/** Handler type: unknown args in, tool result out. */
-export type ToolHandler = (args: unknown, index: LibraryIndex) => ToolResult
-
-/** Runs `fn` with Zod-validated args, mapping failures to error results. */
-const validated = <T>(
-  schema: z.ZodType<T>,
-  args: unknown,
-  index: LibraryIndex,
-  fn: (parsed: T, idx: LibraryIndex) => ToolResult,
-): ToolResult => {
-  const parsed = schema.safeParse(args)
-  if (!parsed.success) {
-    return fail(`Invalid arguments: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`)
-  }
-  try {
-    return fn(parsed.data, index)
-  } catch (err) {
-    // Logged to stderr (stdio transport owns stdout) so a failure is
-    // diagnosable without leaking internals into the tool result.
-    console.error(`dks-mcp: tool handler failed: ${err instanceof Error ? err.message : 'unknown error'}`)
-    return fail(INTERNAL_ERROR)
-  }
-}
 
 /** `search`: shared BM25 ranking over names, descriptions, content, and claims. */
 const searchTool: ToolHandler = (args, index) =>
@@ -183,85 +152,20 @@ const findPathTool: ToolHandler = (args, index) =>
 const listTagsTool: ToolHandler = (args, index) =>
   validated(z.object({}), args, index, (_parsed, idx) => ok({ tags: idx.tags() }))
 
-/** Opt-in bridge flag: `DKS_MCP_BRIDGE=propose` exposes propose_* tools. Default off. */
-export const isBridgeEnabled = (): boolean => process.env.DKS_MCP_BRIDGE === 'propose'
-
-/** Zod schema for the `propose_claim` bridge tool. */
-const ProposeClaimSchema = z.object({
-  entityRef: z.string().min(1).max(500),
-  statement: z.string().min(1).max(2000),
-  confidence: z.number().min(0).max(1).optional(),
-  source: z.string().max(500).optional(),
-})
-
-/** Zod schema for the `propose_entity` bridge tool. */
-const ProposeEntitySchema = z.object({
-  name: z.string().min(1).max(200),
-  type: z.enum(['note', 'concept', 'person', 'project']).optional(),
-  description: z.string().max(2000).optional(),
-  content: z.string().max(50_000).optional(),
-  tags: z.array(z.string().max(80)).max(50).optional(),
-})
-
-/** Zod schema for the `propose_link` bridge tool. */
-const ProposeLinkSchema = z.object({
-  from: z.string().min(1).max(500),
-  to: z.string().min(1).max(500),
-  relation: z.string().min(1).max(80),
-})
-
-/** Proposal envelope: append-only, studio-side review required before import. */
-const proposal = (kind: string, payload: Record<string, unknown>): ToolResult =>
-  ok({ kind, requiresReview: true, proposedAt: new Date().toISOString(), proposal: payload })
-
-/** `propose_claim`: build a claim proposal anchored to a bundle concept. */
-const proposeClaimTool: ToolHandler = (args, index) =>
-  validated(ProposeClaimSchema, args, index, (parsed, idx) => {
-    const resolved = idx.resolve(parsed.entityRef)
-    if ('error' in resolved) return fail(resolved.error)
-    return proposal('claim', {
-      entityId: resolved.concept.id,
-      entityName: resolved.concept.name,
-      statement: parsed.statement,
-      ...(parsed.confidence !== undefined ? { confidence: parsed.confidence } : {}),
-      ...(parsed.source !== undefined ? { source: parsed.source } : {}),
-    })
-  })
-
-/** `propose_entity`: build a new-entity proposal (no bundle write). */
-const proposeEntityTool: ToolHandler = (args, index) =>
-  validated(ProposeEntitySchema, args, index, (parsed) =>
-    proposal('entity', {
-      name: parsed.name,
-      ...(parsed.type !== undefined ? { type: parsed.type } : {}),
-      ...(parsed.description !== undefined ? { description: parsed.description } : {}),
-      ...(parsed.content !== undefined ? { content: parsed.content } : {}),
-      ...(parsed.tags !== undefined ? { tags: parsed.tags } : {}),
-    }),
-  )
-
-/** `propose_link`: build a relation proposal between two bundle concepts. */
-const proposeLinkTool: ToolHandler = (args, index) =>
-  validated(ProposeLinkSchema, args, index, (parsed, idx) => {
-    const from = idx.resolve(parsed.from)
-    if ('error' in from) return fail(from.error)
-    const to = idx.resolve(parsed.to)
-    if ('error' in to) return fail(to.error)
-    return proposal('link', {
-      sourceId: from.concept.id,
-      targetId: to.concept.id,
-      relation: parsed.relation,
-    })
-  })
-
 /**
  * Dispatches a tool call by name with an explicit, static switch.
  * @param name - Requested tool name.
  * @param args - Raw arguments (validated per tool).
  * @param index - Loaded library index.
+ * @param source - Bundle provenance the server knows (never required).
  * @returns The tool result, or an error result for unknown names.
  */
-export const callTool = (name: string, args: unknown, index: LibraryIndex): ToolResult => {
+export const callTool = (
+  name: string,
+  args: unknown,
+  index: LibraryIndex,
+  source?: ProposalSource,
+): ToolResult => {
   switch (name) {
     case 'search':
       return searchTool(args, index)
@@ -277,13 +181,13 @@ export const callTool = (name: string, args: unknown, index: LibraryIndex): Tool
       return listTagsTool(args, index)
     case 'propose_claim':
       if (!isBridgeEnabled()) return fail('Bridge tools are disabled. Set DKS_MCP_BRIDGE=propose to enable.')
-      return proposeClaimTool(args, index)
+      return proposeClaimTool(args, index, source)
     case 'propose_entity':
       if (!isBridgeEnabled()) return fail('Bridge tools are disabled. Set DKS_MCP_BRIDGE=propose to enable.')
-      return proposeEntityTool(args, index)
+      return proposeEntityTool(args, index, source)
     case 'propose_link':
       if (!isBridgeEnabled()) return fail('Bridge tools are disabled. Set DKS_MCP_BRIDGE=propose to enable.')
-      return proposeLinkTool(args, index)
+      return proposeLinkTool(args, index, source)
     default:
       return fail(`Unknown tool "${name}".`)
   }
@@ -373,7 +277,7 @@ export function bridgeToolDefinitions(): Array<Record<string, unknown>> {
     {
       name: 'propose_claim',
       description:
-        'Propose a new claim anchored to a bundle concept. Returns an append-only proposal for studio-side review; never writes to the bundle.',
+        'Propose a new claim anchored to a bundle concept. Returns an append-only dks.proposal-batch document (schemaVersion 1) that can be saved as a local JSON file and imported into Studio for review; never writes to the bundle.',
       inputSchema: {
         type: 'object' as const,
         properties: {
@@ -387,7 +291,8 @@ export function bridgeToolDefinitions(): Array<Record<string, unknown>> {
     },
     {
       name: 'propose_entity',
-      description: 'Propose a new entity for studio-side review; never writes to the bundle.',
+      description:
+        'Propose a new entity for studio-side review. Returns a dks.proposal-batch document (schemaVersion 1) for local JSON import; never writes to the bundle.',
       inputSchema: {
         type: 'object' as const,
         properties: {
@@ -402,7 +307,8 @@ export function bridgeToolDefinitions(): Array<Record<string, unknown>> {
     },
     {
       name: 'propose_link',
-      description: 'Propose a relation between two bundle concepts for studio-side review.',
+      description:
+        'Propose a relation between two bundle concepts for studio-side review. Returns a dks.proposal-batch document (schemaVersion 1) for local JSON import.',
       inputSchema: {
         type: 'object' as const,
         properties: {

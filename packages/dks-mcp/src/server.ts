@@ -8,7 +8,7 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
 import type { LibraryIndex } from 'dks-core'
-import { callTool, toolDefinitions } from './tool-definitions.js'
+import { callTool, toolDefinitions, type ProposalSource } from './tool-definitions.js'
 
 /** Server name advertised during MCP initialization. */
 const SERVER_NAME = 'dks-mcp'
@@ -18,16 +18,17 @@ export const SERVER_VERSION = '0.1.0'
 /**
  * Creates a read-only MCP server over the given index.
  * @param index - Loaded library index backing every tool.
+ * @param source - Bundle provenance recorded on proposal envelopes (#1466).
  * @returns The configured server (unconnected).
  */
-export const createServer = (index: LibraryIndex): Server => {
+export const createServer = (index: LibraryIndex, source?: ProposalSource): Server => {
   const server = new Server(
     { name: SERVER_NAME, version: SERVER_VERSION },
     { capabilities: { tools: {} } },
   )
   server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: toolDefinitions }))
   server.setRequestHandler(CallToolRequestSchema, (request) =>
-    callTool(request.params.name, request.params.arguments, index),
+    callTool(request.params.name, request.params.arguments, index, source),
   )
   return server
 }

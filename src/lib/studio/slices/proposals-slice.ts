@@ -42,13 +42,73 @@ const toEntity = (proposal: Extract<SynthesisProposal, { kind: 'entity' }>): Ent
   }
 }
 
+/** Log tag for proposal-slice diagnostics. */
+const PROPOSAL_LOG_TAG = 'proposals'
+
+/**
+ * Appends the proposals whose id is not stored yet.
+ *
+ * Import is content-addressed, so re-importing the same file must be a no-op:
+ * an existing record keeps its Accept/Reject status and its import provenance
+ * instead of being replaced by a fresh pending copy (#1466).
+ */
+const mergeNewProposals = (
+  stored: SynthesisProposal[],
+  incoming: SynthesisProposal[],
+): SynthesisProposal[] => {
+  const seen = new Set(stored.map((proposal) => proposal.id))
+  const fresh = incoming.filter((proposal) => {
+    if (seen.has(proposal.id)) return false
+    seen.add(proposal.id)
+    return true
+  })
+  return fresh.length === 0 ? stored : [...fresh, ...stored]
+}
+
+/**
+ * Writes one accepted link through the canonical entity action.
+ *
+ * Only the source entity gains the relation (the graph is traversed
+ * undirected, so the connection is visible from both sides); no reciprocal
+ * relation is invented, because a relation label is directional. The write is
+ * one `commitEntity`, which is one Undo step. A missing endpoint leaves the
+ * proposal pending and logs, rather than writing a dangling link.
+ * @param proposal - Accepted link proposal.
+ * @param get - Store getter.
+ * @returns False when nothing could be written.
+ */
+const acceptLinkProposal = (
+  proposal: Extract<SynthesisProposal, { kind: 'link' }>,
+  get: () => StudioState,
+): boolean => {
+  const source = get().entities.find((entity) => entity.id === proposal.noteId)
+  const target = get().entities.find((entity) => entity.id === proposal.targetEntityId)
+  if (source === undefined || target === undefined) {
+    console.error(
+      `${PROPOSAL_LOG_TAG}: link proposal ${proposal.id} has a missing endpoint; left pending.`,
+    )
+    return false
+  }
+  const present = source.links.some(
+    (link) => link.targetId === target.id && link.relation === proposal.relation,
+  )
+  if (!present) {
+    get().commitEntity({
+      ...source,
+      links: [...source.links, { targetId: target.id, relation: proposal.relation }],
+      updatedAt: new Date().toISOString(),
+    })
+  }
+  return true
+}
+
 /** Builds the proposal slice of the studio store. */
 export const createProposalsSlice: StudioSlice<ProposalsSlice> = (set, get) => ({
   proposals: [],
 
   addProposals: (proposals) => {
     if (proposals.length === 0) return
-    set((state) => ({ proposals: [...proposals, ...state.proposals] }))
+    set((state) => ({ proposals: mergeNewProposals(state.proposals, proposals) }))
   },
 
   setProposalStatus: (id, status) => {
@@ -68,14 +128,21 @@ export const createProposalsSlice: StudioSlice<ProposalsSlice> = (set, get) => (
       // `commitEntity` pushes one history snapshot, so Undo removes the new
       // entity without touching the proposal record itself.
       get().commitEntity(toEntity(proposal))
+    } else if (proposal.kind === 'link') {
+      if (!acceptLinkProposal(proposal, get)) return
     } else {
       get().addClaim({
         entityId: proposal.noteId,
         statement: proposal.statement,
         ...(proposal.evidence === '' ? {} : { evidence: proposal.evidence }),
         confidence: proposal.confidence,
+        // Imported statements are unverified whatever confidence or producer
+        // label the batch carried (#1466); provenance says where they came from.
         verification: 'unverified',
-        source: `ai:${proposal.model}`,
+        source:
+          proposal.origin === undefined
+            ? `ai:${proposal.model}`
+            : `mcp:${proposal.origin.bundleId}`,
       })
     }
     set((state) => ({ proposals: withStatus(state.proposals, id, 'accepted') }))

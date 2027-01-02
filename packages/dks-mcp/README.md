@@ -96,6 +96,23 @@ bundle:
 | `propose_entity` | `name`, `type?`, `description?`, `content?`, `tags?` | New-entity proposal |
 | `propose_link` | `from`, `to`, `relation` | Relation proposal between two concepts |
 
+Every propose_* result is one complete `dks.proposal-batch` document
+(`schemaVersion: "1"`, validated by `dks-core`'s shared schema) plus the legacy
+`kind` / `requiresReview` / `proposedAt` / `proposal` fields existing consumers
+already read. Save the tool result verbatim as a local `.json` file and open it
+in Studio with **Import proposals** (Synthesis inbox): the batch is previewed
+with its bundle identity/digest, per-item source concept revision, and explicit
+`Import` / `Skip` / `Refuse` outcomes before anything is stored. Adding a batch
+to the review inbox still creates no entities, claims or links — each item needs
+the normal per-item **Accept**, and an imported claim is `unverified` whatever
+confidence or label the producer sent.
+
+The import path reads ONE local JSON file: it never fetches a URL, never treats
+an OKF bundle zip (or any other export) as a proposal batch, and never modifies
+the file it read. Re-importing the same batch is idempotent: proposal ids are
+content-addressed, so an existing Accept/Reject decision is kept and a batch
+produced against a different bundle revision is reported, not merged.
+
 Ambiguous names resolve to an error naming the candidate ids; every result
 carries `trustTier` (`human-reviewed` only with a `human:` verifier, else
 `machine-confirmed`/`unverified`) and source `resource`/`title` where the
@@ -107,7 +124,9 @@ bundle records them.
   provenance attached; agents must verify before acting on it. The server never
   executes, renders, or follows bundle content.
 - **No writes.** There are no mutation tools; the server performs no filesystem
-  writes at runtime.
+  writes at runtime. A proposal batch is data an agent may save; the bundle it
+  was produced from is only read, and the digest in the envelope is a content
+  identity (FNV-1a), not a signature.
 - Bundle parsing mirrors `src/lib/okf/import.ts` semantics (reserved files,
   `[^id]` footnote join, trust derivation, `# Related` links) without
   importing app code. If the OKF export shape changes, update this reader and

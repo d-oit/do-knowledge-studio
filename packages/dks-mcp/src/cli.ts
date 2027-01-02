@@ -32,7 +32,11 @@ const main = async (): Promise<number> => {
   }
   const index = new LibraryIndex(loaded.concepts)
   console.error(`dks-mcp: serving ${index.size} concepts over stdio (read-only).`)
-  await serveStdio(createServer(index))
+  // Bundle provenance for proposal envelopes (#1466); absent when the bundle
+  // index declared no version, in which case the envelope omits it.
+  await serveStdio(
+    createServer(index, loaded.okfVersion === undefined ? {} : { okfVersion: loaded.okfVersion }),
+  )
   return 0
 }
 

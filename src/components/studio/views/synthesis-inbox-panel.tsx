@@ -16,6 +16,7 @@ import { translate } from '@/lib/i18n/messages/synthesis'
 import { PROVIDER_LABELS } from '@/lib/ai'
 import type { SynthesisProposal } from '@/lib/synthesis/types'
 import type { Entity } from '@/lib/studio/types'
+import { McpProposalImportPanel } from './mcp-proposal-import-panel'
 import { useSynthesisExtraction } from './use-synthesis-extraction'
 
 /** Percent formatter for a proposal's confidence. */
@@ -25,11 +26,21 @@ const CONFIDENCE_FORMAT = new Intl.NumberFormat(undefined, {
 })
 
 /** Text a proposal is named by, in the list and in accessible labels. */
-const proposalName = (proposal: SynthesisProposal): string =>
-  proposal.kind === 'entity' ? proposal.name : proposal.statement
+const proposalName = (proposal: SynthesisProposal): string => {
+  if (proposal.kind === 'entity') return proposal.name
+  if (proposal.kind === 'claim') return proposal.statement
+  return `${proposal.noteName} → ${proposal.targetName} (${proposal.relation})`
+}
+
+/** Message key for the kind badge of a proposal. */
+const KIND_LABEL = {
+  entity: 'synthesis.kindEntity',
+  claim: 'synthesis.kindClaim',
+  link: 'synthesis.kindLink',
+} as const
 
 /** One proposal row with its evidence and review actions. */
-const ProposalRow = ({
+export const ProposalRow = ({
   proposal,
   onAccept,
   onReject,
@@ -44,9 +55,7 @@ const ProposalRow = ({
     <li className="rounded-md border border-border bg-background p-3">
       <div className="flex flex-wrap items-center gap-2">
         <span className="rounded-full bg-saffron-soft px-2 py-0.5 text-caption font-semibold uppercase tracking-wide text-saffron-deep">
-          {proposal.kind === 'entity'
-            ? translate('synthesis.kindEntity')
-            : translate('synthesis.kindClaim')}
+          {translate(KIND_LABEL[proposal.kind])}
         </span>
         <p className="flex-1 font-serif text-body leading-relaxed text-ink">&ldquo;{name}&rdquo;</p>
         <span className="font-mono text-caption text-ink-mute">
@@ -67,6 +76,15 @@ const ProposalRow = ({
 
       {proposal.duplicateOf !== null && (
         <p className="mt-1.5 text-label text-saffron-deep">{translate('synthesis.duplicate')}</p>
+      )}
+
+      {proposal.origin !== undefined && (
+        <p className="mt-1.5 text-caption text-ink-faint">
+          {translate('synthesis.import.fromBundle', proposal.origin.bundleId)}
+          {proposal.origin.conceptName === undefined
+            ? null
+            : ` · ${translate('synthesis.import.fromConcept', proposal.origin.conceptName)}`}
+        </p>
       )}
 
       {pending ? (
@@ -222,6 +240,8 @@ export const SynthesisInboxPanel = ({ note }: { note: Entity | null }) => {
               : translate(`synthesis.failure.${failure}`)}
         </p>
       )}
+
+      <McpProposalImportPanel />
 
       {noteProposals.length === 0 ? (
         <p className="mt-3 text-label-lg leading-relaxed text-ink-mute">

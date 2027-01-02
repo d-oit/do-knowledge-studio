@@ -594,6 +594,90 @@ describe('PersistedEnvelopeSchema', () => {
   })
 })
 
+// ── Imported proposals (#1466) ──────────────────────────────────────
+
+describe('PersistedEnvelopeSchema — imported proposals', () => {
+  const importedEntity = {
+    kind: 'entity',
+    id: 'proposal-0123456789abcdef',
+    noteId: 'batch-0123456789abcdef',
+    noteName: 'Proposed against bundle-abcdef012345',
+    name: 'Gamma',
+    entityType: 'concept',
+    description: 'From a batch',
+    evidence: '',
+    confidence: 0,
+    model: 'dks-mcp',
+    provider: 'mcp',
+    createdAt: '2027-01-01T00:00:00.000Z',
+    status: 'pending',
+    duplicateOf: null,
+    origin: {
+      batchId: 'batch-0123456789abcdef',
+      bundleId: 'bundle-abcdef012345',
+      bundleVersion: '0.2.1',
+      bundleDigest: '0123456789abcdef',
+      conceptId: 'alpha',
+      conceptName: 'Alpha',
+      conceptRevision: 'rev-1',
+    },
+  }
+
+  const importedLink = {
+    kind: 'link',
+    id: 'proposal-fedcba9876543210',
+    noteId: 'e-source',
+    noteName: 'Source',
+    targetEntityId: 'e-target',
+    targetName: 'Target',
+    relation: 'extends',
+    evidence: '',
+    confidence: 0,
+    model: 'dks-mcp',
+    provider: 'mcp',
+    createdAt: '2027-01-01T00:00:00.000Z',
+    status: 'pending',
+    duplicateOf: null,
+    origin: {
+      batchId: 'batch-0123456789abcdef',
+      bundleId: 'bundle-abcdef012345',
+      bundleDigest: '0123456789abcdef',
+      conceptId: 'alpha',
+      conceptName: 'Alpha',
+      conceptRevision: 'rev-1',
+    },
+  }
+
+  it('keeps import provenance and a link proposal through a reload round trip', () => {
+    const envelope = {
+      entities: [],
+      claims: [],
+      proposals: [importedEntity, importedLink],
+    }
+    const written = JSON.stringify(PersistedEnvelopeSchema.parse(envelope))
+    const reparsed = PersistedEnvelopeSchema.parse(JSON.parse(written))
+    // `origin` must survive hydration, or a reload would forget what was
+    // proposed against and re-import would look like a first import.
+    expect(reparsed.proposals?.[0]?.origin?.bundleDigest).toBe('0123456789abcdef')
+    expect(reparsed.proposals?.[1]).toMatchObject({ kind: 'link', relation: 'extends' })
+    expect(JSON.stringify(reparsed)).toBe(written)
+  })
+
+  it('still validates a proposal written before import provenance existed', () => {
+    const legacy = { ...importedEntity, origin: undefined }
+    delete (legacy as { origin?: unknown }).origin
+    const parsed = PersistedEnvelopeSchema.parse({ entities: [], claims: [], proposals: [legacy] })
+    expect(parsed.proposals?.[0]?.origin).toBeUndefined()
+  })
+
+  it('refuses a link proposal with no provenance', () => {
+    const { origin: _dropped, ...withoutOrigin } = importedLink
+    expect(() =>
+      PersistedEnvelopeSchema.parse({ entities: [], claims: [], proposals: [withoutOrigin] }),
+    ).toThrow()
+  })
+})
+
 // ── validatePersistedState ──────────────────────────────────────────
 
 describe('validatePersistedState', () => {

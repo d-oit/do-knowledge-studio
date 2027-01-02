@@ -12,6 +12,19 @@ carried no longer exist.
 
 ## Active work
 
+### Plan 298 — MCP proposal batches import into the offline review inbox (2027-01-01)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | One shared `dks.proposal-batch` envelope in `dks-core` | Done | `schemaVersion: "1"`, bounded items/fields, content-addressed ids, per-item validation that reports `invalidItems` instead of dropping them; no verification field, no URL, no fetch |
+| 2 | `dks-mcp` results are importable batch files | Done | `propose_entity`/`propose_claim`/`propose_link` return a complete batch plus the legacy trio, with bundle id/digest and per-concept revision; tools stay gated behind the bridge flag |
+| 3 | Studio preview → explicit add | Done | Preview shows provenance and an add/skip/refuse reason per item (absent/ambiguous concept, self-link, duplicate link, existing claim/entity, revision differs, cycle risk, duplicate item); Cancel and Close write nothing |
+| 4 | Canonical accept through the existing actions | Done | Claim accept creates an `unverified` claim with `web:`/`mcp:` provenance; link accept is one `commitEntity` (undoable); reject keeps the audit status without creating |
+| 5 | Idempotent re-import | Done | `addProposals` never replaces a stored record, so Accept/Reject decisions survive a second import of the same file |
+| 6 | Browser coverage + verification | Done | `e2e/mcp-proposal-import.spec.ts` (preview/cancel/reload/accept/reject/duplicate re-import); 13 injected defects observed failing; lint, typecheck, typecheck:test, typecheck:e2e, dks-core 179, dks-mcp 29 and 291 targeted unit tests green |
+
+See [Plan 298](298-mcp-proposal-import-2027-01-01.md). Issue #1466.
+
 ### Plan 303 — Static-analysis hotspots need a local guard (2027-01-01)
 
 | Wave | Goal | Status | Outcome |
