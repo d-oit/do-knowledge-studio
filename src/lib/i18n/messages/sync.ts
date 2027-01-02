@@ -188,6 +188,12 @@ const messages = {
   /** Error when a narrowed scope selects no records. */
   'syncFile.error.emptyScope':
     'The sync scope selects no records yet. Choose entities or switch to Everything before exporting.',
+  /**
+   * Error when the library itself is empty. Telling the user to "switch to
+   * Everything" would be wrong advice here: Everything is already active.
+   */
+  'syncFile.error.emptyLibrary':
+    'This library has no records yet, so there is nothing to put in a bundle. Create an entity first.',
   /** Label of the active room id row. */
   'sync.room.label': 'Room',
   /** Accessible label of the QR display toggle. */

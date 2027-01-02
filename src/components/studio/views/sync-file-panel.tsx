@@ -91,7 +91,12 @@ export const SyncFilePanel = ({
       return
     }
     if (share.entities.length === 0 && share.claims.length === 0) {
-      const message = t('syncFile.error.emptyScope')
+      // Refuse either way, but name the real cause: a narrowed scope can be
+      // widened, an empty library cannot.
+      const message =
+        share.mode === 'all'
+          ? t('syncFile.error.emptyLibrary')
+          : t('syncFile.error.emptyScope')
       toast.error(message)
       onEvent('error', message)
       return

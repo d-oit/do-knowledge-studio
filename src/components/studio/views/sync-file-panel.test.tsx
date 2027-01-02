@@ -179,6 +179,25 @@ describe('SyncFilePanel', () => {
     expect(mocks.downloadFile).not.toHaveBeenCalled()
   })
 
+  it('names an empty library instead of blaming the scope in Everything mode', async () => {
+    mocks.downloadFile.mockClear()
+    // Everything is active and the library is genuinely empty: "switch to
+    // Everything" would be advice the user has already followed.
+    seedScopedCorpus({ schemaVersion: SYNC_SCOPE_SCHEMA_VERSION, mode: 'all', entityIds: [] })
+    useStudioStore.setState({ entities: [], claims: [] })
+    const { onEvent } = renderPanel()
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /export bundle/i }))
+    })
+
+    await waitFor(() => {
+      expect(onEvent).toHaveBeenCalledWith('error', expect.stringContaining('no records yet'))
+    })
+    expect(onEvent).not.toHaveBeenCalledWith('error', expect.stringContaining('selects no records'))
+    expect(mocks.downloadFile).not.toHaveBeenCalled()
+  })
+
   it('refuses to export when a narrowed scope selects nothing', async () => {
     mocks.downloadFile.mockClear()
     seedScopedCorpus({
