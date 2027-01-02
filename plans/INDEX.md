@@ -12,6 +12,47 @@ carried no longer exist.
 
 ## Active work
 
+### Plan 305 — Explicit selective export with a dependency preview (2027-01-01)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | One selection model for every export format | Done | `src/lib/export/selection.ts` resolves an explicit choice (entities, tag subtree, evaluated saved collection) into records plus their intentional dependencies, and reports what was included, what was pulled in because a chosen record needed it, and what was left out |
+| 2 | A preflight the user reads before exporting | Done | `export-scope-panel.tsx` shows included/excluded counts, linked-but-unselected records and lossy cases, with the outgoing/inbound link policy chosen explicitly |
+| 3 | The same scope through every encoder, encryption included | Done | JSON, Markdown, HTML, PDF, DOCX, OKF and the encrypted path all consume one plan; encryption parameters untouched and a mismatched passphrase still refuses |
+| 4 | Honest completion copy | Done | Complete ⇒ success stating "N of M entities"; skipped ⇒ warning naming each cause; empty ⇒ error with no download. The old unconditional "Exported successfully" is gone |
+| F1 | `e2e/selective-export.spec.ts` | Open | Scope selection and the import binding are covered by unit/component tests; no browser spec yet |
+| F2 | Scoped import round trip | Open | Import is unchanged and id-stable, so background stubs resolve, but no round-trip test pins it |
+
+See [Plan 305](305-selective-export-dependency-preview-2027-01-01.md). Issue #1449.
+
+### Plan 299 — Property filters and custom timeline dates (2027-01-01)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | Typed predicates over the Plan 244 field registry | Done | `property-predicates.ts`: exact/contains/empty/notEmpty, numeric equality + comparisons, date equals/before/after/between at local calendar-day granularity; impossible days rejected; reconciles unsupportable predicates with a named reason |
+| 2 | One filter pipeline for every entity list | Done | `entity-filter-pipeline.ts` composes tag/description/property facets for the Library list, the active-filter badge, saved-collection counts and the Timeline |
+| 3 | Persisted predicates, reconciled on type/field change | Done | `propertyPredicates` is an additive, tolerant envelope key (a corrupt filter degrades to "no predicate" rather than quarantining the corpus); `setTypeFilter`, `removeCustomTypeField`, `removeCustomEntityType` reconcile and report |
+| 4 | Saved views round-trip property predicates | Done | Optional versioned `propertyFilter`; pre-299 records validate and re-serialize byte-identically; unknown version/type/field refuse with named reasons |
+| 5 | Timeline date source + undated recovery | Done | Created/Updated/date-property sources, "Without selected date" group, claim timestamps kept distinct, switching never mutates entity data |
+| F1 | Real-browser coverage (keyboard, mobile, property rows) | Open | No Playwright spec in this change; the issue's E2E criterion is unmet |
+| F2 | Backup/import round trip for `propertyFilter` | Open | Rides the envelope schema (covered by schema tests), not exercised through the import path |
+| F3 | `store-persist.test.ts` flake under full parallel load | Open | Reproduced on `main` at `f8eae884`; passes isolated and at `--maxWorkers=2` |
+
+See [Plan 299](299-property-filters-timeline-2027-01-01.md). Issue #1461.
+
+### Plan 301 — File-bundle share boundary follows the sync scope (2027-01-01)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | One scope-selection composition point for shares | Done | `selectRecordsForShare` in `src/lib/sync/scope.ts` reuses the room path's `filterEntitiesByScope`/`filterClaimsByScope` and returns excluded counts |
+| 2 | File bundle exports only scoped records | Done | `SyncFilePanel` subscribes to `syncScope`, exports the selection, and refuses `local-only`/empty selections instead of writing an empty or full bundle |
+| 3 | Visible included/excluded counts before export | Done | Summary + excluded lines; the room path already had them, the file path did not |
+| F1 | Define scope on **import** (reception policy) | Open | Import merges regardless of the active scope today; needs a decision |
+| F2 | Real-browser bundle-download case | Open | Component test asserts the download payload; a browser run would also cover the download event |
+| F3 | Persisted scope manifest (#1448 criterion 6) | Open | Scope is still session-only, so counts reset to `all` on reload |
+
+See [Plan 301](301-sync-file-bundle-scope-2027-01-01.md). Issue #1448.
+
 ### Plan 297 — Ten sources sit inside the file-size warning band (2027-01-01)
 
 | Wave | Goal | Status | Outcome |

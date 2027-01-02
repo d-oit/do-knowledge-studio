@@ -46,6 +46,7 @@ const createValidPersistedSlice = () => ({
   sortDir: 'desc' as const,
   tagQuery: '',
   hasDescriptionOnly: false,
+  propertyPredicates: [],
   viewMode: 'grid' as const,
   showAll: false,
   rightPanelOpen: true,

@@ -24,6 +24,7 @@ import { cn } from '@/lib/utils'
 import { EntityGrid, EntityTable } from './library-entities'
 import { EntityPropertyTable } from './library-property-table'
 import { LibraryAdvancedFilters } from './library-advanced-filters'
+import { buildEntityFilter, resolveActivePropertyFields } from '@/lib/studio/entity-filter-pipeline'
 import { LibraryBulkActionBar, LibrarySelectionToggle } from './library-bulk-tagging'
 import { LibraryClaimsList } from './library-claims-list'
 import { LibraryFooter } from './library-footer'
@@ -89,6 +90,8 @@ export const LibraryView = () => {
   const setTagQuery = useStudioStore((s) => s.setTagQuery)
   const hasDescriptionOnly = useStudioStore((s) => s.hasDescriptionOnly)
   const setHasDescriptionOnly = useStudioStore((s) => s.setHasDescriptionOnly)
+  const propertyPredicates = useStudioStore((s) => s.propertyPredicates)
+  const clearPropertyPredicates = useStudioStore((s) => s.clearPropertyPredicates)
   const viewMode = useStudioStore((s) => s.viewMode)
   const setViewMode = useStudioStore((s) => s.setViewMode)
   const showAll = useStudioStore((s) => s.showAll)
@@ -166,15 +169,25 @@ export const LibraryView = () => {
   const baseEntities =
     semanticActive && semanticOutcome !== null ? semanticEntities : filteredEntities
 
-  const advancedFilteredEntities = useMemo(() => {
-    const tag = tagQuery.trim().toLowerCase()
-    if (!tag && !hasDescriptionOnly) return baseEntities
-    return baseEntities.filter(
-      (e) =>
-        (!tag || e.tags.some((et) => et.toLowerCase().includes(tag))) &&
-        (!hasDescriptionOnly || e.description.trim().length > 0),
-    )
-  }, [baseEntities, tagQuery, hasDescriptionOnly])
+  // The advanced facets (tag, description, structured properties) come from the
+  // shared pipeline, so the list, the badge, and the timeline can never
+  // disagree about which records a predicate admits (Plan 299).
+  const activePropertyFields = useMemo(
+    () => resolveActivePropertyFields(typeFilter, customEntityTypes),
+    [typeFilter, customEntityTypes],
+  )
+  const entityFilter = useMemo(
+    () =>
+      buildEntityFilter(
+        { tagQuery, hasDescriptionOnly, propertyPredicates: propertyPredicates ?? [] },
+        activePropertyFields,
+      ),
+    [tagQuery, hasDescriptionOnly, propertyPredicates, activePropertyFields],
+  )
+  const advancedFilteredEntities = useMemo(
+    () => baseEntities.filter((entity) => entityFilter.passes(entity)),
+    [baseEntities, entityFilter],
+  )
 
   // Switching the result scope (query, filters, semantic mode) clears the
   // selection instead of silently covering records the new scope may hide.
@@ -184,6 +197,7 @@ export const LibraryView = () => {
     typeFilter,
     tagQuery,
     String(hasDescriptionOnly),
+    JSON.stringify(propertyPredicates ?? []),
     String(semanticMode),
   ].join('|')
   const lastScopeRef = useRef(scopeSignature)
@@ -218,7 +232,8 @@ export const LibraryView = () => {
     setTypeFilter('all')
     setTagQuery('')
     setHasDescriptionOnly(false)
-  }, [setSearchQuery, setTypeFilter, setTagQuery, setHasDescriptionOnly])
+    clearPropertyPredicates()
+  }, [setSearchQuery, setTypeFilter, setTagQuery, setHasDescriptionOnly, clearPropertyPredicates])
 
   /** Stable handler for the semantic search toggle (memoized component). */
   const onSemanticToggleChange = useCallback(
