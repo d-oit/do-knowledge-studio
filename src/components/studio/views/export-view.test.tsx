@@ -121,6 +121,15 @@ vi.mock('./use-export-handlers', () => ({
   useExportHandlers: () => ({
     handleExport: mockHandleExport,
     exportingFormat: null,
+    scopeChoice: DEFAULT_SCOPE_CHOICE,
+    setScopeChoice: vi.fn(),
+    policy: DEFAULT_DEPENDENCY_POLICY,
+    setPolicy: vi.fn(),
+    plan: resolveExportSelection(
+      { entities: currentEntities, claims: currentClaims },
+      { kind: 'workspace' },
+    ),
+    unsupportedFacets: [],
     handleImportClick: mockHandleImportClick,
     handleFileChange: mockHandleFileChange,
     handleConfirmImport: mockHandleConfirmImport,
@@ -136,6 +145,8 @@ vi.mock('./use-export-handlers', () => ({
   }),
 }))
 
+import { DEFAULT_SCOPE_CHOICE } from './export-scope-choice'
+import { DEFAULT_DEPENDENCY_POLICY, resolveExportSelection } from '@/lib/export/selection'
 import { ExportView } from './export-view'
 
 describe('ExportView', () => {

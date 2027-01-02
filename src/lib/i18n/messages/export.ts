@@ -158,7 +158,72 @@ const messages = {
   /** Confirm dialog body explaining what clearing the cache does. */
   'export.cache.clearConfirmBody':
     'This will purge saved API and asset responses from CacheStorage. Precaching will resume on next reload.',
-} as const
+  /** Export scope and dependency preflight (Issue #1449). */
+  'export.scope.title': 'Export scope',
+  'export.scope.subtitle':
+    'Choose what leaves this browser. The whole workspace stays the default, and the backup path is unchanged.',
+  'export.scope.legend': 'What to export',
+  'export.scope.workspace': 'Whole workspace',
+  'export.scope.workspaceHint': 'Every entity and claim — the full backup path.',
+  'export.scope.entities': 'Chosen records',
+  'export.scope.tag': 'Everything tagged',
+  'export.scope.savedSearch': 'Saved collection',
+  'export.scope.filter': 'Filter records',
+  'export.scope.selectAll': 'Select all shown',
+  'export.scope.clearAll': 'Clear selection',
+  'export.scope.listEmpty': 'No record matches this filter.',
+  'export.scope.noTags': 'No tags in this library yet.',
+  'export.scope.noCollections': 'No saved collections yet — save one from the Library first.',
+  'export.scope.truncated': (shown: string, total: string) =>
+    `Showing ${shown} of ${total} records — use the filter to reach the rest.`,
+  'export.scope.checkedCount': (count: string, total: string) => `${count} of ${total} records chosen.`,
+  'export.scope.linksLegend': 'Links to unselected records',
+  'export.scope.linksStub': 'Keep the target id as a stub',
+  'export.scope.linksStubHint':
+    'The reference survives and its target id is disclosed; the target record is not included.',
+  'export.scope.linksDrop': 'Remove them',
+  'export.scope.linksDropHint': 'The link is removed from the file and reported as skipped.',
+  'export.scope.inbound': 'Include links pointing into the selection',
+  'export.scope.inboundHint': 'Adds foreign-id stubs whose source record is not exported.',
+  /** Preflight shown before the export runs. */
+  'export.scope.preview.title': 'Before you export',
+  'export.scope.preview.included': (entities: string, claims: string, links: string, tags: string) =>
+    `Included: ${entities} entities · ${claims} claims · ${links} links · ${tags} tags.`,
+  'export.scope.preview.excluded': (entities: string, claims: string, links: string, tags: string) =>
+    `Left out: ${entities} entities · ${claims} claims · ${links} links · ${tags} tags.`,
+  'export.scope.preview.dependencies': (count: string, names: string) =>
+    `${count} dependency stub(s) name records that stay in this browser: ${names}.`,
+  'export.scope.preview.missing': (count: string) =>
+    `${count} selected record(s) no longer exist and will be skipped.`,
+  'export.scope.preview.removedLinks': (count: string) =>
+    `${count} link(s) will be removed by the link policy.`,
+  'export.scope.preview.canvas': (count: string) =>
+    `${count} graph or mind-map item(s) point outside the selection and are left out.`,
+  'export.scope.preview.unsupported':
+    'Attachments are not part of any export format — they stay in this browser.',
+  'export.scope.preview.unsupportedFacet':
+    'This collection filters by claim conflicts; that facet is not evaluated for export.',
+  'export.scope.preview.empty':
+    'Nothing is in scope, so export is blocked. The whole workspace is not substituted.',
+  'export.scope.preview.workspace':
+    'The whole workspace is exported, exactly as the backup path always did.',
+  /** Completion copy derived from the real result. */
+  'export.result.scopeLine': (included: string, total: string) =>
+    `${included} of ${total} entities selected — unselected records are not in this file.`,
+  'export.result.stubLine': (count: string) =>
+    `${count} link reference(s) to unselected records kept as id stubs.`,
+  'export.result.partial': (included: string, total: string, skipped: string) =>
+    `Exported ${included} of ${total} entities — ${skipped} record(s) skipped`,
+  'export.result.partialBody': (clauses: string) =>
+    `The file is complete for what it holds, but it is not a full copy of your selection: ${clauses}.`,
+  'export.result.missingClause': (count: string) => `${count} selected record(s) no longer exist`,
+  'export.result.removedLinksClause': (count: string) =>
+    `${count} outgoing link(s) removed by the link policy`,
+  'export.result.empty': 'Nothing selected — export cancelled',
+  'export.result.emptyBody':
+    'No records are in the current scope. The full workspace was not substituted; choose at least one record, tag, or collection.',
+}
+
 
 /** Typed `translate` helper bound to the export view message scope. */
 export const translate = makeT(messages)
