@@ -182,6 +182,18 @@ describe('ResearchReceiptPanel', () => {
     expect(state.entities).toHaveLength(1)
   })
 
+  it('offers no claim proposal without a note to attach it to', () => {
+    useStudioStore.setState({ entities: [], claims: [], proposals: [] })
+    renderPanel()
+    fireEvent.click(screen.getByRole('button', { name: 'Preview conversion' }))
+
+    expect(screen.getByRole('button', { name: /Create 0 unverified claim proposal/ })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: /Save as draft note/ }))
+    // Only the draft-note proposal exists; no claim points at a non-entity id.
+    expect(useStudioStore.getState().proposals.map((p) => p.kind)).toEqual(['entity'])
+    expect(useStudioStore.getState().claims).toHaveLength(0)
+  })
+
   it('saves a draft note as a pending entity proposal, not an entity', () => {
     renderPanel()
     fireEvent.click(screen.getByRole('button', { name: 'Preview conversion' }))

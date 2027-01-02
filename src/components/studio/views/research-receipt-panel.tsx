@@ -178,11 +178,17 @@ export const ResearchReceiptPanel = ({
     if (active === null) return
     setPreview({
       note: buildDraftNoteProposal(active),
-      claims: buildClaimProposals(active, {
-        note: { id: targetNote?.id ?? active.id, name: targetNote?.name ?? active.query },
-        model: active.provider,
-        sourceIds: selectedIds,
-      }),
+      // A claim must attach to a real entity: with no note in the workspace
+      // there is nothing to attach to, so the claim list stays empty rather
+      // than pointing a claim at the receipt id.
+      claims:
+        targetNote === null
+          ? []
+          : buildClaimProposals(active, {
+              note: { id: targetNote.id, name: targetNote.name },
+              model: active.provider,
+              sourceIds: selectedIds,
+            }),
     })
   }, [active, selectedIds, targetNote])
 
