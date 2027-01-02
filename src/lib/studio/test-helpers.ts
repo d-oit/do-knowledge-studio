@@ -30,6 +30,8 @@ export const resetStore = (overrides: Partial<StudioState> = {}): void => {
     shortcutsOpen: false,
     tagQuery: '',
     hasDescriptionOnly: false,
+    propertyPredicates: [],
+    droppedPropertyPredicateFields: [],
     viewMode: 'grid',
     showAll: false,
     bulkSelectionActive: false,

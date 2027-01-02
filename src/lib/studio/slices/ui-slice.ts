@@ -10,6 +10,8 @@
  * drawer), so typing a query never serializes the corpus.
  */
 import type { ViewId, AnyEntityType } from '../types'
+import { reconcileForActiveType } from '../entity-filter-pipeline'
+import { sanitizePropertyPredicates } from '../property-predicates'
 import type { ClaimOpenOutcome, StudioState } from '../store-types'
 import type { StudioSlice } from './slice-types'
 
@@ -37,6 +39,12 @@ export type UiSlice = Pick<
   | 'setTagQuery'
   | 'hasDescriptionOnly'
   | 'setHasDescriptionOnly'
+  | 'propertyPredicates'
+  | 'setPropertyPredicates'
+  | 'addPropertyPredicate'
+  | 'removePropertyPredicate'
+  | 'clearPropertyPredicates'
+  | 'droppedPropertyPredicateFields'
   | 'viewMode'
   | 'setViewMode'
   | 'showAll'
@@ -109,6 +117,11 @@ const LIBRARY_CONTROL_DEFAULTS = {
 export const createUiSlice: StudioSlice<UiSlice> = (set, get) => ({
   ...LIBRARY_CONTROL_DEFAULTS,
 
+  // Structured property filters (Plan 299) start empty for every corpus; the
+  // removal notice is ephemeral chrome and never persisted.
+  propertyPredicates: [],
+  droppedPropertyPredicateFields: [],
+
   // Claims-list session (#1343). Every `openClaimsList` call seeds a fresh
   // session from its target; returning from the editor reuses the stored
   // filters and scroll, which is what makes Back restore the list position.
@@ -176,12 +189,51 @@ export const createUiSlice: StudioSlice<UiSlice> = (set, get) => ({
   editingEntityId: null,
 
   setSearchQuery: (q) => set({ searchQuery: q }),
-  setTypeFilter: (t) => set({ typeFilter: t }),
+  // Switching type re-scopes structured property predicates (Plan 299): a
+  // predicate on a field the new type does not declare is removed here rather
+  // than left in place to hide every record. The removed field ids are
+  // recorded so the advanced-filters panel can say what happened, and the list
+  // is rewritten on every switch so a change that drops nothing also clears the
+  // previous notice instead of leaving it stale on screen.
+  setTypeFilter: (t) => {
+    const reconciled = reconcileForActiveType(get().propertyPredicates, t, get().customEntityTypes)
+    set({
+      typeFilter: t,
+      propertyPredicates: reconciled.propertyPredicates,
+      droppedPropertyPredicateFields: reconciled.droppedFields,
+    })
+  },
   setSemanticSearchEnabled: (enabled) => set({ semanticSearchEnabled: enabled }),
   setSortBy: (s) => set({ sortBy: s }),
   setSortDir: (d) => set({ sortDir: d }),
   setTagQuery: (q) => set({ tagQuery: q }),
   setHasDescriptionOnly: (v) => set({ hasDescriptionOnly: v }),
+  setPropertyPredicates: (predicates) =>
+    set({
+      propertyPredicates: sanitizePropertyPredicates(predicates),
+      droppedPropertyPredicateFields: [],
+    }),
+  // One predicate per field: re-adding the same field edits it in place, so a
+  // field can never be compared twice and results stay explainable.
+  addPropertyPredicate: (predicate) =>
+    set((state) => {
+      const [parsed] = sanitizePropertyPredicates([predicate])
+      if (parsed === undefined) return { droppedPropertyPredicateFields: [] }
+      const next = state.propertyPredicates.filter((entry) => entry.field !== parsed.field)
+      next.push(parsed)
+      return { propertyPredicates: next, droppedPropertyPredicateFields: [] }
+    }),
+  removePropertyPredicate: (field) => {
+    const current = get().propertyPredicates
+    if (!current.some((entry) => entry.field === field)) return false
+    set({
+      propertyPredicates: current.filter((entry) => entry.field !== field),
+      droppedPropertyPredicateFields: [],
+    })
+    return true
+  },
+  clearPropertyPredicates: () =>
+    set({ propertyPredicates: [], droppedPropertyPredicateFields: [] }),
   setViewMode: (m) => set({ viewMode: m }),
   setShowAll: (v) => set({ showAll: v }),
 
