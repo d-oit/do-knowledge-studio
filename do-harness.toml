@@ -64,6 +64,8 @@ when-changed = [
   "src/components/studio/offline-indicator.tsx",
   "src/components/studio/service-worker-registration.tsx",
   "e2e/offline-views.spec.ts",
+  "e2e/pwa-upgrade.spec.ts",
+  "e2e/helpers/generation-deploy.ts",
   "playwright.config.ts",
   ".agents/skills/pwa-offline-sync/**",
   "package.json",
