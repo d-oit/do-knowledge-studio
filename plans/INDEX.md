@@ -12,6 +12,19 @@ carried no longer exist.
 
 ## Active work
 
+### Plan 305 — Explicit selective export with a dependency preview (2027-01-01)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | One selection model for every export format | Done | `src/lib/export/selection.ts` resolves an explicit choice (entities, tag subtree, evaluated saved collection) into records plus their intentional dependencies, and reports what was included, what was pulled in because a chosen record needed it, and what was left out |
+| 2 | A preflight the user reads before exporting | Done | `export-scope-panel.tsx` shows included/excluded counts, linked-but-unselected records and lossy cases, with the outgoing/inbound link policy chosen explicitly |
+| 3 | The same scope through every encoder, encryption included | Done | JSON, Markdown, HTML, PDF, DOCX, OKF and the encrypted path all consume one plan; encryption parameters untouched and a mismatched passphrase still refuses |
+| 4 | Honest completion copy | Done | Complete ⇒ success stating "N of M entities"; skipped ⇒ warning naming each cause; empty ⇒ error with no download. The old unconditional "Exported successfully" is gone |
+| F1 | `e2e/selective-export.spec.ts` | Open | Scope selection and the import binding are covered by unit/component tests; no browser spec yet |
+| F2 | Scoped import round trip | Open | Import is unchanged and id-stable, so background stubs resolve, but no round-trip test pins it |
+
+See [Plan 305](305-selective-export-dependency-preview-2027-01-01.md). Issue #1449.
+
 ### Plan 299 — Property filters and custom timeline dates (2027-01-01)
 
 | Wave | Goal | Status | Outcome |

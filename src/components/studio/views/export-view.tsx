@@ -7,6 +7,7 @@ import { useStudioStore } from '@/lib/studio/store'
 import type { ImportPreview } from './export-types'
 import { useExportHandlers } from './use-export-handlers'
 import { ExportFormatGrid } from './export-format-grid'
+import { ExportScopePanel } from './export-scope-panel'
 import { ImportDropzone } from './import-dropzone'
 import { BackupTips } from './backup-tips'
 import { BackupPanel } from './backup-panel'
@@ -58,6 +59,12 @@ export const ExportView = () => {
     setConfirm,
     showPass,
     setShowPass,
+    scopeChoice,
+    setScopeChoice,
+    policy,
+    setPolicy,
+    plan,
+    unsupportedFacets,
   } = useExportHandlers({
     entities,
     claims,
@@ -65,6 +72,7 @@ export const ExportView = () => {
     mindMap,
     links,
     tags,
+    savedSearches,
     importWithRollback,
     resetStore,
     importPreview,
@@ -90,6 +98,22 @@ export const ExportView = () => {
 
   return (
     <div className={cn(VIEW_CONTAINER_CLASS, 'max-w-5xl')}>
+      {/* Scope precedes the format grid on purpose: the choice has to be made
+          before a card can start building bytes from it. With nothing in the
+          library there is nothing to scope, and the grid shows its empty state. */}
+      {entities.length > 0 && (
+        <ExportScopePanel
+          entities={entities}
+          savedSearches={savedSearches}
+          choice={scopeChoice}
+          onChoiceChange={setScopeChoice}
+          policy={policy}
+          onPolicyChange={setPolicy}
+          plan={plan}
+          unsupportedFacets={unsupportedFacets}
+        />
+      )}
+
       <ExportFormatGrid
         entities={entities}
         setView={setView}

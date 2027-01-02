@@ -1,14 +1,25 @@
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import packageJson from '../../../../package.json'
 import type { Entity, Claim } from '@/lib/studio/types'
+import type { SavedSearch } from '@/lib/studio/saved-searches'
 import type { ImportOutcome } from '@/lib/studio/store-types'
-import type { LibraryPayload, ImportPreview, ExportFormatId, ExportOptions } from './export-types'
+import type {
+  LibraryPayload, ImportPreview, ExportFormatId, ExportOptions,
+} from './export-types'
 import { todayStamp, downloadFile, downloadBlob } from './export-types'
+import { DEFAULT_SCOPE_CHOICE, type ExportScopeChoice } from './export-scope-choice'
 import {
   buildMarkdownExport, buildHtmlExport, parseImportFile, buildJsonExport, checkImportSize,
 } from './export-helpers'
-import { buildExportSummary, exportLibraryJson } from './export-library-json'
+import { buildExportSummary } from './export-library-json'
+import {
+  DEFAULT_DEPENDENCY_POLICY, resolveExportSelection,
+  type DependencyPolicy, type ExportScope, type ExportSelectionPlan,
+} from '@/lib/export/selection'
+import { evaluateSavedSearchScope, type UnsupportedScopeFacet } from '@/lib/export/saved-search-scope'
+import { buildExportResult, planSummaryPayload } from './export-result'
+import { describeEmptyScope, describeExportResult, reportExportOutcome } from './export-result-copy'
 import { useAnnouncer } from '@/lib/a11y/announcer'
 import { translate as announceT } from '@/lib/i18n/messages/announce'
 import { translate as exportT } from '@/lib/i18n/messages/export'
@@ -35,6 +46,8 @@ interface UseExportHandlersParams extends LibraryPayload {
   setImportPreview: (preview: ImportPreview | null) => void
   /** Ref to the hidden file input element. */
   fileInputRef: React.RefObject<HTMLInputElement | null>
+  /** Saved collections that can scope an export (ADR 060). */
+  savedSearches?: SavedSearch[]
 }
 
 /** Handlers and password state exposed to the export view. */
@@ -62,6 +75,18 @@ export interface UseExportHandlersReturn {
   showPass: boolean
   /** State setter for password visibility. */
   setShowPass: React.Dispatch<React.SetStateAction<boolean>>
+  /** Current export scope choice (whole workspace by default). */
+  scopeChoice: ExportScopeChoice
+  /** Scope choice sink. */
+  setScopeChoice: React.Dispatch<React.SetStateAction<ExportScopeChoice>>
+  /** Current link dependency policy. */
+  policy: DependencyPolicy
+  /** Dependency policy sink. */
+  setPolicy: React.Dispatch<React.SetStateAction<DependencyPolicy>>
+  /** Resolved selection shared by the preflight and every encoder. */
+  plan: ExportSelectionPlan
+  /** Collection facets the evaluator could not honor. */
+  unsupportedFacets: UnsupportedScopeFacet[]
 }
 
 /**
@@ -81,7 +106,7 @@ export interface UseExportHandlersReturn {
  */
 export const useExportHandlers = ({
   entities, claims, graph, mindMap, links, tags, importWithRollback, resetStore,
-  importPreview, setImportPreview, fileInputRef,
+  importPreview, setImportPreview, fileInputRef, savedSearches,
 }: UseExportHandlersParams): UseExportHandlersReturn => {
   const [showPassword, setShowPassword] = useState(false)
   const [password, setPassword] = useState('')
@@ -99,29 +124,84 @@ export const useExportHandlers = ({
   // download twice.
   const exportInFlightRef = useRef(false)
   const announce = useAnnouncer()
+  // Scope is per-export intent, not persisted state: a selection that survived
+  // a reload would silently change what the next backup contains.
+  const [scopeChoice, setScopeChoice] = useState<ExportScopeChoice>(DEFAULT_SCOPE_CHOICE)
+  const [policy, setPolicy] = useState<DependencyPolicy>(DEFAULT_DEPENDENCY_POLICY)
 
-  const exportOptions: ExportOptions = { graph, mindMap, links, tags }
+  // A saved collection is named by id and evaluated here on every corpus
+  // change, so the exported domain can never be a stale click-time snapshot.
+  const collectionScope = useMemo(() => {
+    if (scopeChoice.kind !== 'saved-search') return null
+    const saved = (savedSearches ?? []).find((candidate) => candidate.id === scopeChoice.savedSearchId)
+    if (saved === undefined) {
+      return { entityIds: [] as string[], unsupported: [] as UnsupportedScopeFacet[] }
+    }
+    return evaluateSavedSearchScope(entities, claims, saved)
+  }, [scopeChoice, savedSearches, entities, claims])
+
+  const exportScope: ExportScope = useMemo(() => {
+    if (scopeChoice.kind === 'saved-search') {
+      return { kind: 'saved-search', entityIds: collectionScope?.entityIds ?? [] }
+    }
+    return scopeChoice
+  }, [scopeChoice, collectionScope])
+
+  // ONE resolved plan for all seven formats: no encoder can widen the scope.
+  const plan = useMemo(
+    () => resolveExportSelection({ entities, claims, links, tags, graph, mindMap }, exportScope, policy),
+    [entities, claims, links, tags, graph, mindMap, exportScope, policy],
+  )
+
+  // Optional sections are passed only when they carry something, so a
+  // whole-workspace backup keeps the exact payload shape it had before.
+  const payloadOptions: ExportOptions = useMemo(() => ({
+    ...(plan.graph !== undefined && { graph: plan.graph }),
+    ...(plan.mindMap !== undefined && { mindMap: plan.mindMap }),
+    ...(plan.links.length > 0 && { links: plan.links }),
+    ...(plan.tags.length > 0 && { tags: plan.tags }),
+  }), [plan])
+
   const stamp = todayStamp()
 
-  /** Downloads the library as a JSON backup file. */
+  /** Reports a completed export from its real result, never from the call. */
+  const reportResult = (format: ExportFormatId, labels: { title: string; body: string }) => {
+    reportExportOutcome(describeExportResult(buildExportResult(format, plan), labels), announce)
+  }
+
+  /** Downloads the scoped library as a JSON file. */
   const handleExportJson = () => {
-    exportLibraryJson({ entities, claims, graph, mindMap, links, tags })
+    downloadFile(
+      `do-knowledge-studio-export-${stamp}.json`,
+      buildJsonExport(plan.entities, plan.claims, payloadOptions),
+      'application/json',
+    )
+    reportResult('json', {
+      title: exportT('export.download.json'),
+      body: exportT('export.download.jsonBody', buildExportSummary(planSummaryPayload(plan))),
+    })
   }
 
   /** Downloads the library as a single Markdown file. */
   const handleExportMarkdown = () => {
     /** Markdown or text content. */
-    const content = buildMarkdownExport(entities, claims)
+    const content = buildMarkdownExport(plan.entities, plan.claims)
     downloadFile(`do-knowledge-studio-${stamp}.md`, content, 'text/markdown')
-    toast.success(exportT('export.download.markdown'), { description: exportT('export.download.markdownBody', String(entities.length)) })
+    reportResult('markdown', {
+      title: exportT('export.download.markdown'),
+      body: exportT('export.download.markdownBody', String(plan.entities.length)),
+    })
   }
 
   /** Downloads the library as a self-contained static HTML page. */
   const handleExportHtml = () => {
     /** Markdown or text content. */
-    const content = buildHtmlExport(entities, claims)
+    const content = buildHtmlExport(plan.entities, plan.claims)
     downloadFile(`do-knowledge-studio-${stamp}.html`, content, 'text/html')
-    toast.success(exportT('export.download.html'), { description: exportT('export.download.htmlBody') })
+    reportResult('html', {
+      title: exportT('export.download.html'),
+      body: exportT('export.download.htmlBody'),
+    })
   }
 
   /** Downloads a print-ready PDF of all entities and claims. */
@@ -131,9 +211,12 @@ export const useExportHandlers = ({
       const { buildPdfExport } = await import('./export-documents')
       /** The blob. Awaited so a builder that performs async work (and the
        *  export's busy state) covers the whole build, not just its call. */
-      const blob = await buildPdfExport(entities, claims)
+      const blob = await buildPdfExport(plan.entities, plan.claims)
       downloadBlob(`do-knowledge-studio-${stamp}.pdf`, blob)
-      toast.success(exportT('export.download.pdf'), { description: exportT('export.download.pdfBody', String(entities.length)) })
+      reportResult('pdf', {
+        title: exportT('export.download.pdf'),
+        body: exportT('export.download.pdfBody', String(plan.entities.length)),
+      })
     } catch (err) {
       toast.error(exportT('export.download.pdfFailed'), { description: err instanceof Error ? err.message : 'Unknown error' })
     }
@@ -146,8 +229,8 @@ export const useExportHandlers = ({
         import('@/lib/okf/bundle'),
         import('fflate'),
       ])
-      const edges = graph?.edges ?? []
-      const bundle = buildOkfBundle(entities, claims, edges, packageJson.version)
+      const edges = plan.graph?.edges ?? []
+      const bundle = buildOkfBundle(plan.entities, plan.claims, edges, packageJson.version)
       const filesRecord: Record<string, Uint8Array> = {}
       for (const f of bundle.files) {
         filesRecord[`okf-bundle/${f.path}`] = strToU8(f.content)
@@ -157,8 +240,9 @@ export const useExportHandlers = ({
         `do-knowledge-studio-okf-${stamp}.zip`,
         new Blob([zipped], { type: 'application/zip' }),
       )
-      toast.success(exportT('export.download.okf'), {
-        description: exportT('export.download.okfBody', String(bundle.files.length)),
+      reportResult('okf', {
+        title: exportT('export.download.okf'),
+        body: exportT('export.download.okfBody', String(bundle.files.length)),
       })
     } catch (err) {
       toast.error(exportT('export.download.okfFailed'), { description: err instanceof Error ? err.message : 'Unknown error' })
@@ -170,9 +254,12 @@ export const useExportHandlers = ({
     try {
       /** The DOCX builder. */
       const { buildDocxExport } = await import('./export-documents')
-      const blob = await buildDocxExport(entities, claims)
+      const blob = await buildDocxExport(plan.entities, plan.claims)
       downloadBlob(`do-knowledge-studio-${stamp}.docx`, blob)
-      toast.success(exportT('export.download.docx'), { description: exportT('export.download.docxBody', String(entities.length)) })
+      reportResult('docx', {
+        title: exportT('export.download.docx'),
+        body: exportT('export.download.docxBody', String(plan.entities.length)),
+      })
     } catch (err) {
       toast.error(exportT('export.download.docxFailed'), { description: err instanceof Error ? err.message : 'Unknown error' })
     }
@@ -186,13 +273,18 @@ export const useExportHandlers = ({
     }
     try {
       const { encryptData, buildEncryptedReaderHtml } = await import('@/lib/export/encrypt')
-      const json = buildJsonExport(entities, claims, exportOptions)
+      // Encryption is not weakened by selecting less: the same passphrase
+      // requirement and the same AES-256-GCM path protect the scoped payload.
+      const json = buildJsonExport(plan.entities, plan.claims, payloadOptions)
       const encrypted = await encryptData(json, password)
       /** The self-contained reader document. */
       const readerDocument = buildEncryptedReaderHtml(encrypted)
       // Downloaded as a file (Blob → anchor.click) and never injected into the DOM.
       downloadFile(`do-knowledge-studio-encrypted-${stamp}.html`, readerDocument, 'text/html')
-      toast.success(exportT('export.download.encrypted'), { description: exportT('export.download.encryptedBody') })
+      reportResult('encrypted', {
+        title: exportT('export.download.encrypted'),
+        body: exportT('export.download.encryptedBody'),
+      })
     } catch (err) {
       toast.error(exportT('export.download.encryptedFailed'), { description: err instanceof Error ? err.message : 'Unknown error' })
     } finally {
@@ -211,6 +303,11 @@ export const useExportHandlers = ({
    * permanently disabled.
    */
   const handleExport = async (format: ExportFormatId) => {
+    // An empty scope is a refusal, never a reason to export the whole corpus.
+    if (plan.empty) {
+      reportExportOutcome(describeEmptyScope(), announce)
+      return
+    }
     if (exportInFlightRef.current) return
     exportInFlightRef.current = true
     setExportingFormat(format)
@@ -334,5 +431,7 @@ export const useExportHandlers = ({
   return {
     handleExport, exportingFormat, handleImportClick, handleFileChange, handleConfirmImport, handleReset,
     showPassword, setShowPassword, password, setPassword, confirm, setConfirm, showPass, setShowPass,
+    scopeChoice, setScopeChoice, policy, setPolicy, plan,
+    unsupportedFacets: collectionScope?.unsupported ?? [],
   }
 }
