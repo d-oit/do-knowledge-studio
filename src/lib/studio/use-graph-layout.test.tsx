@@ -72,6 +72,26 @@ describe('useGraphLayout', () => {
     expect(result.current.signature).toBe(signature)
   })
 
+  it('re-solves a force layout when the same nodes arrive reshaped', () => {
+    const narrow = chain(4)
+    const reshaped = narrow.map((placed) => ({ ...placed, x: placed.x * 4 }))
+    const { result, rerender } = renderHook(
+      ({ nodes }: { nodes: GraphNode[] }) => useGraphLayout(nodes, 'force', []),
+      { initialProps: { nodes: narrow } },
+    )
+    const signature = result.current.signature
+
+    act(() => {
+      rerender({ nodes: reshaped })
+    })
+
+    // The placement band reshapes with the viewport, so the coordinates a force
+    // relaxation starts from are inputs: a reshaped band must not keep the old
+    // equilibrium on screen (plans/152 §6.1).
+    expect(result.current.signature).not.toBe(signature)
+    expect(result.current.signature).toBe(graphLayoutSignature(reshaped, 'force', { edges: [] }))
+  })
+
   it('reports the new inputs when they change mid-solve, then settles on them', async () => {
     const slowNodes = chain(SYNC_LAYOUT_NODE_LIMIT + 40)
     const slowEdges = chainEdges(slowNodes)

@@ -66,9 +66,23 @@ export interface GraphLayoutApplication {
   signature: string
 }
 
+/**
+ * Fingerprint of the coordinates a solve starts from.
+ *
+ * A force relaxation begins at the caller's coordinates, so they are inputs in
+ * the strict sense: reshape the placement band for a wider viewport and the
+ * equilibrium moves with it. Rounded to whole graph units — coarser than any
+ * movement the relaxation produces, and small enough to sit in a signature
+ * compared on every render.
+ */
+export const coordinateSignature = (nodes: readonly GraphNode[]): string =>
+  nodes.map((node) => `${node.id}:${Math.round(node.x)},${Math.round(node.y)}`).join(';')
+
 /** Largest corpus `layout` is solved for, in nodes. */
 const limitFor = (layout: GraphLayout): number =>
-  layout === 'force' ? Math.min(FORCE_LAYOUT_NODE_LIMIT, STRUCTURAL_LAYOUT_NODE_LIMIT) : STRUCTURAL_LAYOUT_NODE_LIMIT
+  layout === 'force'
+    ? Math.min(FORCE_LAYOUT_NODE_LIMIT, STRUCTURAL_LAYOUT_NODE_LIMIT)
+    : STRUCTURAL_LAYOUT_NODE_LIMIT
 
 /** Layout mode → core structural kind. */
 const structuralKind = (layout: GraphLayout): StructuralLayoutKind =>
@@ -146,7 +160,13 @@ export const applyGraphLayout = (
 ): GraphLayoutApplication => {
   const direction = options.direction ?? 'children-below'
   const topology = topologyFor(nodes, options.edges ?? [])
-  const signature = layoutSignature(topology, structuralKind(layout), direction)
+  // Force reads the caller's coordinates as its starting point; the structural
+  // modes derive everything from the topology and ignore them. A signature that
+  // omitted the seeds would keep a stale equilibrium when the placement band
+  // reshapes to a wider viewport (plans/152 §6.1).
+  const signature = `${layoutSignature(topology, structuralKind(layout), direction)}${
+    layout === 'force' ? `|${coordinateSignature(nodes)}` : ''
+  }`
   const nodeIds = new Set(topology.nodeIds)
   const pins = (options.pinnedIds ?? []).filter((id) => nodeIds.has(id))
 

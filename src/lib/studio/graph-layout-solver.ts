@@ -26,6 +26,7 @@ import {
 import { forceLayout } from 'dks-core/graph-layout-coordinates'
 import {
   applyGraphLayout,
+  coordinateSignature,
   gridFallbackLayout,
   type LayoutApplicationMode,
 } from './graph-layout-modes'
@@ -111,14 +112,28 @@ const directionOf = (input: LayoutSolverInput): HierarchyDirection =>
  * Signature of everything a solve reads, so a caller can cheaply ask "is this
  * result still current?" without re-running the layout.
  */
+const signatureOf = (
+  topology: LayoutTopology,
+  nodes: readonly GraphNode[],
+  layout: GraphLayout,
+  direction: HierarchyDirection,
+): string => {
+  const base = layoutSignature(topology, structuralKind(layout), direction)
+  // Same rule as `applyGraphLayout`: a force solve starts from the caller's
+  // coordinates, so a reshaped placement band (a wider viewport) is a different
+  // solve, not a stale one (plans/152 §6.1).
+  return layout === 'force' ? `${base}|${coordinateSignature(nodes)}` : base
+}
+
 export const graphLayoutSignature = (
   nodes: readonly GraphNode[],
   layout: GraphLayout,
   options: { edges?: readonly GraphEdge[]; direction?: HierarchyDirection } = {},
 ): string =>
-  layoutSignature(
+  signatureOf(
     solverTopology(nodes, options.edges ?? []),
-    structuralKind(layout),
+    nodes,
+    layout,
     options.direction ?? 'children-below',
   )
 
@@ -158,7 +173,9 @@ export const createLayoutSolver = (input: LayoutSolverInput): LayoutSolver => {
   const pinned = presentPins(nodes, input.pinnedIds ?? [])
   const topology = solverTopology(nodes, edges)
   const direction = directionOf(input)
-  const signature = layoutSignature(topology, structuralKind(layout), direction)
+  // The solver's own signature is the one a caller compares against
+  // `graphLayoutSignature`; deriving it twice would let the two drift.
+  const signature = signatureOf(topology, nodes, layout, direction)
   const perStep = Math.max(1, Math.floor(input.iterationsPerStep ?? FORCE_ITERATIONS_PER_STEP))
   let cancelled = false
 
