@@ -36,7 +36,12 @@ export const stableDigest = (text: string): string =>
 
 /** Recursively key-sorted JSON so equal values always digest equally. */
 export const canonicalJson = (value: unknown): string => {
-  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null'
+  if (value === null || typeof value !== 'object') {
+    // `JSON.stringify` answers `undefined` for a function or a symbol; a
+    // canonical form cannot be empty, so those become the JSON null literal.
+    const encoded = JSON.stringify(value)
+    return encoded === undefined ? 'null' : encoded
+  }
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`
   const entries = Object.entries(value as Record<string, unknown>)
     .filter(([, entry]) => entry !== undefined)
