@@ -1,5 +1,23 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+
+/** Solves started in this file, counted across every test. */
+const solverCalls = vi.hoisted(() => ({ total: 0 }))
+
+// A restart is invisible in `result.current.signature`: that value is derived
+// from the inputs, so it is identical whether the solve ran again or was reused.
+// Counting the solver itself is what makes "does not restart" observable.
+vi.mock('./graph-layout-solver', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./graph-layout-solver')>()
+  return {
+    ...actual,
+    createLayoutSolver: (...args: Parameters<typeof actual.createLayoutSolver>) => {
+      solverCalls.total += 1
+      return actual.createLayoutSolver(...args)
+    },
+  }
+})
+
 import { SYNC_LAYOUT_NODE_LIMIT } from './graph-layout-solver'
 import { graphLayoutSignature } from './graph-layout-solver'
 import { useGraphLayout, visibleLayoutState, type LayoutCommit } from './use-graph-layout'
@@ -63,6 +81,7 @@ describe('useGraphLayout', () => {
       useGraphLayout([...nodes], 'force', [...edges]),
     )
     const signature = result.current.signature
+    const solves = solverCalls.total
 
     act(() => {
       rerender()
@@ -70,6 +89,9 @@ describe('useGraphLayout', () => {
     })
 
     expect(result.current.signature).toBe(signature)
+    // The signature is content-derived, so it proves nothing about a restart.
+    // No second solve may have started for an unchanged array.
+    expect(solverCalls.total).toBe(solves)
   })
 
   it('re-solves a force layout when the same nodes arrive reshaped', () => {

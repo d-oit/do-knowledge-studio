@@ -299,9 +299,13 @@ const messages = {
   /** Notice shown when a corpus is past the structural solver's limit. */
   'graph.scale.fallback':
     'Structural layout paused at this size — positions come from the fast fallback, not from a solved hierarchy or force picture.',
-  /** Notice naming how many structural facts the current layout had to work around. */
+  /**
+   * Notice naming how many structural facts the current layout had to work
+   * around. These are warnings about the picture, not a fallback: a fallback is
+   * reported separately by `graph.scale.fallback`.
+   */
   'graph.scale.warnings': (count: string) =>
-    `${count} structural fallback${count === '1' ? '' : 's'} in this layout (cycles, multiple parents, or unknown links).`,
+    `${count} structural warning${count === '1' ? '' : 's'} in this layout (cycles, multiple parents, or unknown links).`,
 } as const
 
 /** Typed `translate` helper bound to the graph message scope. */

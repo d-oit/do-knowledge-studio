@@ -360,6 +360,22 @@ describe('forceLayout', () => {
 
     expect(pointOf(result.points, 'a')).toEqual(pinned)
   })
+
+  it('pushes a movable neighbour out of a pinned node, whichever id sorts first', () => {
+    // `a` is pinned and sorts before `b`: the pair must still be relaxed, or `b`
+    // would stay stacked inside a node that can never move away from it.
+    const result = forceLayout(topologyOf(['a', 'b']), {
+      initial: [
+        { id: 'a', x: 200, y: 200 },
+        { id: 'b', x: 210, y: 200 },
+      ],
+      pinnedIds: ['a'],
+      iterations: 4,
+    })
+
+    expect(pointOf(result.points, 'a')).toEqual({ id: 'a', x: 200, y: 200 })
+    expect(pointOf(result.points, 'b').x).toBeGreaterThan(210)
+  })
 })
 
 describe('layoutSignature', () => {
@@ -390,5 +406,14 @@ describe('layoutSignature', () => {
         'children-above',
       ),
     ).not.toBe(forwards)
+  })
+
+  it('cannot be shared by two different id sets', () => {
+    // `join(',')` encoded the single id `a,b` exactly like the ids `a` and `b`,
+    // so a solve for one graph could be read as current for the other.
+    const single = layoutSignature(topologyOf(['a,b']), 'hierarchical', 'children-below')
+    const pair = layoutSignature(topologyOf(['a', 'b']), 'hierarchical', 'children-below')
+
+    expect(single).not.toBe(pair)
   })
 })

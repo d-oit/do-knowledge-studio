@@ -302,16 +302,21 @@ export const forceLayout = (
       for (let x = cellX - 1; x <= cellX + 1; x += 1) {
         for (let y = cellY - 1; y <= cellY + 1; y += 1) {
           for (const other of buckets.get(`${x}:${y}`) ?? []) {
-            // Each pair is relaxed once: visiting it from both ends would double
-            // the separating step and overshoot the target spacing.
-            if (compareIds(other, id) <= 0) continue
             const peer = positions.get(other)
             if (!peer) continue
+            // A movable/movable pair is relaxed once, from the smaller id:
+            // visiting it from both ends would double the separating step and
+            // overshoot the target spacing. A pinned peer never moves, so
+            // skipping it would leave its neighbour inside it — it is visited
+            // from whichever side the loop reaches it.
+            const peerPinned = pinned.has(other)
+            if (!peerPinned && compareIds(other, id) <= 0) continue
             const dx = point.x - peer.x
             const dy = point.y - peer.y
             const distance = Math.hypot(dx, dy)
             if (distance >= siblingGap) continue
-            const overlap = (siblingGap - distance) / 2
+            // With one immovable endpoint the movable node takes the whole step.
+            const overlap = peerPinned ? siblingGap - distance : (siblingGap - distance) / 2
             const ux = distance === 0 ? 1 : dx / distance
             const uy = distance === 0 ? 0 : dy / distance
             push(id, ux * overlap, uy * overlap)

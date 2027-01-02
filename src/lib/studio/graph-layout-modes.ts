@@ -76,7 +76,9 @@ export interface GraphLayoutApplication {
  * compared on every render.
  */
 export const coordinateSignature = (nodes: readonly GraphNode[]): string =>
-  nodes.map((node) => `${node.id}:${Math.round(node.x)},${Math.round(node.y)}`).join(';')
+  nodes
+    .map((node) => `${node.id.length}:${node.id}:${Math.round(node.x)},${Math.round(node.y)}`)
+    .join(';')
 
 /** Largest corpus `layout` is solved for, in nodes. */
 const limitFor = (layout: GraphLayout): number =>

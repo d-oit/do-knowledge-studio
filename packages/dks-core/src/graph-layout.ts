@@ -17,8 +17,14 @@
  *   dropped: they are reported as `LayoutWarning`s the caller can surface.
  */
 
-/** Version of the layout maths. Changes the signature whenever coordinates could. */
-export const STRUCTURAL_LAYOUT_VERSION = 1
+/**
+ * Version of the layout maths. Changes the signature whenever coordinates could.
+ *
+ * 2 — the signature encodes node ids and links with a length prefix, because a
+ * plain `join(',')` could not tell the single id `a,b` from the ids `a` and `b`
+ * and two different graphs would share a signature.
+ */
+export const STRUCTURAL_LAYOUT_VERSION = 2
 
 /**
  * Largest corpus a structural layout attempts. Above this the view keeps its
@@ -416,12 +422,32 @@ export type StructuralLayoutKind = 'hierarchical' | 'radial' | 'force'
  * still matches the live one, so stale work can never overwrite newer
  * positions.
  */
+/**
+ * Unambiguous encoding of a list of ids: each entry carries its own length.
+ *
+ * `join(',')` cannot distinguish the ids `a,b` from `a` and `b`, so two different
+ * graphs would share a signature and a solver result from one could be read as
+ * current for the other. The length prefix makes the encoding injective without
+ * escaping or JSON.stringify.
+ */
+const encodeIds = (ids: readonly string[]): string =>
+  ids.map((id) => `${id.length}:${id}`).join(',')
+
+/**
+ * Versioned signature of a topology.
+ *
+ * Covers everything the structural modes read: the id set, the links, the mode
+ * and the reading direction. Force also reads the caller's coordinates; the
+ * studio adds those (see `coordinateSignature`).
+ */
 export const layoutSignature = (
   topology: LayoutTopology,
   kind: StructuralLayoutKind,
   direction?: HierarchyDirection,
 ): string => {
-  const nodes = topology.nodeIds.join(',')
-  const links = topology.links.map((link) => `${link.from}>${link.to}`).join(',')
+  const nodes = encodeIds(topology.nodeIds)
+  const links = topology.links
+    .map((link) => `${link.from.length}:${link.from}>${link.to.length}:${link.to}`)
+    .join(',')
   return [STRUCTURAL_LAYOUT_VERSION, kind, direction ?? '-', nodes, links].join('|')
 }
