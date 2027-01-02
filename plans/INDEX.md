@@ -12,6 +12,19 @@ carried no longer exist.
 
 ## Active work
 
+### Plan 304 — Inspectable retrieval traces and resolvable citations (2027-01-01)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | Stable source identities the provider can cite | Done | `dks:` token = 8 hex of a hash over `kind:id`; deterministic, replayable without a model, collisions marked `ambiguous`. Names, tags, URIs and excerpts neutralize `dks:` lookalikes so a record cannot forge a token |
+| 2 | A retrieval-selection record | Done | `retrieval-trace.ts`: augmentation state, requested vs served signal and lexical fallback, every candidate with rank/score/relative score/excerpt hash and `includedInPrompt`, plus URL-only web-research entries. Oversampling past the prompt budget measures "retrieved but not sent" instead of guessing |
+| 3 | Citations that resolve, and unresolvable ones that say so | Done | `citation-resolver.ts` answers `resolved`/`unsent`/`stale`/`ambiguous`/`unknown` with a reason, rendered as buttons that open the cited record or as flagged non-interactive markers |
+| 4 | An evidence drawer | Done | Retrieved-vs-cited counts, budget omissions, fallback text, unresolved list and web sources; a claim citation opens its owner (the app has no claim anchor) |
+| 5 | Privacy: the trace never travels | Done | `toProviderMessages` strips it, the session converter persists resolved entity ids only, and an e2e asserts the provider request carries no token |
+| F1 | Persisted trace for restored sessions | Open | A restored session shows no citation markers rather than markers it cannot resolve |
+
+See [Plan 304](304-retrieval-traces-and-citations-2027-01-01.md). Issue #1447.
+
 ### Plan 303 — Static-analysis hotspots need a local guard (2027-01-01)
 
 | Wave | Goal | Status | Outcome |

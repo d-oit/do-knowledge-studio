@@ -2,7 +2,7 @@
 
 import { useStudioStore } from '@/lib/studio/store'
 import { FlaskConical, Settings } from 'lucide-react'
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useMemo } from 'react'
 import { cn } from '@/lib/utils'
 import { motion } from 'framer-motion'
 import { toast } from 'sonner'
@@ -10,6 +10,7 @@ import { loadAISettings, type AIProvider } from '@/lib/studio/ai-settings'
 import { useDebouncedSettingsSave } from './use-debounced-settings-save'
 import { useReducedMotion } from '@/lib/studio/use-reduced-motion'
 import { fetchOllamaModels, OPENROUTER_DEFAULT_TARGETS } from '@/lib/ai'
+import type { RetrievedSource } from '@/lib/ai'
 import { OLLAMA_DEFAULT_MODELS, DEFAULT_OLLAMA_BASE_URL, DEFAULT_MODEL } from '@/lib/ai/types'
 import { LOCAL_DEFAULT_DEVICE } from '@/lib/ai'
 import { AiHarnessSettingsPanel } from './ai-harness-settings-panel'
@@ -46,6 +47,7 @@ const useAIHarnessViewState = () => {
   const semanticSearchEnabled = useStudioStore((s) => s.semanticSearchEnabled)
   const selectedEntityId = useStudioStore((s) => s.selectedEntityId)
   const activeAiSessionId = useStudioStore((s) => s.activeAiSessionId)
+  const startEdit = useStudioStore((s) => s.startEdit)
   const reducedMotion = useReducedMotion()
   const [provider, setProvider] = useState<AIProvider>('openrouter')
   const [model, setModel] = useState(DEFAULT_MODEL.openrouter)
@@ -60,6 +62,17 @@ const useAIHarnessViewState = () => {
   const [showSettings, setShowSettings] = useState(false)
   const [settingsLoaded, setSettingsLoaded] = useState(false)
   const [ollamaModels, setOllamaModels] = useState<string[]>(OLLAMA_DEFAULT_MODELS)
+
+  // Citation navigation target: a resolved citation opens the record it was
+  // retrieved from (`startEdit` sets both the edited entity and the editor
+  // view), and `availableEntityIds` lets a deleted source be flagged as stale
+  // instead of linking nowhere (#1447). A claim resolves to its owning entity:
+  // the app has no claim-level anchor, so the editor's claims panel is the
+  // destination and the claim excerpt stays in the evidence drawer.
+  const availableEntityIds = useMemo(() => new Set(entities.map((entity) => entity.id)), [entities])
+  const handleNavigateSource = useCallback((source: RetrievedSource) => {
+    startEdit(source.entityId)
+  }, [startEdit])
 
   const activeProvider = PROVIDERS.find((p) => p.id === provider) ?? PROVIDERS[0]
   const needsProviderSetup = activeProvider.requiresKey && !apiKey
@@ -191,6 +204,8 @@ const useAIHarnessViewState = () => {
     stop,
     effectiveModel,
     selectedEngineTarget,
+    availableEntityIds,
+    handleNavigateSource,
   }
 }
 
@@ -276,6 +291,8 @@ export const AIHarnessView = () => {
     stop,
     effectiveModel,
     selectedEngineTarget,
+    availableEntityIds,
+    handleNavigateSource,
   } = useAIHarnessViewState()
 
   return (
@@ -338,6 +355,8 @@ export const AIHarnessView = () => {
             effectiveModel={effectiveModel}
             cooldownMs={cooldownMs}
             suggestions={suggestions}
+            availableEntityIds={availableEntityIds}
+            onNavigateSource={handleNavigateSource}
           />
         </div>
       </div>

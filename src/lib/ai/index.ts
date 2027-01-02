@@ -34,9 +34,45 @@ export {
   buildSystemPrompt,
   buildContextPrompt,
   buildMessages,
+  buildAugmentedMessages,
   buildSystemPromptAsync,
   buildContextPromptAsync,
   buildMessagesAsync,
+  buildAugmentedMessagesAsync,
 } from './context'
+export type { AugmentedMessages } from './context'
+export {
+  CITATION_TOKEN_PREFIX,
+  RETRIEVAL_OVERSAMPLE,
+  buildRetrievalTrace,
+  buildDisabledRetrievalTrace,
+  citationTokenFor,
+  formatIncludedSources,
+  formatRetrievedSourceLine,
+  formatScore,
+  neutralizeCitationTokens,
+} from './retrieval-trace'
+export type {
+  RetrievalMode,
+  RetrievalSignal,
+  RetrievalSourceKind,
+  RetrievalTrace,
+  RetrievedSource,
+  ResearchTraceEntry,
+} from './retrieval-trace'
+export {
+  citedResearchUrls,
+  resolveAnswerCitations,
+  segmentAnswerCitations,
+} from './citation-resolver'
+export type {
+  AnswerCitationReport,
+  AnswerSegment,
+  CitationFailureReason,
+  CitationOccurrence,
+  CitationStatus,
+  CitedToken,
+  ResolveCitationOptions,
+} from './citation-resolver'
 export { useRateLimiter } from './use-rate-limiter'
 export type { RateLimitDecision } from './use-rate-limiter'

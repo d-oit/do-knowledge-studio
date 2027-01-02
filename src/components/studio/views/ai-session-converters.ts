@@ -5,6 +5,7 @@
  */
 
 import type { ChatMessage } from '@/lib/ai/types'
+import { resolveAnswerCitations } from '@/lib/ai/citation-resolver'
 import type { AiTurn } from '@/lib/studio/ai-session-types'
 
 /** Returns the message ID, generating one when absent. */
@@ -14,6 +15,22 @@ const messageId = (id: string | undefined): string => id ?? crypto.randomUUID()
 const turnRole = (role: ChatMessage['role']): 'user' | 'assistant' =>
   role === 'assistant' ? 'assistant' : 'user'
 
+/**
+ * Entity ids the answer cited through a resolvable token (#1447).
+ *
+ * Only the ids cross into persistence: the retrieval trace itself carries
+ * excerpts and stays in memory. Returns undefined when the turn had no trace or
+ * cited nothing, so the field stays absent rather than empty.
+ */
+const citedEntityIds = (m: ChatMessage): string[] | undefined => {
+  if (m.role !== 'assistant' || m.retrievalTrace === undefined) return undefined
+  const resolved = resolveAnswerCitations(m.content, m.retrievalTrace).citations.flatMap((citation) =>
+    citation.status === 'resolved' && citation.source !== undefined ? [citation.source.entityId] : [],
+  )
+  const unique = [...new Set(resolved)]
+  return unique.length === 0 ? undefined : unique
+}
+
 /** Converts one ChatMessage to an AiTurn. */
 const toTurn = (m: ChatMessage): AiTurn => ({
   id: messageId(m.id),
@@ -21,6 +38,7 @@ const toTurn = (m: ChatMessage): AiTurn => ({
   content: m.content,
   timestamp: new Date().toISOString(),
   replyMeta: m.replyMeta,
+  citations: citedEntityIds(m),
   interrupted: m.interrupted,
 })
 

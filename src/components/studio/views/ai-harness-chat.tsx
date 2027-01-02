@@ -6,8 +6,9 @@ import { cn } from '@/lib/utils'
 import { motion } from 'framer-motion'
 import { translate as announceT } from '@/lib/i18n/messages/announce'
 import { translate as aiT } from '@/lib/i18n/messages/ai'
-import type { ChatMessage, ChatReplyMeta } from '@/lib/ai'
+import type { ChatMessage, ChatReplyMeta, RetrievedSource } from '@/lib/ai'
 import { PROVIDER_LABELS } from '@/lib/ai'
+import { AiAnswerContent, AiAnswerEvidence } from './ai-harness-evidence'
 
 interface PromptSuggestion {
   label: string
@@ -33,6 +34,13 @@ interface ChatPanelProps {
   effectiveModel: string
   cooldownMs?: number
   suggestions?: PromptSuggestion[]
+  /**
+   * Entity ids that still exist, so a citation whose source was deleted after
+   * retrieval is flagged as stale instead of linking to nothing (#1447).
+   */
+  availableEntityIds?: ReadonlySet<string>
+  /** Navigate from a citation marker or evidence row to its source (#1447). */
+  onNavigateSource?: (source: RetrievedSource) => void
 }
 
 /** Providers that run fully on this device (no remote inference). */
@@ -136,8 +144,18 @@ const ReplyMetaDetail = ({ meta }: { meta: ChatReplyMeta }) => {
   )
 }
 
-/** Single chat message row with avatar and bubble styling. */
-const ChatMessageRow = ({ message, reducedMotion }: { message: ChatMessage; reducedMotion: boolean }) => (
+/** Single chat message row with avatar, bubble styling, citations and evidence. */
+const ChatMessageRow = ({
+  message,
+  reducedMotion,
+  availableEntityIds,
+  onNavigateSource,
+}: {
+  message: ChatMessage
+  reducedMotion: boolean
+  availableEntityIds?: ReadonlySet<string>
+  onNavigateSource?: (source: RetrievedSource) => void
+}) => (
   <motion.div
     initial={reducedMotion ? false : { opacity: 0, y: 6 }}
     animate={reducedMotion ? undefined : { opacity: 1, y: 0 }}
@@ -163,7 +181,16 @@ const ChatMessageRow = ({ message, reducedMotion }: { message: ChatMessage; redu
             : 'bg-muted text-ink rounded-tl-sm',
         )}
       >
-        {message.content}
+        {message.role === 'assistant'
+          ? (
+            <AiAnswerContent
+              content={message.content}
+              trace={message.retrievalTrace}
+              {...(availableEntityIds !== undefined ? { availableEntityIds } : {})}
+              {...(onNavigateSource !== undefined ? { onNavigateSource } : {})}
+            />
+          )
+          : message.content}
       </div>
       {message.role === 'assistant' && message.interrupted && (
         <div className="mt-1 flex items-center gap-2 text-label text-ink-mute">
@@ -172,6 +199,14 @@ const ChatMessageRow = ({ message, reducedMotion }: { message: ChatMessage; redu
           </span>
           <span className="text-ink-faint">{aiT('ai.chat.interruptedHint')}</span>
         </div>
+      )}
+      {message.role === 'assistant' && (
+        <AiAnswerEvidence
+          content={message.content}
+          trace={message.retrievalTrace}
+          {...(availableEntityIds !== undefined ? { availableEntityIds } : {})}
+          {...(onNavigateSource !== undefined ? { onNavigateSource } : {})}
+        />
       )}
       {message.role === 'assistant' && message.replyMeta && (
         <ReplyMetaDetail meta={message.replyMeta} />
@@ -310,6 +345,8 @@ export const AiHarnessChatPanel = ({
   effectiveModel,
   cooldownMs = 0,
   suggestions = [],
+  availableEntityIds,
+  onNavigateSource,
 }: ChatPanelProps) => {
   const showSuggestions = suggestions.length > 0 && messages.length <= 1 && !isLoading && input.trim() === ''
   const [announceCompletion, setAnnounceCompletion] = useState(false)
@@ -360,6 +397,8 @@ export const AiHarnessChatPanel = ({
             key={m.id ?? `${index}-${m.role}`}
             message={m}
             reducedMotion={reducedMotion}
+            {...(availableEntityIds !== undefined ? { availableEntityIds } : {})}
+            {...(onNavigateSource !== undefined ? { onNavigateSource } : {})}
           />
         ))}
         {isLoading && <ChatTypingIndicator />}
