@@ -117,6 +117,10 @@ describe('libraryFiltersFromSavedSearch', () => {
       semanticSearchEnabled: true,
       typeFilter: 'note',
       tagQuery: 'drafting',
+      // Plan 299: restoring a collection always clears any live property
+      // predicates, so a collection saved without them cannot inherit the
+      // previous view's field comparisons.
+      propertyPredicates: [],
     })
   })
 

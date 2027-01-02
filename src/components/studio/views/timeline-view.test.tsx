@@ -11,6 +11,24 @@ const mockStartNew = vi.fn()
 const mockSetTypeFilter = vi.fn()
 const mockOpenClaimsList = vi.fn()
 
+/**
+ * Counts plan builds so the view's memoization is observable: a rebuild
+ * re-sorts and re-buckets the whole timeline, so it must not happen on a
+ * re-render that changed no input.
+ */
+const planBuilds = vi.hoisted(() => ({ count: 0 }))
+
+vi.mock('./timeline-helpers', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./timeline-helpers')>()
+  return {
+    ...actual,
+    buildTimelinePlan: (...args: Parameters<typeof actual.buildTimelinePlan>) => {
+      planBuilds.count += 1
+      return actual.buildTimelinePlan(...args)
+    },
+  }
+})
+
 let mockEntities: Entity[] = []
 let mockClaims: Claim[] = []
 let mockTypeFilter: string = 'all'
@@ -136,10 +154,24 @@ describe('buildTimelineGroups', () => {
 describe('TimelineView', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    planBuilds.count = 0
     mockEntities = []
     mockClaims = []
     mockTypeFilter = 'all'
     mockCustomTypes = []
+  })
+
+  it('keeps the built plan across a re-render that changed no input', () => {
+    mockEntities = [
+      makeEntity({ id: 'e1', name: 'Alpha Note', createdAt: '2026-09-08T12:00:00' }),
+    ]
+    const { rerender } = render(<TimelineView />)
+    // Guards the counter itself: a memo that never ran would make the
+    // assertion below pass for the wrong reason.
+    expect(planBuilds.count).toBe(1)
+
+    rerender(<TimelineView />)
+    expect(planBuilds.count).toBe(1)
   })
 
   it('renders the view title and subtitle', () => {

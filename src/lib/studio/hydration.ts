@@ -23,6 +23,7 @@ import { snapshotCorpus, type HistorySnapshot } from './history-snapshot'
 import type { SavedGraphView } from './graph-views'
 import type { CustomTypeDef } from './custom-types'
 import type { SavedSearch } from './saved-searches'
+import type { PropertyPredicate } from './property-predicates'
 import type { SynthesisProposal } from '@/lib/synthesis/types'
 
 /** localStorage key holding the studio persistence envelope. */
@@ -39,6 +40,7 @@ export const PERSISTED_KEYS = [
   'sortDir',
   'tagQuery',
   'hasDescriptionOnly',
+  'propertyPredicates',
   'viewMode',
   'showAll',
   'rightPanelOpen',
@@ -63,6 +65,7 @@ interface PersistedSlice {
   sortDir: 'asc' | 'desc'
   tagQuery: string
   hasDescriptionOnly: boolean
+  propertyPredicates: PropertyPredicate[]
   viewMode: 'grid' | 'list'
   showAll: boolean
   rightPanelOpen: boolean
@@ -171,6 +174,7 @@ export const partializePersistedState = (state: PersistedSlice): Partial<Persist
   sortDir: state.sortDir,
   tagQuery: state.tagQuery,
   hasDescriptionOnly: state.hasDescriptionOnly,
+  propertyPredicates: state.propertyPredicates,
   viewMode: state.viewMode,
   showAll: state.showAll,
   rightPanelOpen: state.rightPanelOpen,
@@ -192,7 +196,8 @@ export const partializePersistedState = (state: PersistedSlice): Partial<Persist
  * customEntityTypes) are broadcast and merge-applied on receive. Everything
  * else that `partializePersistedState` persists for reload — chat,
  * proposals, currentView, typeFilter, sortBy, sortDir, tagQuery,
- * hasDescriptionOnly, viewMode, showAll, rightPanelOpen — is tab-local:
+ * hasDescriptionOnly, propertyPredicates, viewMode, showAll, rightPanelOpen —
+ * is tab-local:
  * chat is this tab's conversation, proposals are this tab's pending review
  * decisions, and the view fields are per-tab UI state. Broadcasting them
  * would pay serialization cost for data the receiving tab deliberately

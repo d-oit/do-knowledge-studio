@@ -60,6 +60,7 @@ export const buildStoredEnvelope = (
       sortDir: 'desc',
       tagQuery: '',
       hasDescriptionOnly: false,
+      propertyPredicates: [],
       viewMode: 'grid',
       showAll: false,
       rightPanelOpen: true,

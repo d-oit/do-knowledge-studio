@@ -11,7 +11,15 @@
  */
 import { search } from '@/lib/search/retrieval'
 import { getEntityTypeDefs } from './entity-types'
-import { countMatchingClaims, entityMatchesSavedSearch, type SavedSearch, type SavedSearchInput } from './saved-searches'
+import type { CustomTypeDef } from './custom-types'
+import { reconcilePropertyPredicates, type PropertyPredicate } from './property-predicates'
+import {
+  PROPERTY_FILTER_SCHEMA_VERSION,
+  countMatchingClaims,
+  entityMatchesSavedSearch,
+  type SavedSearch,
+  type SavedSearchInput,
+} from './saved-searches'
 import type { AnyEntityType, Claim, Entity } from './types'
 
 /** Hard cap on saved-search query text (mirrors SavedSearchSchema). */
@@ -27,6 +35,8 @@ export interface LibrarySaveFilters {
   typeFilter: AnyEntityType | 'all'
   tagQuery: string
   hasDescriptionOnly: boolean
+  /** Structured property predicates for the active custom type (Plan 299). */
+  propertyPredicates?: readonly PropertyPredicate[]
 }
 
 /** Library filter controls re-applied from a collection. */
@@ -35,6 +45,8 @@ export interface LibraryApplyFilters {
   semanticSearchEnabled: boolean
   typeFilter: AnyEntityType | 'all'
   tagQuery: string
+  /** Structured property predicates to restore alongside the type. */
+  propertyPredicates: PropertyPredicate[]
 }
 
 /**
@@ -48,14 +60,26 @@ export type SavedSearchMappingError =
   | 'multiple-tags'
   | 'claim-filters'
   | 'unknown-type'
+  | 'property-without-type'
+  | 'unknown-property'
+  | 'unsupported-property-version'
 
 export type SavedSearchMapping<T> =
   | { ok: true; value: T }
   | { ok: false; reason: SavedSearchMappingError }
 
+/**
+ * True when a type id is one this library can render. The runtime registry
+ * carries built-in and plugin types; `customTypes` carries the persisted
+ * definitions (with their fields), which register only after hydration.
+ */
+const isKnownType = (id: string, customTypes: readonly CustomTypeDef[]): boolean =>
+  customTypes.some((def) => def.id === id) || getEntityTypeDefs().some((def) => def.id === id)
+
 /** Captures the Library's active filter state as collection input. */
 export const savedSearchFromLibraryFilters = (
   filters: LibrarySaveFilters,
+  customTypes: readonly CustomTypeDef[] = [],
 ): SavedSearchMapping<SavedSearchInput> => {
   if (filters.hasDescriptionOnly) {
     return { ok: false, reason: 'description-only' }
@@ -65,6 +89,21 @@ export const savedSearchFromLibraryFilters = (
     return { ok: false, reason: 'query-too-long' }
   }
   const tag = filters.tagQuery.trim()
+  const predicates = filters.propertyPredicates ?? []
+  let propertyFilter: SavedSearchInput['propertyFilter']
+  if (predicates.length > 0) {
+    // A predicate is scoped to the type that declares its fields, so a
+    // property filter with no custom type active cannot be represented.
+    if (filters.typeFilter === 'all') return { ok: false, reason: 'property-without-type' }
+    const fields = customTypes.find((def) => def.id === filters.typeFilter)?.fields
+    const { dropped } = reconcilePropertyPredicates(predicates, fields)
+    if (dropped.length > 0) return { ok: false, reason: 'unknown-property' }
+    propertyFilter = {
+      version: PROPERTY_FILTER_SCHEMA_VERSION,
+      typeId: filters.typeFilter,
+      predicates: [...predicates],
+    }
+  }
   return {
     ok: true,
     value: {
@@ -80,6 +119,9 @@ export const savedSearchFromLibraryFilters = (
       minConfidence: 0,
       updatedWithinDays: 0,
       hasConflictsOnly: false,
+      // Omitted entirely when inactive: a collection with no property filter
+      // serializes exactly as it did before Plan 299.
+      ...(propertyFilter !== undefined ? { propertyFilter } : {}),
     },
   }
 }
@@ -87,16 +129,14 @@ export const savedSearchFromLibraryFilters = (
 /** Translates a collection back into the Library's filter controls. */
 export const libraryFiltersFromSavedSearch = (
   saved: SavedSearch,
+  customTypes: readonly CustomTypeDef[] = [],
 ): SavedSearchMapping<LibraryApplyFilters> => {
   if (saved.types.length > 1) return { ok: false, reason: 'multiple-types' }
   // Custom types are legitimate string ids, so the schema keeps them
   // free-form; the vocabulary check happens here, against the live registry
   // — a stored id from a since-deleted custom type must not reach the type
   // filter.
-  if (
-    saved.types.length === 1 &&
-    !getEntityTypeDefs().some((def) => def.id === saved.types[0])
-  ) {
+  if (saved.types.length === 1 && !isKnownType(saved.types[0], customTypes)) {
     return { ok: false, reason: 'unknown-type' }
   }
   if (saved.tags.length > 1) return { ok: false, reason: 'multiple-tags' }
@@ -108,6 +148,26 @@ export const libraryFiltersFromSavedSearch = (
   ) {
     return { ok: false, reason: 'claim-filters' }
   }
+  const group = saved.propertyFilter
+  if (group !== undefined) {
+    if (group.version !== PROPERTY_FILTER_SCHEMA_VERSION) {
+      return { ok: false, reason: 'unsupported-property-version' }
+    }
+    if (!isKnownType(group.typeId, customTypes)) return { ok: false, reason: 'unknown-type' }
+    const fields = customTypes.find((def) => def.id === group.typeId)?.fields
+    const { retained, dropped } = reconcilePropertyPredicates(group.predicates, fields)
+    if (dropped.length > 0) return { ok: false, reason: 'unknown-property' }
+    return {
+      ok: true,
+      value: {
+        searchQuery: saved.query,
+        semanticSearchEnabled: saved.mode !== 'lexical',
+        typeFilter: group.typeId,
+        tagQuery: saved.tags[0] ?? '',
+        propertyPredicates: retained,
+      },
+    }
+  }
   return {
     ok: true,
     value: {
@@ -115,6 +175,7 @@ export const libraryFiltersFromSavedSearch = (
       semanticSearchEnabled: saved.mode !== 'lexical',
       typeFilter: saved.types[0] ?? 'all',
       tagQuery: saved.tags[0] ?? '',
+      propertyPredicates: [],
     },
   }
 }
@@ -134,6 +195,7 @@ export const computeSavedSearchCounts = (
   claims: Claim[],
   searches: SavedSearch[],
   now: number = Date.now(),
+  customTypes: readonly CustomTypeDef[] = [],
 ): Map<string, number> => {
   const claimsByEntity = new Map<string, Claim[]>()
   for (const claim of claims) {
@@ -157,7 +219,7 @@ export const computeSavedSearchCounts = (
   }
   const counts = new Map<string, number>()
   for (const saved of searches) {
-    let matching = entities.filter((entity) => entityMatchesSavedSearch(entity, saved, now))
+    let matching = entities.filter((entity) => entityMatchesSavedSearch(entity, saved, now, customTypes))
     const query = saved.query.trim()
     if (query !== '') {
       const ids = matchesForQuery(query)
