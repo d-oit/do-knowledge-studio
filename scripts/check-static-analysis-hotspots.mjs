@@ -35,8 +35,9 @@
  */
 
 import { execFile } from 'node:child_process'
-import { readdir, readFile } from 'node:fs/promises'
+import { opendirSync } from 'node:fs'
 import { promisify } from 'node:util'
+import { readTextFile } from './lib/read-text.mjs'
 import { extname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -65,11 +66,19 @@ const SKIP_DIRECTORIES = new Set(['node_modules', 'dist', 'coverage', '.next', '
  */
 const SKIP_PATH_FRAGMENTS = ['.test.', '.spec.', '/src/test/', 'check-static-analysis-hotspots']
 
-/** HTTP clients whose first argument is a URL (rule 3). */
-const HTTP_CLIENTS = ['fetch', 'httpRequest', 'http.request', 'https.request', 'axios', 'got']
-
 /** Identifiers that mark an interpolated value as request-derived (rule 3). */
 const REQUEST_DERIVED = /(?:^|[^.\w])(request|req|params|query|searchParams|headers|url)\s*[.[]/u
+
+/**
+ * A call to an HTTP client whose first argument is a URL (rule 3): `fetch`,
+ * `httpRequest`, `http.request`, `https.request`, `axios` or `got`.
+ *
+ * Written out rather than assembled from a client list: a pattern built by
+ * interpolation is a non-literal `RegExp`, which is itself one of the findings
+ * this script exists to prevent. The self-test's benign sample keeps the two in
+ * step.
+ */
+const HTTP_CLIENT_CALL = /\b(?:fetch|httpRequest|http\.request|https\.request|axios|got)\s*\(/u
 
 /** How many lines after an `Object.entries` loop header a keyed write may sit. */
 const OBJECT_ENTRIES_WINDOW = 30
@@ -115,22 +124,40 @@ const checkVoidArrow = (file, lines) => {
   return findings
 }
 
+/**
+ * True when `line` writes through a computed key equal to `key`.
+ *
+ * String scanning rather than a per-key `RegExp`: building a pattern from a loop
+ * variable is a non-literal `RegExp` construction, which the rules this script
+ * enforces (and Codacy) reject.
+ */
+const writesWithKey = (line, key) => {
+  const needle = `[${key}]`
+  let from = 0
+  for (;;) {
+    const at = line.indexOf(needle, from)
+    if (at === -1) return false
+    const after = line.slice(at + needle.length).trimStart()
+    if (after.startsWith('=') || after.startsWith('??=')) return true
+    from = at + needle.length
+  }
+}
+
 /** Rule 2: a key destructured from `Object.entries` assigned as a computed key. */
 const checkWireDerivedObjectKey = (file, lines) => {
   const findings = []
   for (let index = 0; index < lines.length; index += 1) {
-    const header = lines[index]
+    const header = lines.at(index)
     if (isComment(header)) continue
+    if (header === undefined) continue
     const loop = header.match(ENTRIES_LOOP)
     if (loop === null) continue
     const key = loop[1]
     const windowEnd = Math.min(lines.length, index + OBJECT_ENTRIES_WINDOW)
     for (let cursor = index + 1; cursor < windowEnd; cursor += 1) {
-      const candidate = lines[cursor]
-      if (isComment(candidate)) continue
-      // `bag[name] = …` / `bag[name] ??= …` with the loop's own key variable.
-      const write = new RegExp(`\\b\\w+\\[\\s*${key}\\s*\\]\\s*(?:\\?\\?)?=`, 'u')
-      if (!write.test(candidate)) continue
+      const candidate = lines.at(cursor)
+      if (candidate === undefined || isComment(candidate)) continue
+      if (!writesWithKey(candidate, key)) continue
       findings.push(
         finding(
           'wire-derived-object-key',
@@ -148,9 +175,8 @@ const checkWireDerivedObjectKey = (file, lines) => {
 /** Rule 3: HTTP client called with a URL template containing request data. */
 const checkRequestUrl = (file, lines) => {
   const findings = []
-  const clientPattern = new RegExp(`\\b(?:${HTTP_CLIENTS.map((c) => c.replace('.', '\\.')).join('|')})\\s*\\(`, 'u')
   lines.forEach((line, index) => {
-    if (isComment(line) || !clientPattern.test(line)) return
+    if (isComment(line) || !HTTP_CLIENT_CALL.test(line)) return
     // The argument may span lines; look at this line and the next two.
     const call = lines.slice(index, index + 3).join('\n')
     if (!call.includes('${')) return
@@ -178,13 +204,17 @@ const RULES = [
 const collectFiles = async () => {
   const files = []
   const walk = async (directory) => {
-    let entries
+    let dir
     try {
-      entries = await readdir(directory, { withFileTypes: true })
+      // `opendirSync` yields Dirents, so the walk never re-names a directory
+      // through a computed string path — the sanctioned shape for this
+      // (LESSON-063).
+      dir = opendirSync(directory)
     } catch {
       return
     }
-    for (const entry of entries) {
+    // `for await` closes the directory handle when it finishes or exits early.
+    for await (const entry of dir) {
       if (entry.isDirectory()) {
         if (SKIP_DIRECTORIES.has(entry.name)) continue
         await walk(join(directory, entry.name))
@@ -211,7 +241,8 @@ const scan = async (changedOnly) => {
   for (const file of files) {
     const allowed = changed?.get(file)
     if (changed !== null && allowed === undefined) continue
-    const lines = (await readFile(join(REPO_ROOT, file), 'utf8')).split('\n')
+    // Dynamic path read through the reviewed helper (LESSON-063).
+    const lines = (await readTextFile(join(REPO_ROOT, file))).split('\n')
     for (const rule of RULES) {
       for (const entry of rule.check(file, lines)) {
         if (allowed !== undefined && !allowed.has(entry.line)) continue
@@ -231,6 +262,26 @@ const scan = async (changedOnly) => {
     `\n${findings.length} hotspot(s). See agents-docs/GIT-WORKFLOW.md (Codacy merge gate) and LESSON-071.`,
   )
   return 1
+}
+
+/**
+ * Parses the `+c,d` half of a `@@ -a,b +c,d @@` header.
+ *
+ * String arithmetic rather than a grouped-optional regex: that shape is reported
+ * as a potentially super-linear expression, and the format is simple enough to
+ * split. A missing `,d` means one line, per the unified diff format.
+ */
+const parseHunkRange = (header) => {
+  const plus = header.indexOf(' +')
+  if (plus === -1) return null
+  const end = header.indexOf(' @@', plus)
+  const range = header.slice(plus + 2, end === -1 ? undefined : end)
+  const [startText, countText] = range.split(',')
+  const start = Number(startText)
+  if (!Number.isFinite(start)) return null
+  const count = countText === undefined ? 1 : Number(countText)
+  if (!Number.isFinite(count)) return null
+  return { start, count }
 }
 
 /**
@@ -273,12 +324,10 @@ const collectChangedLines = async () => {
       continue
     }
     if (currentFile === null || !line.startsWith('@@')) continue
-    const hunk = line.match(/\+(\d+)(?:,(\d+))?/u)
+    const hunk = parseHunkRange(line)
     if (hunk === null) continue
-    const start = Number(hunk[1])
-    const count = hunk[2] === undefined ? 1 : Number(hunk[2])
     const lines = changed.get(currentFile)
-    for (let offset = 0; offset < count; offset += 1) lines.add(start + offset)
+    for (let offset = 0; offset < hunk.count; offset += 1) lines.add(hunk.start + offset)
   }
   return changed
 }
