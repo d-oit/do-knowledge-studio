@@ -628,11 +628,18 @@ describe('useAiHarnessChat', () => {
       pending.push(hook.result.current.handleSend('second'))
     })
 
-    await waitFor(() => { expect(mockBuildMessagesAsync).toHaveBeenCalledTimes(1) })
-    expect(mockBuildMessagesAsync.mock.calls[0]?.[0]).toContainEqual(
+    // The finding this test protects is that the *retry* builds from the latest
+    // transcript. It used to rely on the send pipeline's dynamic `import()` of
+    // the research module delaying the first turn's build; #1459 builds through
+    // `runResearchTurn`, so both turns now reach the builder and the assertion
+    // looks the second turn up by its prompt instead of by call order.
+    await waitFor(() => {
+      expect(mockBuildMessagesAsync.mock.calls.some((call) => call[1] === 'second')).toBe(true)
+    })
+    const secondCall = mockBuildMessagesAsync.mock.calls.find((call) => call[1] === 'second')
+    expect(secondCall?.[0]).toContainEqual(
       expect.objectContaining({ role: 'user', content: 'first' }),
     )
-    expect(mockBuildMessagesAsync.mock.calls[0]?.[1]).toBe('second')
 
     releaseStream(resultFor('second answer'))
     await act(async () => { await Promise.all(pending) })
@@ -1201,5 +1208,54 @@ describe('useAiHarnessChat', () => {
 
     expect(hook.result.current.messages.at(-1)?.content).toBe('answer')
     expect(hook.result.current.completedTurns).toBe(1)
+  })
+
+  it('makes no research request and records no receipt when research is off', async () => {
+    const fetchSpy = vi.fn()
+    vi.stubGlobal('fetch', fetchSpy)
+    mockSendChatStream.mockImplementation(async (_request, onChunk) => {
+      onChunk('answer')
+      return resultFor('answer')
+    })
+
+    const hook = renderHook(() => useAiHarnessChat({ ...baseOptions, allowWebResearch: false }))
+    await act(async () => {
+      await hook.result.current.handleSend('read https://example.com/a')
+    })
+
+    expect(fetchSpy).not.toHaveBeenCalled()
+    expect(hook.result.current.researchReceipt).toBeNull()
+    vi.unstubAllGlobals()
+  })
+
+  it('publishes and persists a receipt for an opt-in research turn', async () => {
+    const fetchSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      text: async () => '# Page title\n\nBody text of the page',
+    })
+    vi.stubGlobal('fetch', fetchSpy)
+    mockSendChatStream.mockImplementation(async (_request, onChunk) => {
+      onChunk('answer')
+      return resultFor('answer')
+    })
+
+    const hook = renderHook(() =>
+      useAiHarnessChat({ ...baseOptions, allowWebResearch: true, retainResearchExcerpts: true }),
+    )
+    await act(async () => {
+      await hook.result.current.handleSend('read https://example.com/a')
+    })
+
+    const receipt = hook.result.current.researchReceipt
+    expect(receipt?.sources[0]).toMatchObject({
+      url: 'https://example.com/a',
+      status: 'fetched',
+      title: 'Page title',
+      excerptRetained: true,
+      contextIncluded: true,
+    })
+    // The provider was given the fetched results (argument 6 of buildMessages).
+    expect(mockBuildMessagesAsync.mock.calls.at(-1)?.[5]).toHaveLength(1)
+    vi.unstubAllGlobals()
   })
 })

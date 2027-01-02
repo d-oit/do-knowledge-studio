@@ -18,6 +18,7 @@ const settings = (overrides: Partial<AISettings> = {}): AISettings => ({
   augmentWithLocal: true,
   ollamaCpuOnly: true,
   allowWebResearch: false,
+  retainResearchExcerpts: false,
   ollamaBaseUrl: 'http://localhost:11434',
   localDevice: 'wasm',
   ...overrides,

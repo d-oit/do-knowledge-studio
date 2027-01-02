@@ -23,8 +23,17 @@ const aiMocks = vi.hoisted(() => {
     }),
   )
   const mockSaveAISettings = vi.fn((_s: Record<string, unknown>) => Promise.resolve())
+  // Shaped like a real `ResearchResult`: the receipt reads title/content to
+  // record what entered the prompt (#1459).
   const mockFetchUrls = vi.fn(() =>
-    Promise.resolve([{ success: true, url: 'https://example.com' }]),
+    Promise.resolve([
+      {
+        success: true,
+        url: 'https://example.com',
+        title: 'Example',
+        content: 'Fetched page body',
+      },
+    ]),
   )
   return {
     mockSendChatStream,
@@ -78,6 +87,11 @@ vi.mock('lucide-react', () => {
   )
   return {
     FlaskConical: Icon,
+    // Research receipt panel icons (#1459).
+    FileText: Icon,
+    ExternalLink: Icon,
+    ShieldOff: Icon,
+    Trash2: Icon,
     Bot: Icon,
     User: Icon,
     Send: Icon,
@@ -148,10 +162,17 @@ vi.mock('@/lib/ai/types', () => ({
   DEFAULT_OLLAMA_BASE_URL: 'http://localhost:11434',
 }))
 
-vi.mock('@/lib/ai/research', () => ({
-  extractUrls: (text: string) => (text.includes('http') ? ['https://example.com'] : []),
-  fetchUrls: aiMocks.mockFetchUrls,
-}))
+// Keep the module's other exports: the research receipt derives what entered
+// the prompt from the same selector the prompt builder uses (#1459), so a mock
+// that drops them makes the receipt path throw.
+vi.mock('@/lib/ai/research', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/ai/research')>()
+  return {
+    ...actual,
+    extractUrls: (text: string) => (text.includes('http') ? ['https://example.com'] : []),
+    fetchUrls: aiMocks.mockFetchUrls,
+  }
+})
 
 vi.mock('./ai-harness-settings', () => ({
   PROVIDERS: [

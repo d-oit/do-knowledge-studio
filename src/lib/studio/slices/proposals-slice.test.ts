@@ -75,6 +75,26 @@ describe('proposal slice', () => {
     expect(state.proposals[0]?.status).toBe('accepted')
   })
 
+  it('attributes an accepted claim to its web source instead of the model', () => {
+    useStudioStore.getState().addProposals([
+      makeClaimProposal({
+        sourceRefs: [{ url: 'https://example.com/a?b=1', title: 'A' }],
+      }),
+    ])
+    useStudioStore.getState().acceptProposal('p-claim')
+    const state = useStudioStore.getState()
+    expect(state.claims[0]?.source).toBe('web:example.com')
+    expect(state.claims[0]?.verification).toBe('unverified')
+  })
+
+  it('falls back to the model label for a source that cannot be parsed', () => {
+    useStudioStore.getState().addProposals([
+      makeClaimProposal({ sourceRefs: [{ url: '', title: 'Untitled source' }] }),
+    ])
+    useStudioStore.getState().acceptProposal('p-claim')
+    expect(useStudioStore.getState().claims[0]?.source).toBe('web:untitled source')
+  })
+
   it('accepts an entity proposal into the library', () => {
     useStudioStore.getState().addProposals([makeEntityProposal()])
     useStudioStore.getState().acceptProposal('p-entity')

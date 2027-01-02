@@ -34,6 +34,7 @@ import {
   isAtRestEncryptionEnabled,
 } from './at-rest-session'
 import type { AiTurn } from './ai-session-types'
+import type { ResearchReceipt } from '@/lib/ai/research-receipt'
 
 /** Raised when an encrypted body is read while the workspace is locked. */
 export class AiSessionLockedError extends Error {
@@ -55,6 +56,12 @@ export class AiSessionWriteBlockedError extends Error {
 export type StoredSessionBody = AiTurn[] | AtRestEnvelope
 /** Stored form of a draft's content: plaintext string, or an encrypted envelope. */
 export type StoredDraftContent = string | AtRestEnvelope
+/**
+ * Stored form of a research receipt body: the plaintext receipt object, or an
+ * encrypted envelope. The type is `unknown` on read because the repository
+ * validates it with the receipt schema before trusting it (#1459).
+ */
+export type StoredReceiptBody = unknown
 
 /**
  * Encodes a JSON value for storage: encrypted when a session key is held,
@@ -113,6 +120,22 @@ export const decodeSessionBody = async (body: StoredSessionBody): Promise<AiTurn
 /** Encodes a draft's text content for storage. */
 export const encodeDraftContent = async (content: string): Promise<StoredDraftContent> =>
   (await encodeValue(content)) as StoredDraftContent
+
+/**
+ * Encodes a research receipt for storage under the same rules as a session
+ * body: encrypted when a corpus key is held, refused when the workspace is
+ * encrypted and locked, plaintext when encryption is off (#1459).
+ */
+export const encodeReceiptBody = async (receipt: ResearchReceipt): Promise<StoredReceiptBody> =>
+  encodeValue(receipt)
+
+/**
+ * Decodes a stored research receipt body. The value is returned unvalidated on
+ * purpose: the repository parses it with `ResearchReceiptSchema`, so a record
+ * written by another version is rejected there rather than trusted here.
+ */
+export const decodeReceiptBody = async (stored: StoredReceiptBody): Promise<unknown> =>
+  decodeValue(stored, 'research receipt')
 
 /** Decodes a stored draft body into its text content. */
 export const decodeDraftContent = async (stored: StoredDraftContent): Promise<string> => {

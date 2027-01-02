@@ -288,15 +288,39 @@ export const fetchUrls = (
   return Promise.all(urls.map((url) => fetchUrlContent(url, signal)))
 }
 
+/** One bounded source snippet that is eligible for prompt injection. */
+export interface ResearchSourceSnippet {
+  url: string
+  title: string
+  snippet: string
+}
+
+/**
+ * Selects the sources whose bounded snippet enters the prompt: successful
+ * fetches with real text, in order, each capped at
+ * {@link RESEARCH_SNIPPET_MAX_LENGTH}.
+ *
+ * `buildResearchContext` and the research receipt (#1459) both derive their
+ * view of "what the provider was given" from this one function, so the audit
+ * record cannot claim a source was cited when it was not.
+ */
+export const selectResearchSources = (results: ResearchResult[]): ResearchSourceSnippet[] =>
+  results
+    .filter((r) => r.success && r.content.trim() !== '')
+    .map((r) => ({
+      url: r.url,
+      title: r.title,
+      snippet: r.content.slice(0, RESEARCH_SNIPPET_MAX_LENGTH),
+    }))
+
 /** Build a context string from successful research results for AI prompt injection. */
 export const buildResearchContext = (results: ResearchResult[]): string => {
-  const successful = results.filter((r) => r.success)
-  if (successful.length === 0) return ''
+  const selected = selectResearchSources(results)
+  if (selected.length === 0) return ''
 
-  const parts = successful.map((r) => {
-    const snippet = r.content.slice(0, RESEARCH_SNIPPET_MAX_LENGTH)
+  const parts = selected.map((source) => {
     // Title and URL are page-controlled too, so they live inside the block.
-    return `### ${r.title}\nSource: ${r.url}\n\n${snippet}`
+    return `### ${source.title}\nSource: ${source.url}\n\n${source.snippet}`
   })
 
   return wrapUntrusted(

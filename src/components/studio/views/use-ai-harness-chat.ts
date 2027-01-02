@@ -4,12 +4,21 @@ import { useState, useRef, useCallback, useEffect } from 'react'
 import { toast } from 'sonner'
 import { sendChatStream, buildMessagesAsync, useRateLimiter } from '@/lib/ai'
 import { translate } from '@/lib/i18n/messages/ai'
-import type { ChatMessage, ChatReplyMeta, ChatAttribution, OpenRouterTargetKind } from '@/lib/ai'
-import { OPENROUTER_DEFAULT_TARGETS } from '@/lib/ai'
+import type { ChatMessage } from '@/lib/ai'
 import type { Entity, Claim } from '@/lib/studio/types'
 import type { AIProvider } from '@/lib/studio/ai-settings'
-import { AppError, ErrorCode } from '@/lib/errors'
 import { logger } from '@/lib/logging/logger'
+import { runResearchTurn } from '@/lib/ai/research-turn'
+import type { ResearchReceipt } from '@/lib/ai/research-receipt'
+import { saveResearchReceipt } from '@/lib/studio/research-receipt-repository'
+import { leavesDevice } from '@/lib/synthesis/extraction'
+import {
+  armRequestTimeout,
+  friendlyErrorMessage,
+  snapshotReplyMeta,
+  withMergedAttribution,
+  withTrailingAssistantMessage,
+} from './ai-harness-chat-helpers'
 
 /** Subsystem tag for AI-harness chat-turn logs. */
 const log = logger.child({ area: 'ai' })
@@ -26,35 +35,7 @@ const RATE_LIMIT_MESSAGE =
 
 const REQUEST_TIMEOUT_MS = 120_000
 
-/** Abort reason for a turn the provider left hanging (mirrors `AbortSignal.timeout`). */
-const TIMEOUT_ABORT_REASON = 'Request timed out'
-
-/**
- * Arms `controller` to abort after `ms`, using the same reason
- * `AbortSignal.timeout` uses.
- *
- * Deliberately built on `setTimeout` + `AbortController` rather than
- * `AbortSignal.any([controller.signal, AbortSignal.timeout(ms)])`: on an engine
- * that lacks `AbortSignal.any` that composition drops the timeout entirely, so
- * a provider that accepts the request and then goes silent would hang the turn
- * forever with only Stop as an escape (GitNexus on PR #923). This version has
- * no newer-than-ES2020 API to detect.
- *
- * Returns the timeout reader the catch block reports from, plus the clear
- * function `finally` must call so a settled turn never aborts a later one.
- */
-const armRequestTimeout = (controller: AbortController, ms: number) => {
-  let didTimeOut = false
-  const timeoutId = setTimeout(() => {
-    didTimeOut = true
-    controller.abort(new DOMException(TIMEOUT_ABORT_REASON, 'TimeoutError'))
-  }, ms)
-  return {
-    didTimeOut: () => didTimeOut,
-    clear: () => { clearTimeout(timeoutId) },
-  }
-}
-
+/** Options controlling one AI Harness chat session. */
 export interface UseAiHarnessChatOptions {
   provider: AIProvider
   model: string
@@ -70,107 +51,17 @@ export interface UseAiHarnessChatOptions {
   /** Opt in to fused lexical + semantic retrieval for the local context. */
   semanticSearchEnabled?: boolean
   /**
+   * Consent to retain a bounded excerpt of each fetched page in the research
+   * receipt (#1459). Off means raw page text stays memory-only.
+   */
+  retainResearchExcerpts?: boolean
+  /**
    * Active durable-session ID (#1446 PR 3). When it changes, any in-flight
    * stream is aborted so a stale turn cannot leak into the newly active
    * session's transcript. Absent/null means an ephemeral conversation and
    * leaves the session guard neutral.
    */
   activeSessionId?: string | null
-}
-
-/**
- * Resolves the OpenRouter target kind for a requested slug. Returns undefined
- * for non-OpenRouter providers or when the slug is not a known target.
- */
-const resolveTargetKind = (
-  provider: AIProvider,
-  model: string,
-): OpenRouterTargetKind | undefined => {
-  if (provider !== 'openrouter') return undefined
-  const target = OPENROUTER_DEFAULT_TARGETS.find((t) => t.slug === model)
-  return target?.kind
-}
-
-/**
- * Snapshots the reply attribution at dispatch time. Captures only what the
- * user requested — never API keys, endpoint URLs, or raw provider responses.
- * `servingModel` stays unset unless the provider explicitly reports it.
- */
-const snapshotReplyMeta = (provider: AIProvider, model: string): ChatReplyMeta => ({
-  provider,
-  requestedTarget: model,
-  targetKind: resolveTargetKind(provider, model),
-})
-
-/**
- * Replaces the trailing assistant bubble with new content. The bubble is
- * created by the sender once the turn has content to show, so the trailing
- * message is the turn's assistant bubble whenever this is called. Both reply
- * paths (streamed deltas and a whole reply returned on the result) update that
- * same bubble. Reply metadata snapped at dispatch is preserved across deltas.
- */
-const withTrailingAssistantMessage = (
-  messages: ChatMessage[],
-  content: string,
-): ChatMessage[] => {
-  const updated = [...messages]
-  const last = updated[updated.length - 1]
-  updated[updated.length - 1] = { ...last, role: 'assistant', content }
-  return updated
-}
-
-/**
- * Merges provider-reported attribution into the trailing assistant message's
- * replyMeta (#1463). Called once the stream settles, when `ChatResult`
- * carries the provider-reported serving model, request ID, usage, and finish
- * reason. Only defined fields are merged — absent fields stay absent, never
- * fabricated. Returns the original array when there is nothing to merge or
- * no assistant bubble exists yet.
- */
-const withMergedAttribution = (
-  messages: ChatMessage[],
-  attribution: ChatAttribution | undefined,
-): ChatMessage[] => {
-  if (attribution === undefined) return messages
-  const last = messages[messages.length - 1]
-  if (last === undefined || last.role !== 'assistant' || last.replyMeta === undefined) {
-    return messages
-  }
-  const merged: ChatReplyMeta = { ...last.replyMeta }
-  if (attribution.servingModel !== undefined) merged.servingModel = attribution.servingModel
-  if (attribution.requestId !== undefined) merged.requestId = attribution.requestId
-  if (attribution.finishReason !== undefined) merged.finishReason = attribution.finishReason
-  if (attribution.usage !== undefined) merged.usage = attribution.usage
-  const updated = [...messages]
-  updated[updated.length - 1] = { ...last, replyMeta: merged }
-  return updated
-}
-
-/**
- * Maps a send failure to localized copy, preferring the typed provider error
- * code over message text. The adapter boundary classifies HTTP/network/abort
- * failures into the `AppError` taxonomy, so the UI no longer has to guess from
- * raw provider output; the message-text branch remains for errors thrown
- * outside that boundary (e.g. research or request-building failures).
- */
-const friendlyErrorMessage = (error: unknown): string => {
-  if (error instanceof AppError) {
-    if (error.code === ErrorCode.AI_PROVIDER_RATE_LIMITED) return translate('ai.chat.error.rateLimited')
-    if (error.code === ErrorCode.AI_PROVIDER_TIMEOUT) return translate('ai.chat.error.timeout')
-    if (error.code === ErrorCode.AI_PROVIDER_UNREACHABLE) return translate('ai.chat.error.network')
-    // The taxonomy has no distinct auth code, so refine the generic provider
-    // error by the adapter's structured status prefix (never the raw body).
-    if (/error 401|error 403/i.test(error.message)) return translate('ai.chat.error.unauthorized')
-    // Only a message marked as localized UI copy may be shown: raw provider
-    // text (HTTP bodies, upstream errors) never reaches the transcript.
-    if (error.messageIsUserFacing && error.message) return error.message
-    return translate('ai.chat.error.unexpected')
-  }
-  const raw = error instanceof Error ? error.message : ''
-  if (/error 401|Unauthorized/i.test(raw)) return translate('ai.chat.error.unauthorized')
-  if (/error 429/i.test(raw)) return translate('ai.chat.error.rateLimited')
-  if (/Failed to fetch|NetworkError/i.test(raw)) return translate('ai.chat.error.network')
-  return translate('ai.chat.error.unexpected')
 }
 
 /**
@@ -192,6 +83,7 @@ export const useAiHarnessChat = ({
   claims,
   requiresKey,
   semanticSearchEnabled = false,
+  retainResearchExcerpts = false,
   activeSessionId = null,
 }: UseAiHarnessChatOptions) => {
   const [messages, setMessages] = useState<ChatMessage[]>([INITIAL_ASSISTANT_MESSAGE])
@@ -204,6 +96,9 @@ export const useAiHarnessChat = ({
   // would announce those turns as successful.
   const [completedTurns, setCompletedTurns] = useState(0)
   const [failedTurns, setFailedTurns] = useState(0)
+  // Receipt of the turn's web research, for the review panel (#1459). Null when
+  // the turn researched nothing, so the panel never shows a stale record.
+  const [researchReceipt, setResearchReceipt] = useState<ResearchReceipt | null>(null)
   const abortRef = useRef<AbortController | null>(null)
   // Current durable-session ID, mirrored into a ref so stream callbacks read the
   // latest value without re-creating `handleSend` mid-stream. Updated after
@@ -249,6 +144,9 @@ export const useAiHarnessChat = ({
     abortRef.current?.abort()
     abortRef.current = null
     setIsLoading(false)
+    // A receipt belongs to the turn that produced it; switching sessions must
+    // not leave the previous session's evidence in the panel.
+    setResearchReceipt(null)
   }, [activeSessionId])
 
   const handleSend = useCallback(async (overrideInput?: string) => {
@@ -274,6 +172,12 @@ export const useAiHarnessChat = ({
 
     const userMsg: ChatMessage = { id: crypto.randomUUID(), role: 'user', content: text }
     setMessages((m) => [...m, userMsg])
+    // `messagesRef` normally syncs after commit. A second send dispatched in the
+    // same batch (a double click, or a retry before the first render commits)
+    // would otherwise build its prompt from a transcript that lacks the previous
+    // user turn (plan 264 #22), so the ref is advanced here as well; the commit's
+    // effect then replaces it with the authoritative list.
+    messagesRef.current = [...messagesRef.current, userMsg]
     setInput('')
     setIsLoading(true)
 
@@ -299,34 +203,41 @@ export const useAiHarnessChat = ({
     const requestTimeout = armRequestTimeout(controller, REQUEST_TIMEOUT_MS)
 
     try {
-      const { extractUrls, fetchUrls } = await import('@/lib/ai/research')
-      let researchResults: import('@/lib/ai/research').ResearchResult[] | undefined
-
-      if (allowWebResearch) {
-        const urls = extractUrls(text)
-        if (urls.length > 0) {
-          toast.info(translate('ai.chat.fetch.urls', String(urls.length)))
-          researchResults = await fetchUrls(urls, controller.signal)
-          const failed = researchResults.filter((r) => !r.success)
-          if (failed.length > 0) {
-            toast.warning(translate('ai.chat.fetch.urlsFailed', String(failed.length)))
-          }
-        }
+      // Research is a per-turn opt-in: with it off the turn has no URLs to
+      // research, so no request is made and no receipt is written.
+      const research = await runResearchTurn({
+        text: allowWebResearch ? text : '',
+        provider,
+        sessionId: turnSessionId ?? null,
+        turnId: userMsg.id ?? null,
+        retainExcerpts: retainResearchExcerpts,
+        providerDisclosed: leavesDevice(provider),
+        signal: controller.signal,
+        persist: saveResearchReceipt,
+        onFetchStart: (count) => {
+          toast.info(translate('ai.chat.fetch.urls', String(count)))
+        },
+        buildMessages: (results) =>
+          buildMessagesAsync(
+            messagesRef.current.filter((m) => m.role !== 'system'),
+            text,
+            entities,
+            claims,
+            augment,
+            results.length > 0 ? results : undefined,
+            { retrieval: semanticSearchEnabled ? 'hybrid' : 'lexical' },
+            controller.signal,
+          ),
+      })
+      if (research.receipt !== null) setResearchReceipt(research.receipt)
+      if (research.failedCount > 0) {
+        toast.warning(translate('ai.chat.fetch.urlsFailed', String(research.failedCount)))
       }
 
       // The turn may have been stopped or superseded while research or
       // retrieval was running; nothing below may touch the transcript then.
       if (isAborted()) return
-      const apiMessages = await buildMessagesAsync(
-        messagesRef.current.filter((m) => m.role !== 'system'),
-        text,
-        entities,
-        claims,
-        augment,
-        researchResults,
-        { retrieval: semanticSearchEnabled ? 'hybrid' : 'lexical' },
-        controller.signal,
-      )
+      const apiMessages = research.messages
 
       // The assistant bubble is created with its first content, never as an
       // empty placeholder: a provider failure or an abort before the first
@@ -464,6 +375,7 @@ export const useAiHarnessChat = ({
     model,
     augment,
     allowWebResearch,
+    retainResearchExcerpts,
     ollamaCpuOnly,
     ollamaBaseUrl,
     localDevice,
@@ -484,6 +396,7 @@ export const useAiHarnessChat = ({
     completedTurns,
     failedTurns,
     cooldownMs,
+    researchReceipt,
     handleSend,
     stop,
   }

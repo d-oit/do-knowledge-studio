@@ -12,6 +12,19 @@ carried no longer exist.
 
 ## Active work
 
+### Plan 300 — Research receipts: persisted, source-linked research turns (2027-01-01)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | A receipt record with honest per-source status | Done | `discovered`/`fetched`/`failed`/`refused` plus `contextIncluded`/`providerDisclosed`; named bounds (20 sources, 600-char excerpt, 240-char reason); `parseResearchReceipt` rejects unknown `schemaVersion` by name |
+| 2 | Persist before the provider call, not after | Done | `research-turn.ts` order contract: draft saved, statuses saved per fetch, prompt inclusion marked only after the prompt is built; a persist failure is logged, never fatal |
+| 3 | Durable storage that survives reload and encryption | Done | `dks-ai-sessions` v1→v2 adds only a `research-receipts` store; bodies go through the existing at-rest codec, so a locked corpus fails closed; session delete cascades |
+| 4 | Review surface: statuses, links, redaction, export | Done | Panel shows per-source status and prompt/local/provider chips, links only `http(s)`, redacts and exports JSON/Markdown offline (never refetches) |
+| 5 | Conversion is mechanical and preview-gated | Done | No model call: a retained excerpt becomes a pending claim proposal with `web:<host>` provenance, and nothing is accepted without an explicit click |
+| 6 | Verification | Partial | 562 targeted unit tests and 6 browser tests green; encrypted receipt storage is covered at repository level, not yet in a browser spec |
+
+See [Plan 300](300-research-receipts-2027-01-01.md). Issue #1459.
+
 ### Plan 303 — Static-analysis hotspots need a local guard (2027-01-01)
 
 | Wave | Goal | Status | Outcome |

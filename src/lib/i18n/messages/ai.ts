@@ -156,6 +156,11 @@ const messages = {
   'ai.settings.webResearch.label': 'Allow web research',
   /** Toggle description: allow web research. */
   'ai.settings.webResearch.description': 'Fetch URLs via Jina Reader',
+  /** Toggle label: keep a bounded excerpt of each fetched page in a receipt. */
+  'ai.settings.retainExcerpts.label': 'Keep research excerpts',
+  /** Toggle description: what retaining an excerpt means for privacy. */
+  'ai.settings.retainExcerpts.description':
+    'Store a bounded excerpt of each fetched page in the local research receipt',
   /** Status row label. */
   'ai.settings.status.title': 'Status',
   /** Status row value while loading. */
@@ -209,6 +214,62 @@ const messages = {
   /** Shown when at-rest encryption is on but the workspace is locked (#1446 PR 3). */
   'ai.sessions.locked': 'Workspace locked — unlock to read saved sessions.',
   'ai.sessions.lockedError': 'This workspace is locked. Unlock it to read saved sessions.',
+
+  /**
+   * Research receipts (#1459). Every label here describes a recorded fact —
+   * never a claim that a failed or refused source was used as evidence.
+   */
+  'ai.research.title': 'Research receipts',
+  'ai.research.description':
+    'What the last web-research turn attempted. A receipt is local evidence: nothing here is verified or added to your library without your approval.',
+  'ai.research.summary': (fetched: string, failed: string, refused: string, included: string) =>
+    `${fetched} fetched · ${failed} failed · ${refused} refused · ${included} in the prompt`,
+  'ai.research.status.discovered': 'Discovered, not fetched',
+  'ai.research.status.fetched': 'Fetched',
+  'ai.research.status.failed': 'Failed',
+  'ai.research.status.refused': 'Refused by the URL guard',
+  'ai.research.inPrompt': 'In the prompt',
+  'ai.research.notInPrompt': 'Inspected locally only',
+  'ai.research.sentToProvider': 'Sent to the provider',
+  'ai.research.keptLocal': 'Never left this device',
+  'ai.research.openSource': 'Open source',
+  'ai.research.redacted': 'Redacted',
+  'ai.research.exportJson': 'Export receipt as JSON',
+  'ai.research.exportMarkdown': 'Export receipt as Markdown',
+  'ai.research.exported': 'Receipt exported.',
+  'ai.research.exportError': 'Could not export this receipt.',
+  'ai.research.redact': 'Redact paths and excerpts',
+  'ai.research.redactedToast': 'Receipt redacted — source paths and excerpts removed.',
+  'ai.research.redactError': 'Could not redact this receipt.',
+  'ai.research.delete': 'Delete receipt',
+  'ai.research.deletedToast': 'Receipt deleted.',
+  'ai.research.deleteError': 'Could not delete this receipt.',
+  'ai.research.locked': 'Workspace locked — unlock to read research receipts.',
+  'ai.research.conversion.title': 'Turn this evidence into drafts',
+  'ai.research.conversion.description':
+    'Proposals are created as pending items only. Nothing becomes a claim or a note until you accept it.',
+  'ai.research.conversion.targetNote': 'Attach claim proposals to',
+  'ai.research.conversion.noNotes': 'No note available — save a draft note first.',
+  'ai.research.conversion.sources': 'Sources to quote',
+  'ai.research.conversion.preview': 'Preview conversion',
+  'ai.research.conversion.previewHeading': 'Preview — nothing has been created yet',
+  'ai.research.conversion.draftNote': 'Draft note',
+  'ai.research.conversion.saveDraft': 'Save as draft note',
+  'ai.research.conversion.createClaims': (count: string) =>
+    `Create ${count} unverified claim proposal(s)`,
+  'ai.research.conversion.nothingRetained':
+    'No excerpt was retained for these sources, so there is nothing to quote. Enable excerpt retention and research again.',
+  'ai.research.conversion.createdNoteToast':
+    'Draft note proposal added. Accept it to create the note.',
+  'ai.research.conversion.createdClaimsToast': (count: string) =>
+    `${count} unverified claim proposal(s) added for review.`,
+  'ai.research.conversion.error': 'Could not create proposals.',
+  'ai.research.proposals.title': 'Proposals from this receipt',
+  'ai.research.proposals.accept': 'Accept',
+  'ai.research.proposals.reject': 'Reject',
+  'ai.research.proposals.accepted': 'Proposal accepted as an unverified item.',
+  'ai.research.proposals.rejected': 'Proposal discarded.',
+  'ai.research.loadError': 'Could not read saved research receipts.',
 } as const
 
 export const translate = makeT(messages)

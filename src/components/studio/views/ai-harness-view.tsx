@@ -18,6 +18,7 @@ import { AiSessionSwitcher } from './ai-session-switcher'
 import { AiHarnessProviderSetup } from './ai-harness-provider-setup'
 import { PROVIDERS } from './ai-harness-settings'
 import { useAiHarnessChat } from './use-ai-harness-chat'
+import { ResearchReceiptPanel } from './research-receipt-panel'
 import { useAiSessionDraft } from './use-ai-session-draft'
 import { buildContextSuggestions } from './ai-harness-suggestions'
 import { ViewHeader, VIEW_CONTAINER_CLASS } from '../ui/shared-primitives'
@@ -56,6 +57,7 @@ const useAIHarnessViewState = () => {
   const [ollamaBaseUrl, setOllamaBaseUrl] = useState(DEFAULT_OLLAMA_BASE_URL)
   const [localDevice, setLocalDevice] = useState<'wasm' | 'webgpu'>(LOCAL_DEFAULT_DEVICE)
   const [allowWebResearch, setAllowWebResearch] = useState(false)
+  const [retainResearchExcerpts, setRetainResearchExcerpts] = useState(false)
   const [customModel, setCustomModel] = useState('')
   const [showSettings, setShowSettings] = useState(false)
   const [settingsLoaded, setSettingsLoaded] = useState(false)
@@ -78,6 +80,7 @@ const useAIHarnessViewState = () => {
     completedTurns,
     failedTurns,
     cooldownMs,
+    researchReceipt,
     handleSend,
     stop,
   } = useAiHarnessChat({
@@ -93,6 +96,7 @@ const useAIHarnessViewState = () => {
     claims,
     semanticSearchEnabled,
     requiresKey: activeProvider.requiresKey,
+    retainResearchExcerpts,
     activeSessionId: activeAiSessionId,
   })
 
@@ -109,6 +113,7 @@ const useAIHarnessViewState = () => {
       setAugment(saved.augmentWithLocal)
       setOllamaCpuOnly(saved.ollamaCpuOnly)
       setAllowWebResearch(saved.allowWebResearch)
+      setRetainResearchExcerpts(saved.retainResearchExcerpts)
       setOllamaBaseUrl(saved.ollamaBaseUrl)
       setLocalDevice(saved.localDevice)
       setSettingsLoaded(true)
@@ -128,6 +133,7 @@ const useAIHarnessViewState = () => {
       augmentWithLocal: augment,
       ollamaCpuOnly,
       allowWebResearch,
+      retainResearchExcerpts,
       ollamaBaseUrl,
       localDevice,
     },
@@ -171,6 +177,8 @@ const useAIHarnessViewState = () => {
     setLocalDevice,
     allowWebResearch,
     setAllowWebResearch,
+    retainResearchExcerpts,
+    setRetainResearchExcerpts,
     customModel,
     setCustomModel,
     showSettings,
@@ -187,10 +195,12 @@ const useAIHarnessViewState = () => {
     completedTurns,
     failedTurns,
     cooldownMs,
+    researchReceipt,
     handleSend,
     stop,
     effectiveModel,
     selectedEngineTarget,
+    activeAiSessionId,
   }
 }
 
@@ -255,6 +265,8 @@ export const AIHarnessView = () => {
     setLocalDevice,
     allowWebResearch,
     setAllowWebResearch,
+    retainResearchExcerpts,
+    setRetainResearchExcerpts,
     customModel,
     setCustomModel,
     showSettings,
@@ -276,6 +288,8 @@ export const AIHarnessView = () => {
     stop,
     effectiveModel,
     selectedEngineTarget,
+    researchReceipt,
+    activeAiSessionId,
   } = useAIHarnessViewState()
 
   return (
@@ -296,12 +310,14 @@ export const AIHarnessView = () => {
             <AiHarnessSettingsPanel
               settings={{
                 provider, model, apiKey, showKey, augment, ollamaCpuOnly,
-                ollamaBaseUrl, allowWebResearch, customModel, ollamaModels, localDevice,
+                ollamaBaseUrl, allowWebResearch, retainResearchExcerpts,
+                customModel, ollamaModels, localDevice,
               }}
               actions={{
                 setProvider, setModel, setApiKey, setShowKey, setAugment,
                 setOllamaCpuOnly, setOllamaBaseUrl, setAllowWebResearch,
-                setCustomModel, handleRefreshOllamaModels, setLocalDevice,
+                setRetainResearchExcerpts, setCustomModel,
+                handleRefreshOllamaModels, setLocalDevice,
               }}
               status={{ entityCount, effectiveModel, selectedEngineTarget, isLoading }}
             />
@@ -339,6 +355,7 @@ export const AIHarnessView = () => {
             cooldownMs={cooldownMs}
             suggestions={suggestions}
           />
+          <ResearchReceiptPanel receipt={researchReceipt} sessionId={activeAiSessionId} />
         </div>
       </div>
     </div>
