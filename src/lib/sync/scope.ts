@@ -53,6 +53,57 @@ export function filterClaimsForSync(claims: Claim[], entities: Entity[]): Claim[
 }
 
 /**
+ * The records a share may carry under `scope` (#1448, file-bundle boundary).
+ *
+ * One composition point for every share surface. The room path filters through
+ * {@link filterEntitiesForSync} inside the bridge; the file bundle used to pass
+ * the whole corpus straight into `buildSyncBundle`, so a share file leaked
+ * exactly what the room path was fixed to stop leaking. Selecting the records
+ * here — rather than inside `buildSyncBundle` — keeps that module pure (it has
+ * no store access), and gives callers the excluded counts they must show before
+ * a user hands a file to someone else.
+ *
+ * `excludedEntities`/`excludedClaims` count what the scope withheld. They exist
+ * so the UI can say "3 of 12 entities" instead of silently narrowing a share.
+ */
+export interface ShareScopeSelection {
+  /** Active scope mode, for the caller's messaging. */
+  readonly mode: SyncScope['mode']
+  /** Entities the scope allows into the share. */
+  readonly entities: Entity[]
+  /** Claims whose parent entity the scope allows into the share. */
+  readonly claims: Claim[]
+  /** Entities withheld by the scope. */
+  readonly excludedEntities: number
+  /** Claims withheld by the scope. */
+  readonly excludedClaims: number
+}
+
+/**
+ * Selects the entities and claims a share may carry under `scope`.
+ *
+ * `claims` are filtered against the FULL entity list, not the filtered one:
+ * `filterClaimsByScope` resolves each claim's parent through the scope closure,
+ * and passing the already-filtered list would just re-derive the same closure
+ * more slowly (and would drop nothing extra, since the closure is identical).
+ */
+export function selectRecordsForShare(
+  entities: Entity[],
+  claims: Claim[],
+  scope: SyncScope = getActiveSyncScope(),
+): ShareScopeSelection {
+  const sharedEntities = filterEntitiesByScope(entities, scope)
+  const sharedClaims = filterClaimsByScope(claims, scope, entities)
+  return {
+    mode: scope.mode,
+    entities: sharedEntities,
+    claims: sharedClaims,
+    excludedEntities: entities.length - sharedEntities.length,
+    excludedClaims: claims.length - sharedClaims.length,
+  }
+}
+
+/**
  * Returns scope counts for UI display: how many entities would be shared
  * under the active scope.
  */

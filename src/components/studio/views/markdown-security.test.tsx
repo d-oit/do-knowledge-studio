@@ -33,6 +33,7 @@ vi.mock('lucide-react', () => {
     ExternalLink: Icon,
     Tag: Icon,
     Save: Icon,
+    Upload: Icon,
     X: Icon,
     Plus: Icon,
     AtSign: Icon,
