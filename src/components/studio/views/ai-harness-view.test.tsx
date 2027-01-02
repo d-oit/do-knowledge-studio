@@ -39,6 +39,8 @@ vi.mock('lucide-react', () => {
     Globe: Icon,
     KeyRound: Icon,
     Lightbulb: Icon,
+    FileText: Icon,
+    Link2: Icon,
   }
 })
 
@@ -70,11 +72,28 @@ vi.mock('@/lib/studio/use-reduced-motion', () => ({
   useReducedMotion: () => false,
 }))
 
+/** Retrieval record the mocked builder returns (#1447). */
+const CHAT_TRACE = {
+  augmentation: 'off' as const,
+  retrieval: 'lexical' as const,
+  servedSignal: 'lexical' as const,
+  fallback: 'none' as const,
+  query: '',
+  candidateCount: 0,
+  includedCount: 0,
+  omittedCount: 0,
+  sources: [],
+  research: [],
+}
+
 vi.mock('@/lib/ai', () => ({
   sendChatStream: vi.fn(),
   fetchOllamaModels: vi.fn(() => Promise.resolve([])),
   buildMessages: vi.fn(() => []),
   buildMessagesAsync: vi.fn(() => Promise.resolve([{ role: 'user', content: 'hello' }])),
+  buildAugmentedMessagesAsync: vi.fn(() =>
+    Promise.resolve({ messages: [{ role: 'user', content: 'hello' }], trace: CHAT_TRACE }),
+  ),
   useRateLimiter: () => ({ canRequest: () => ({ allowed: true, count: 0, limit: 10 }) }),
   PROVIDER_LABELS: {
     openrouter: 'OpenRouter',
@@ -144,6 +163,7 @@ vi.mock('@/lib/studio/store', () => ({
     selector({
       entities: mockEntities,
       claims: [],
+      startEdit: vi.fn(),
     }),
 }))
 

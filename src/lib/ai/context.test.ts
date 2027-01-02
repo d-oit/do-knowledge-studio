@@ -37,7 +37,9 @@ describe('buildSystemPrompt', () => {
       makeEntity({ id: '2', name: 'React', type: 'technology', description: 'A UI library' }),
     ]
     const prompt = buildContextPrompt('TypeScript', entities, NO_CLAIMS, true)
-    expect(prompt).toContain('Relevant entities from your library')
+    // The block label names claims too since #1447: a claim hit is retrieved
+    // and cited exactly like an entity hit.
+    expect(prompt).toContain('Relevant entities and claims from your library')
   })
 
   it('includes entity tags in prompt for matched entity results', () => {

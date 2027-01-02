@@ -5,11 +5,28 @@ import type * as SharedPrimitives from '../ui/shared-primitives'
 import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
 
 // Hoisted so vi.mock factories (hoisted above imports) can reference these mocks.
+/** Retrieval record the mocked augmented builder returns (#1447). */
+const CHAT_TRACE = {
+  augmentation: 'off' as const,
+  retrieval: 'lexical' as const,
+  servedSignal: 'lexical' as const,
+  fallback: 'none' as const,
+  query: '',
+  candidateCount: 0,
+  includedCount: 0,
+  omittedCount: 0,
+  sources: [],
+  research: [],
+}
+
 const aiMocks = vi.hoisted(() => {
   const mockSendChatStream = vi.fn()
   const mockFetchOllamaModels = vi.fn(() => Promise.resolve(['llama3']))
   const mockBuildMessages = vi.fn(() => [])
   const mockBuildMessagesAsync = vi.fn(() => Promise.resolve([]))
+  const mockBuildAugmentedMessagesAsync = vi.fn(() =>
+    Promise.resolve({ messages: [{ role: 'user', content: 'hello' }], trace: CHAT_TRACE }),
+  )
   const mockLoadAISettings = vi.fn(() =>
     Promise.resolve({
       provider: 'openrouter',
@@ -31,6 +48,7 @@ const aiMocks = vi.hoisted(() => {
     mockFetchOllamaModels,
     mockBuildMessages,
     mockBuildMessagesAsync,
+    mockBuildAugmentedMessagesAsync,
     mockLoadAISettings,
     mockSaveAISettings,
     mockFetchUrls,
@@ -97,6 +115,8 @@ vi.mock('lucide-react', () => {
     Globe: Icon,
     KeyRound: Icon,
     Lightbulb: Icon,
+    FileText: Icon,
+    Link2: Icon,
   }
 })
 
@@ -122,6 +142,7 @@ vi.mock('@/lib/ai', () => ({
   fetchOllamaModels: aiMocks.mockFetchOllamaModels,
   buildMessages: aiMocks.mockBuildMessages,
   buildMessagesAsync: aiMocks.mockBuildMessagesAsync,
+  buildAugmentedMessagesAsync: aiMocks.mockBuildAugmentedMessagesAsync,
   useRateLimiter: () => ({ canRequest: () => rateLimitState.decision }),
   PROVIDER_LABELS: {
     openrouter: 'OpenRouter',
@@ -269,7 +290,7 @@ describe('AIHarnessView branch coverage', () => {
     await waitFor(() => {
       expect(aiMocks.mockSendChatStream).toHaveBeenCalled()
     })
-    expect(aiMocks.mockBuildMessagesAsync).toHaveBeenCalled()
+    expect(aiMocks.mockBuildAugmentedMessagesAsync).toHaveBeenCalled()
   })
 
   it('adds error message when sendChatStream throws', async () => {

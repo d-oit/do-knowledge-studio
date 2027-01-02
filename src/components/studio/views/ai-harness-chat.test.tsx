@@ -66,6 +66,8 @@ vi.mock('lucide-react', () => {
     Cpu: Icon,
     Cloud: Icon,
     Route: Icon,
+    FileText: Icon,
+    Link2: Icon,
   }
 })
 

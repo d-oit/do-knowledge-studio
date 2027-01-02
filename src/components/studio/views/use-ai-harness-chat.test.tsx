@@ -2,9 +2,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act, waitFor } from '@testing-library/react'
 import type { ChatRequest, ChatResult } from '@/lib/ai'
 
-const { mockSendChatStream, mockBuildMessagesAsync, mockCanRequest } = vi.hoisted(() => ({
+const { mockSendChatStream, mockBuildAugmentedMessagesAsync, mockCanRequest } = vi.hoisted(() => ({
   mockSendChatStream: vi.fn<(request: ChatRequest, onChunk: (chunk: string) => void) => Promise<ChatResult>>(),
-  mockBuildMessagesAsync: vi.fn(),
+  mockBuildAugmentedMessagesAsync: vi.fn(),
   mockCanRequest: vi.fn(),
 }))
 
@@ -13,12 +13,13 @@ vi.mock('@/lib/ai', async (importOriginal) => {
   return {
     ...actual,
     sendChatStream: mockSendChatStream,
-    buildMessagesAsync: mockBuildMessagesAsync,
+    buildAugmentedMessagesAsync: mockBuildAugmentedMessagesAsync,
     useRateLimiter: () => ({ canRequest: mockCanRequest }),
   }
 })
 
 import { useAiHarnessChat, type UseAiHarnessChatOptions } from './use-ai-harness-chat'
+import type { RetrievalTrace } from '@/lib/ai/retrieval-trace'
 import { AppError, ErrorCode } from '@/lib/errors'
 import { translate } from '@/lib/i18n/messages/ai'
 
@@ -43,6 +44,48 @@ const resultFor = (content: string): ChatResult => ({
   model: baseOptions.model,
 })
 
+/** Retrieval record for a turn that ran no local retrieval (#1447). */
+const disabledTrace: RetrievalTrace = {
+  augmentation: 'off',
+  retrieval: 'lexical',
+  servedSignal: 'lexical',
+  fallback: 'none',
+  query: '',
+  candidateCount: 0,
+  includedCount: 0,
+  omittedCount: 0,
+  sources: [],
+  research: [],
+}
+
+/** Retrieval record with one prompt-included source (#1447). */
+const enabledTrace: RetrievalTrace = {
+  ...disabledTrace,
+  augmentation: 'on',
+  query: 'atlas',
+  candidateCount: 1,
+  includedCount: 1,
+  sources: [
+    {
+      token: 'dks:1a2b3c4d',
+      kind: 'entity',
+      id: 'e1',
+      entityId: 'e1',
+      displayName: 'Project Atlas',
+      tags: [],
+      rank: 1,
+      score: 4,
+      relativeScore: 1,
+      excerpt: 'Atlas ships the retrieval trace.',
+      excerptStart: 0,
+      excerptEnd: 33,
+      truncated: false,
+      excerptHash: 'abc12345',
+      includedInPrompt: true,
+    },
+  ],
+}
+
 /** Sends one message through the hook and returns the settled hook result. */
 const sendMessage = async (text: string) => {
   const hook = renderHook(() => useAiHarnessChat({ ...baseOptions }))
@@ -54,7 +97,10 @@ const sendMessage = async (text: string) => {
 describe('useAiHarnessChat', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    mockBuildMessagesAsync.mockResolvedValue([{ role: 'user', content: 'hi' }])
+    mockBuildAugmentedMessagesAsync.mockResolvedValue({
+      messages: [{ role: 'user', content: 'hi' }],
+      trace: disabledTrace,
+    })
     mockCanRequest.mockReturnValue({ allowed: true, count: 1, limit: 10 })
   })
 
@@ -628,14 +674,42 @@ describe('useAiHarnessChat', () => {
       pending.push(hook.result.current.handleSend('second'))
     })
 
-    await waitFor(() => { expect(mockBuildMessagesAsync).toHaveBeenCalledTimes(1) })
-    expect(mockBuildMessagesAsync.mock.calls[0]?.[0]).toContainEqual(
+    await waitFor(() => { expect(mockBuildAugmentedMessagesAsync).toHaveBeenCalledTimes(1) })
+    expect(mockBuildAugmentedMessagesAsync.mock.calls[0]?.[0]).toContainEqual(
       expect.objectContaining({ role: 'user', content: 'first' }),
     )
-    expect(mockBuildMessagesAsync.mock.calls[0]?.[1]).toBe('second')
+    expect(mockBuildAugmentedMessagesAsync.mock.calls[0]?.[1]).toBe('second')
 
     releaseStream(resultFor('second answer'))
     await act(async () => { await Promise.all(pending) })
+  })
+
+  it('attaches the turn retrieval trace to its assistant bubble (#1447)', async () => {
+    mockBuildAugmentedMessagesAsync.mockResolvedValue({
+      messages: [{ role: 'user', content: 'hi' }],
+      trace: enabledTrace,
+    })
+    mockSendChatStream.mockImplementation(async (_request, onChunk) => {
+      onChunk('Atlas ships traces [dks:1a2b3c4d].')
+      return resultFor('Atlas ships traces [dks:1a2b3c4d].')
+    })
+
+    const hook = await sendMessage('atlas')
+
+    const last = hook.result.current.messages.at(-1)
+    expect(last?.retrievalTrace).toEqual(enabledTrace)
+    expect(last?.content).toContain('dks:1a2b3c4d')
+  })
+
+  it('keeps an augmentation-off trace instead of dropping the evidence state', async () => {
+    mockSendChatStream.mockImplementation(async (_request, onChunk) => {
+      onChunk('Answer without local context')
+      return resultFor('Answer without local context')
+    })
+
+    const hook = await sendMessage('atlas')
+
+    expect(hook.result.current.messages.at(-1)?.retrievalTrace).toEqual(disabledTrace)
   })
 
   it('keeps handleSend identity stable across streamed chunks (plan 264 #22)', async () => {

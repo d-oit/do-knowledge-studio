@@ -191,6 +191,56 @@ const messages = {
   /** Label for the stream completion reason (#1463). */
   'ai.chat.replyMeta.finishReason': 'Finish',
 
+  /** Retrieval evidence and citation drawer (#1447). */
+  'ai.chat.evidence.summary': 'Retrieval evidence',
+  /** Summary line when local augmentation was off for the turn. */
+  'ai.chat.evidence.off': 'No local context sent',
+  'ai.chat.evidence.offHint':
+    'This answer was generated without retrieving anything from your library.',
+  /** Summary line when retrieval ran but matched nothing. */
+  'ai.chat.evidence.none': 'No matching sources',
+  'ai.chat.evidence.noneHint': 'Local retrieval ran for this question but found nothing to send.',
+  /** Retrieved/cited counts. */
+  'ai.chat.evidence.counts': (retrieved: string, cited: string) =>
+    `${retrieved} retrieved · ${cited} cited`,
+  'ai.chat.evidence.omitted': (count: string) => `${count} not sent (budget)`,
+  'ai.chat.evidence.unresolvedCount': (count: string) => `${count} unresolved`,
+  /** Served-ranking explanation. */
+  'ai.chat.evidence.mode.lexical': 'Lexical (BM25)',
+  'ai.chat.evidence.mode.hybrid': 'Hybrid (BM25 + semantic)',
+  'ai.chat.evidence.fallback':
+    'Semantic ranking was unavailable, so these sources come from lexical BM25 matching — not from an embedding ranking.',
+  /** Per-source facts. */
+  'ai.chat.evidence.source.rank': (rank: string) => `Rank ${rank}`,
+  'ai.chat.evidence.source.score': (score: string) => `Score ${score}`,
+  'ai.chat.evidence.source.inPrompt': 'In prompt',
+  'ai.chat.evidence.source.omitted': 'Not sent (budget)',
+  'ai.chat.evidence.source.cited': 'Cited by model',
+  'ai.chat.evidence.source.uncited': 'Not cited',
+  'ai.chat.evidence.source.kindEntity': 'Entity',
+  'ai.chat.evidence.source.kindClaim': 'Claim',
+  'ai.chat.evidence.source.navigate': (name: string) => `Open source: ${name}`,
+  'ai.chat.evidence.source.uri': 'Canonical source URL',
+  'ai.chat.evidence.excerpt': 'Retrieved excerpt',
+  'ai.chat.evidence.excerptTruncated': 'Retrieved excerpt (truncated)',
+  /** Cited / uncited / unresolved list headings. */
+  'ai.chat.evidence.citedHeading': 'Cited by the model',
+  'ai.chat.evidence.uncitedHeading': 'Retrieved but not cited',
+  'ai.chat.evidence.unresolvedHeading': 'Unresolved citations',
+  'ai.chat.evidence.unresolvedHint':
+    'These tokens are not in this turn’s retrieved sources, so they are flagged instead of linked. A citation proves where an excerpt came from, not that the sentence is true.',
+  'ai.chat.evidence.researchHeading': 'Web sources consulted',
+  'ai.chat.evidence.researchFailed': (reason: string) => `Fetch failed: ${reason}`,
+  /** Inline citation markers. */
+  'ai.chat.evidence.citation.navigate': (name: string) =>
+    `Citation ${name}. Open the retrieved source.`,
+  'ai.chat.evidence.citation.unsupported': 'Unsupported citation',
+  'ai.chat.evidence.citation.malformed': 'Malformed citation',
+  'ai.chat.evidence.citation.notRetrieved': 'Not retrieved this turn',
+  'ai.chat.evidence.citation.unsent': 'Retrieved but not sent to the model',
+  'ai.chat.evidence.citation.stale': 'Source was deleted',
+  'ai.chat.evidence.citation.ambiguous': 'Ambiguous source id',
+
   /** AI session switcher (#1446). */
   'ai.sessions.switchLabel': 'Switch session',
   'ai.sessions.ephemeral': 'New conversation (not saved)',

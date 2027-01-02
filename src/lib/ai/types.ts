@@ -1,3 +1,5 @@
+import type { RetrievalTrace } from './retrieval-trace'
+
 /** Supported AI provider identifiers. */
 export type ProviderId = 'openrouter' | 'ollama' | 'local' | 'chrome-ai'
 
@@ -67,6 +69,12 @@ export interface ChatMessage {
   content: string
   /** UI-only reply attribution; stripped by `toProviderMessages` before sending. */
   replyMeta?: ChatReplyMeta
+  /**
+   * UI-only retrieval-selection record for this assistant turn (#1447).
+   * Carries record ids, scores and the excerpts the prompt already received;
+   * never provider secrets. Stripped by `toProviderMessages`, never persisted.
+   */
+  retrievalTrace?: RetrievalTrace
   /**
    * True when this assistant turn was interrupted mid-stream (aborted by
    * session switch, unmount, or reload before completion). The UI shows an
