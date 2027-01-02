@@ -1,6 +1,7 @@
-import type { Entity, GraphNode } from './types'
+import type { Entity, GraphEdge, GraphNode } from './types'
 import { canvasSize, type CanvasSize } from './graph-viewport'
 import { seedGraph } from './seed-data'
+import { layoutNodes } from './graph-layout-modes'
 import type { GraphLayout } from './graph-snapshot'
 import {
   clamp,
@@ -350,48 +351,49 @@ export const placeGraphNodes = (
   viewport: ViewportSize | null = null,
 ): GraphNode[] => createPlacementRunner(entities, seedNodes, viewport).placeChunk(true)
 
-/** Centre and radius of the circular layout's ring, in canvas units. */
-const CIRCULAR_CENTER: NodePosition = { x: 400, y: 280 }
-const CIRCULAR_RADIUS = 200
-/** Origin and per-cell step of the hierarchical layout's grid. */
-const HIERARCHICAL_ORIGIN: NodePosition = { x: 120, y: 100 }
-const HIERARCHICAL_STEP: NodePosition = { x: 180, y: 140 }
+/** Authored coordinates a layout must not overwrite. */
+export const authoredPinIds = (layout: GraphLayout): string[] =>
+  layout === 'force' ? seedGraph.nodes.map((node) => node.id) : []
 
-/**
- * Applies a layout algorithm's placement transform to already-placed nodes.
- * Shared by the graph view (which renders the result) and the snapshot restore
- * clamp (which needs the canvas a layout produces without rendering it).
- */
-export const layoutNodes = (
-  nodes: readonly GraphNode[],
-  layout: GraphLayout,
-): GraphNode[] => {
-  if (layout === 'circular') {
-    return nodes.map((n, i) => ({
-      ...n,
-      x: CIRCULAR_CENTER.x + CIRCULAR_RADIUS * Math.cos((2 * Math.PI * i) / nodes.length),
-      y: CIRCULAR_CENTER.y + CIRCULAR_RADIUS * Math.sin((2 * Math.PI * i) / nodes.length),
-    }))
-  }
-  if (layout === 'hierarchical') {
-    const cols = Math.ceil(Math.sqrt(nodes.length))
-    return nodes.map((n, i) => ({
-      ...n,
-      x: HIERARCHICAL_ORIGIN.x + (i % cols) * HIERARCHICAL_STEP.x,
-      y: HIERARCHICAL_ORIGIN.y + Math.floor(i / cols) * HIERARCHICAL_STEP.y,
-    }))
-  }
-  return [...nodes]
-}
+/** The stored links of `entities`, as the directed edges a layout reads. */
+export const layoutEdgesOf = (entities: readonly Entity[]): GraphEdge[] =>
+  entities.flatMap((entity) =>
+    entity.links.map((link) => ({
+      id: `${entity.id}->${link.targetId}`,
+      source: entity.id,
+      target: link.targetId,
+      relation: link.relation,
+    })),
+  )
 
 /**
  * The canvas a layout produces for the corpus. Restore uses the saved
  * snapshot's layout so a pan that was legal when saved is not re-clamped
  * against the currently displayed layout's canvas. The live viewport is passed
- * through so the bound matches the canvas the view is actually rendering.
+ * through so the bound matches the canvas the view is actually rendering, and
+ * the authored pins are the same ones the view renders (see `authoredPinIds`),
+ * so the restore bound is derived from the same coordinates the view draws.
  */
 export const canvasForLayout = (
   entities: readonly Entity[],
   layout: GraphLayout,
   viewport: ViewportSize | null = null,
-): CanvasSize => canvasSize(layoutNodes(placeGraphNodes(entities, seedGraph.nodes, viewport), layout))
+): CanvasSize =>
+  canvasSize(
+    layoutNodes(placeGraphNodes(entities, seedGraph.nodes, viewport), layout, {
+      edges: layoutEdgesOf(entities),
+      pinnedIds: authoredPinIds(layout),
+    }),
+  )
+
+export {
+  applyGraphLayout,
+  gridFallbackLayout,
+  layoutNodes,
+  STRUCTURAL_LAYOUT_NODE_LIMIT,
+  type GraphLayoutApplication,
+  type GraphLayoutOptions,
+  type HierarchyDirection,
+  type LayoutApplicationMode,
+  type LayoutWarning,
+} from './graph-layout-modes'

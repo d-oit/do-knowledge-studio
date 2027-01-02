@@ -31,6 +31,7 @@ vi.mock('lucide-react', () => {
     PlusCircle: I,
     MinusCircle: I,
     CheckCircle2: I,
+    ArrowDownUp: I,
     FileText: I,
     FileJson: I,
     FileCode: I,

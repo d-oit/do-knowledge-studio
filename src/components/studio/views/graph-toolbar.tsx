@@ -16,11 +16,13 @@ import {
   MoreHorizontal,
   Sliders,
   CheckCircle2,
+  ArrowDownUp,
 } from 'lucide-react'
 import { ToolbarBtn, ToggleButtonGroup, Divider } from '../ui/shared-primitives'
 import { cn } from '@/lib/utils'
 
 import type { GraphLayout } from '@/lib/studio/graph-snapshot'
+import type { HierarchyDirection } from '@/lib/studio/graph-layout-modes'
 import { translate as graphT } from '@/lib/i18n/messages/graph'
 
 /** Re-exported for callers that only need the layout union. */
@@ -35,6 +37,9 @@ const translateLayout = (layout: LayoutType): string => {
 interface GraphToolbarProps {
   layout: LayoutType
   onLayoutChange: (layout: LayoutType) => void
+  /** Reading direction of the hierarchy (Issue #1450). */
+  direction: HierarchyDirection
+  onToggleDirection: () => void
   focusMode: boolean
   onToggleFocusMode: () => void
   /** Whether the canvas is narrowed to entities with a verified claim. */
@@ -66,6 +71,8 @@ interface GraphToolbarProps {
 export const GraphToolbar = ({
   layout,
   onLayoutChange,
+  direction,
+  onToggleDirection,
   focusMode,
   onToggleFocusMode,
   verifiedOnly,
@@ -118,6 +125,21 @@ export const GraphToolbar = ({
           </button>
         ))}
       </ToggleButtonGroup>
+
+      {layout === 'hierarchical' && (
+        <ToolbarBtn
+          icon={ArrowDownUp}
+          label={graphT(
+            direction === 'children-below'
+              ? 'graph.toolbar.direction.below'
+              : 'graph.toolbar.direction.above',
+          )}
+          help={graphT('graph.toolbar.directionHelp')}
+          ariaExpanded={undefined}
+          active={direction === 'children-above'}
+          onClick={onToggleDirection}
+        />
+      )}
 
       <Divider />
 

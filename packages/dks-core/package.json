@@ -14,6 +14,14 @@
       "types": "./dist/frontmatter.d.ts",
       "import": "./dist/frontmatter.js"
     },
+    "./graph-layout": {
+      "types": "./dist/graph-layout.d.ts",
+      "import": "./dist/graph-layout.js"
+    },
+    "./graph-layout-coordinates": {
+      "types": "./dist/graph-layout-coordinates.d.ts",
+      "import": "./dist/graph-layout-coordinates.js"
+    },
     "./graph-path": {
       "types": "./dist/graph-path.d.ts",
       "import": "./dist/graph-path.js"

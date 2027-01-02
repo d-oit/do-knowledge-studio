@@ -106,6 +106,15 @@ const messages = {
   'graph.toolbar.layout.force': 'force',
   'graph.toolbar.layout.circular': 'circular',
   'graph.toolbar.layout.hierarchical': 'hierarchical',
+  /**
+   * Hierarchy reading direction (Issue #1450): `children-below` keeps parents on
+   * top, `children-above` mirrors the flow so parents sit below their children.
+   */
+  'graph.toolbar.direction': 'Direction',
+  'graph.toolbar.direction.below': 'Parents above',
+  'graph.toolbar.direction.above': 'Children above',
+  'graph.toolbar.directionHelp':
+    'Choose whether parent→child flow reads downward (parents above) or upward (children above)',
   /** Focus-neighborhood action and help. */
   'graph.toolbar.focus': 'Focus neighborhood',
   'graph.toolbar.focusHelp': 'Show only the selected entity and its direct connections',
@@ -284,6 +293,19 @@ const messages = {
   /** Notice shown while a large graph is still being placed. */
   'graph.scale.placing': (placed: string, total: string) =>
     `Placing nodes: ${placed} of ${total}. The canvas stays interactive.`,
+  /** Notice shown while a force relaxation is still running (Issue #1450). */
+  'graph.scale.relaxing': (done: string, total: string) =>
+    `Relaxing structure: ${done} of ${total} iterations. The canvas stays interactive.`,
+  /** Notice shown when a corpus is past the structural solver's limit. */
+  'graph.scale.fallback':
+    'Structural layout paused at this size — positions come from the fast fallback, not from a solved hierarchy or force picture.',
+  /**
+   * Notice naming how many structural facts the current layout had to work
+   * around. These are warnings about the picture, not a fallback: a fallback is
+   * reported separately by `graph.scale.fallback`.
+   */
+  'graph.scale.warnings': (count: string) =>
+    `${count} structural warning${count === '1' ? '' : 's'} in this layout (cycles, multiple parents, or unknown links).`,
 } as const
 
 /** Typed `translate` helper bound to the graph message scope. */

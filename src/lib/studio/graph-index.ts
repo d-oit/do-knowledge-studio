@@ -35,3 +35,19 @@ export function buildAdjacencyIndex(
   }
   return adjacency
 }
+
+/**
+ * Keep the first edge per `id`, preserving input order, in one O(E) pass. The
+ * `id` is the `${source}-${target}` string the caller builds — the same key the
+ * previous `findIndex`-per-candidate filter in the graph view matched on.
+ */
+export const dedupeEdgesById = <T extends { id: string }>(edges: readonly T[]): T[] => {
+  const seen = new Set<string>()
+  const unique: T[] = []
+  for (const edge of edges) {
+    if (seen.has(edge.id)) continue
+    seen.add(edge.id)
+    unique.push(edge)
+  }
+  return unique
+}
