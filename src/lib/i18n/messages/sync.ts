@@ -142,6 +142,16 @@ const messages = {
   'syncFile.import': 'Import bundle',
   /** Label for the bundle file picker. */
   'syncFile.file': 'Bundle file',
+  /**
+   * Scope summary shown above the bundle actions. Counts only records the
+   * active scope allows to leave the device, so a narrowed share is visible
+   * before the user exports it (#1448).
+   */
+  'syncFile.scopeSummary': (sharedEntities: string, totalEntities: string, sharedClaims: string) =>
+    `This bundle carries ${sharedEntities} of ${totalEntities} entities and ${sharedClaims} claims, following your sync scope.`,
+  /** Shown when the active scope withholds records from the bundle. */
+  'syncFile.scopeExcluded': (entities: string, claims: string) =>
+    `${entities} entities and ${claims} claims are excluded by the sync scope.`,
   /** Toast after a bundle is written. */
   'syncFile.exported': (name: string) => `Exported ${name}`,
   /** Toast after a bundle is merged; counts interpolated. */
@@ -172,6 +182,18 @@ const messages = {
   'syncFile.error.commitFailed': 'The merged bundle could not be saved.',
   /** Error when the room id is empty on export. */
   'syncFile.error.roomRequired': 'Enter a room ID before exporting.',
+  /** Error when the scope shares nothing at all (local-only). */
+  'syncFile.error.localOnlyScope':
+    'Your sync scope is local only, so there is nothing to put in a bundle. Choose a scope that shares records first.',
+  /** Error when a narrowed scope selects no records. */
+  'syncFile.error.emptyScope':
+    'The sync scope selects no records yet. Choose entities or switch to Everything before exporting.',
+  /**
+   * Error when the library itself is empty. Telling the user to "switch to
+   * Everything" would be wrong advice here: Everything is already active.
+   */
+  'syncFile.error.emptyLibrary':
+    'This library has no records yet, so there is nothing to put in a bundle. Create an entity first.',
   /** Label of the active room id row. */
   'sync.room.label': 'Room',
   /** Accessible label of the QR display toggle. */
