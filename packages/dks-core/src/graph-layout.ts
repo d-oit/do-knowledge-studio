@@ -181,10 +181,12 @@ export const topologyComponents = (topology: LayoutTopology): string[][] =>
 const componentIndexOf = (
   nodeIds: readonly string[],
   links: readonly LayoutLinkLike[],
-): Record<string, number> => {
-  const index: Record<string, number> = {}
+): Map<string, number> => {
+  // A `Map` keyed by a corpus id: a plain object would make every write a
+  // computed-key assignment, i.e. an object-injection sink (LESSON-063).
+  const index = new Map<string, number>()
   computeComponents(nodeIds, links).forEach((members, componentIndex) => {
-    for (const id of members) index[id] = componentIndex
+    for (const id of members) index.set(id, componentIndex)
   })
   return index
 }
@@ -276,9 +278,9 @@ export interface HierarchyLevels {
   /** Level index → ids on that level, each sorted; level 0 holds the roots. */
   levels: string[][]
   /** Id → level index (0 for a root). */
-  levelOf: Record<string, number>
+  levelOf: ReadonlyMap<string, number>
   /** Id → disconnected component index. */
-  componentOf: Record<string, number>
+  componentOf: ReadonlyMap<string, number>
   /** Highest level index. */
   depth: number
   warnings: LayoutWarning[]
@@ -321,7 +323,8 @@ const levelStrandedNodes = (
       continue
     }
     const anchored = (parents.get(broken) ?? []).reduce(
-      (deepest, parent) => (placed.has(parent) ? Math.max(deepest, (levelOf.get(parent) ?? 0) + 1) : deepest),
+      (deepest, parent) =>
+        placed.has(parent) ? Math.max(deepest, (levelOf.get(parent) ?? 0) + 1) : deepest,
       0,
     )
     levelOf.set(broken, anchored)
@@ -382,16 +385,18 @@ export const computeHierarchyLevels = (topology: LayoutTopology): HierarchyLevel
   let depth = 0
   for (const level of levelOf.values()) depth = Math.max(depth, level)
   const levels: string[][] = Array.from({ length: depth + 1 }, () => [])
-  const levelRecord: Record<string, number> = {}
+  // Every node gets a level, roots at 0 included: the placement arithmetic reads
+  // `levelOf` for all of them, so a missing root would silently fall back to 0.
+  const levelOfAll = new Map<string, number>()
   for (const id of topology.nodeIds) {
     const level = levelOf.get(id) ?? 0
-    levelRecord[id] = level
+    levelOfAll.set(id, level)
     levels[level]?.push(id)
   }
 
   return {
     levels,
-    levelOf: levelRecord,
+    levelOf: levelOfAll,
     componentOf: componentIndexOf(topology.nodeIds, topology.links),
     depth,
     warnings,

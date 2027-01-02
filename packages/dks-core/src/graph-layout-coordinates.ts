@@ -29,7 +29,7 @@ export interface StructuralLayoutResult {
   /** One point per corpus node, sorted by id. */
   points: LayoutPoint[]
   /** Id → hierarchy level (radial ring base / force seed band). */
-  levels: Record<string, number>
+  levels: ReadonlyMap<string, number>
   warnings: LayoutWarning[]
 }
 
@@ -68,7 +68,7 @@ const componentBands = (
 ): Map<number, string[]> => {
   const bands = new Map<number, string[]>()
   for (const id of members) {
-    const level = hierarchy.levelOf[id] ?? 0
+    const level = hierarchy.levelOf.get(id) ?? 0
     const band = bands.get(level)
     if (band) band.push(id)
     else bands.set(level, [id])
@@ -149,32 +149,31 @@ export const radialLayout = (
     const bands = componentBands(members, hierarchy)
     // Ring → ids, filled level by level; deeper levels never share a ring with
     // shallower ones so the radial distance keeps its meaning.
-    const rings: string[][] = []
+    const rings = new Map<number, string[]>()
     let nextRing = 0
     for (const level of [...bands.keys()].sort((a, b) => a - b)) {
       const band = bands.get(level) ?? []
       let offset = 0
       while (offset < band.length) {
         const ring = Math.max(level, nextRing)
-        while (rings.length <= ring) rings.push([])
-        const bucket = rings[ring] ?? []
+        const bucket = rings.get(ring) ?? []
         const radius = ringGap * Math.sqrt(ring + 1)
         const room = Math.max(0, ringCapacity(radius, siblingGap) - bucket.length)
         const slice = band.slice(offset, offset + Math.max(1, room))
         bucket.push(...slice)
-        rings[ring] = bucket
+        rings.set(ring, bucket)
         offset += slice.length
         nextRing = ring + 1
       }
     }
-    rings.forEach((ring, ringIndex) => {
+    for (const [ringIndex, ring] of [...rings.entries()].sort((a, b) => a[0] - b[0])) {
       const radius = ringGap * Math.sqrt(ringIndex + 1)
       ring.forEach((id, index) => {
         const span = sectorWidth / Math.max(1, ring.length)
         const angle = sectorStart + sectorWidth / 2 + (index - (ring.length - 1) / 2) * span
         points.push({ id, x: radius * Math.cos(angle), y: radius * Math.sin(angle) })
       })
-    })
+    }
   })
 
   return {

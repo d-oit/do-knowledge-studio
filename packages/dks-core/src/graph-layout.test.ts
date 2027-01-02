@@ -83,7 +83,13 @@ describe('computeHierarchyLevels', () => {
   it('places a three-level parent→child→grandchild chain at increasing levels', () => {
     const hierarchy = computeHierarchyLevels(topologyOf(...CHAIN))
 
-    expect(hierarchy.levelOf).toEqual({ a: 0, b: 1, c: 2 })
+    expect(hierarchy.levelOf).toEqual(
+      new Map([
+        ['a', 0],
+        ['b', 1],
+        ['c', 2],
+      ]),
+    )
     expect(hierarchy.levels).toEqual([['a'], ['b'], ['c']])
     expect(hierarchy.depth).toBe(2)
     expect(hierarchy.warnings).toEqual([])
@@ -97,7 +103,13 @@ describe('computeHierarchyLevels', () => {
       ]),
     )
 
-    expect(hierarchy.levelOf).toEqual({ a: 0, b: 0, c: 1 })
+    expect(hierarchy.levelOf).toEqual(
+      new Map([
+        ['a', 0],
+        ['b', 0],
+        ['c', 1],
+      ]),
+    )
     expect(hierarchy.warnings).toEqual([{ code: 'multi-parent', nodeIds: ['c'] }])
   })
 
@@ -112,7 +124,13 @@ describe('computeHierarchyLevels', () => {
 
     expect(forwards.warnings).toEqual([{ code: 'cycle', nodeIds: ['a', 'b', 'c'] }])
     // Broken at the smallest id: 'a' becomes the root of the remaining path.
-    expect(forwards.levelOf).toEqual({ a: 0, b: 1, c: 2 })
+    expect(forwards.levelOf).toEqual(
+      new Map([
+        ['a', 0],
+        ['b', 1],
+        ['c', 2],
+      ]),
+    )
     // Insertion order must not change the result.
     expect(reversed.levelOf).toEqual(forwards.levelOf)
     expect(reversed.levels).toEqual(forwards.levels)
@@ -126,8 +144,22 @@ describe('computeHierarchyLevels', () => {
       ]),
     )
 
-    expect(hierarchy.levelOf).toEqual({ a: 0, b: 1, c: 0, d: 1 })
-    expect(hierarchy.componentOf).toEqual({ a: 0, b: 0, c: 1, d: 1 })
+    expect(hierarchy.levelOf).toEqual(
+      new Map([
+        ['a', 0],
+        ['b', 1],
+        ['c', 0],
+        ['d', 1],
+      ]),
+    )
+    expect(hierarchy.componentOf).toEqual(
+      new Map([
+        ['a', 0],
+        ['b', 0],
+        ['c', 1],
+        ['d', 1],
+      ]),
+    )
   })
 })
 
