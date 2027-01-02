@@ -12,6 +12,20 @@ carried no longer exist.
 
 ## Active work
 
+### Plan 303 — Static-analysis hotspots need a local guard (2027-01-01)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | Catch the three Codacy-only shapes before a push | Done | `scripts/check-static-analysis-hotspots.mjs`: settle-callback arrow shorthand, `Object.entries`-derived computed key writes, request-derived URLs into HTTP clients |
+| 2 | Make the detectors themselves testable | Done | `--self-test` runs first in the gate: each rule must flag its sample and ignore a benign one, so a broken regex fails instead of passing everything |
+| 3 | Scope to changed lines, like Codacy | Done | Working-tree diff against the base (staged changes included); the commit-only diff was vacuous |
+| 4 | Wire into gate + docs | Done | `scripts/lib/language-checks.sh`; `agents-docs/GIT-WORKFLOW.md` links the check; LESSON-071 records the credential diagnosis |
+| F1 | Clear the 5 pre-existing `wire-derived-object-key` hits | Open | `logger.ts`, `custom-types.ts`, `causality.ts` ×2, `tombstones.ts`; then gate `--all` |
+| F2 | Write-scoped Codacy token | Open | Stored credentials are read-only: every ignore/reanalyze write 404s, so a genuine FP cannot be suppressed |
+| F3 | Fast node test for the deploy fixture | Open | Its only consumer needs a production build + browser, which is why a proxy rewrite took two slow runs |
+
+See [Plan 303](303-static-analysis-hotspot-guard-2027-01-01.md).
+
 ### Plan 299 — Property filters and custom timeline dates (2027-01-01)
 
 | Wave | Goal | Status | Outcome |

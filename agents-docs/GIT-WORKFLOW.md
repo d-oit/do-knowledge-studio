@@ -52,6 +52,14 @@ After changing branch protection or rulesets, GitHub may report a PR as `BLOCKED
 `Codacy Static Code Analysis` is the only ruleset-required status check on `main` (plans/098) and the zero-tolerance rule above applies to every PR. Two non-obvious behaviors (full playbook: `plans/123-codacy-merge-gate-playbook-2026-08-14.md`, LESSON-031, `codacy` skill):
 
 - **A missing check is a transient delay, not a defect.** Codacy can fail to post on a PR head for a while, leaving the PR `BLOCKED` with every other check green (verified 2026-08-14 on PR #678). Diagnose via the source of truth — `gh api repos/<owner>/<repo>/commits/<sha>/check-runs` (Codacy absent) — then nudge with an empty-commit push; Codacy appears and analyzes every subsequent push normally. Do not reconfigure the integration for this.
+- **These patterns are checked locally before you push.** `pnpm lint` does not
+  load Codacy's ESLint8/Opengrep rules, so
+  `scripts/check-static-analysis-hotspots.mjs` runs in the quality gate (and
+  therefore the pre-commit hook) with a `--self-test`, covering the three shapes
+  this repository has paid CI round trips for: a computed-key write whose key
+  comes from `Object.entries`, a promise-settling arrow shorthand, and an HTTP
+  client URL interpolating request data. `--all` audits the pre-existing backlog
+  (5 hits at 2027-01-01, recorded in Plan 303). See LESSON-071.
 - **Known false-positive patterns get code-level fixes** (`.codacy.yml` suppressions do NOT cover new PR code — see plans/112):
   | Pattern | Fix |
   |---|---|
