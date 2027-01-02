@@ -12,6 +12,19 @@ carried no longer exist.
 
 ## Active work
 
+### Plan 301 — File-bundle share boundary follows the sync scope (2027-01-01)
+
+| Wave | Goal | Status | Outcome |
+| --- | --- | --- | --- |
+| 1 | One scope-selection composition point for shares | Done | `selectRecordsForShare` in `src/lib/sync/scope.ts` reuses the room path's `filterEntitiesByScope`/`filterClaimsByScope` and returns excluded counts |
+| 2 | File bundle exports only scoped records | Done | `SyncFilePanel` subscribes to `syncScope`, exports the selection, and refuses `local-only`/empty selections instead of writing an empty or full bundle |
+| 3 | Visible included/excluded counts before export | Done | Summary + excluded lines; the room path already had them, the file path did not |
+| F1 | Define scope on **import** (reception policy) | Open | Import merges regardless of the active scope today; needs a decision |
+| F2 | Real-browser bundle-download case | Open | Component test asserts the download payload; a browser run would also cover the download event |
+| F3 | Persisted scope manifest (#1448 criterion 6) | Open | Scope is still session-only, so counts reset to `all` on reload |
+
+See [Plan 301](301-sync-file-bundle-scope-2027-01-01.md). Issue #1448.
+
 ### Plan 297 — Ten sources sit inside the file-size warning band (2027-01-01)
 
 | Wave | Goal | Status | Outcome |
