@@ -390,15 +390,22 @@ export const computeHierarchyLevels = (topology: LayoutTopology): HierarchyLevel
 
   let depth = 0
   for (const level of levelOf.values()) depth = Math.max(depth, level)
-  const levels: string[][] = Array.from({ length: depth + 1 }, () => [])
   // Every node gets a level, roots at 0 included: the placement arithmetic reads
   // `levelOf` for all of them, so a missing root would silently fall back to 0.
+  // The buckets are a `Map` rather than an indexed array, which keeps the writes
+  // keyed rather than computed-index assignments.
   const levelOfAll = new Map<string, number>()
+  const buckets = new Map<number, string[]>()
   for (const id of topology.nodeIds) {
     const level = levelOf.get(id) ?? 0
     levelOfAll.set(id, level)
-    levels[level]?.push(id)
+    const bucket = buckets.get(level)
+    if (bucket) bucket.push(id)
+    else buckets.set(level, [id])
   }
+  const levels: string[][] = Array.from({ length: depth + 1 }, (_, index) => {
+    return buckets.get(index) ?? []
+  })
 
   return {
     levels,
